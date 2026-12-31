@@ -17,7 +17,7 @@ pub const VIRTUAL_DISPLAY: bool = false;
 /// installing; a renamed copy would then quietly use somebody else's server.
 pub const SERVER_FROM_EXE_NAME: bool = false;
 
-/// The version of Adadesk, e.g. "1.5.5.1". `crate::VERSION` is that of RustDesk. It is written once,
+/// The version of Adadesk, e.g. "1.5.5.2". `crate::VERSION` is that of RustDesk. It is written once,
 /// in version.dart.
 pub fn version() -> &'static str {
     include_str!("../flutter/lib/adadesk/version.dart")
@@ -29,7 +29,8 @@ pub fn version() -> &'static str {
 
 /// Fills the built-in settings. Called instead of reading `custom.txt`, possibly twice in a process.
 pub fn init() {
-    // Defaults, the user can change them.
+    // Defaults, the user can change them. The language is Turkish whatever that of Windows is;
+    // "Default" in the settings is a choice as well and follows Windows.
     insert(
         &config::DEFAULT_LOCAL_SETTINGS,
         &[(config::keys::OPTION_LANGUAGE, "tr")],
@@ -80,7 +81,7 @@ pub fn init() {
             (keys::OPTION_HIDE_SERVER_SETTINGS, "Y"),
             // Our server has no WebSocket ports open.
             (keys::OPTION_HIDE_WEBSOCKET_SETTINGS, "Y"),
-            // The about page names RustDesk; its "powered by" link is not used.
+            // The about page has its own legal line; the "powered by" link is not used.
             (keys::OPTION_HIDE_POWERED_BY_ME, "Y"),
         ],
     );
@@ -109,6 +110,17 @@ mod tests {
         init();
         init();
         assert_eq!(config::LocalConfig::get_option("enable-check-update"), "N");
+        // Turkish until the user chooses, whatever Windows speaks; then the choice.
+        let lang = || config::LocalConfig::get_option("lang");
+        let cancel = || crate::lang::translate_locale("Cancel".to_owned(), "de-DE");
+        config::LocalConfig::set_option("lang".to_owned(), "".to_owned());
+        assert_eq!((lang(), cancel()), ("tr".to_owned(), "İptal".to_owned()));
+        config::LocalConfig::set_option("lang".to_owned(), "en".to_owned());
+        assert_eq!((lang(), cancel()), ("en".to_owned(), "Cancel".to_owned()));
+        config::LocalConfig::set_option("lang".to_owned(), "default".to_owned());
+        assert_eq!((lang(), cancel()), ("".to_owned(), "Abbrechen".to_owned()));
+        config::LocalConfig::set_option("lang".to_owned(), "tr".to_owned());
+        assert_eq!(lang(), "tr");
         assert!(!config::Config::get_bool_option("allow-auto-update"));
         assert!(config::Config::no_register_device());
         assert!(config::is_disable_ab() && config::is_disable_account());

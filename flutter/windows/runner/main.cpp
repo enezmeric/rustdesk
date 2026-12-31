@@ -172,10 +172,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   Win32Desktop::FitToWorkArea(origin, size);
 
   std::wstring window_title;
+  // Adadesk: shown until Flutter sets its own title. Turkish letters as escapes,
+  // the compiler reads this file in the code page of the machine.
   if (is_cm_page) {
-    window_title = app_name + L" - Connection Manager";
+    window_title = L"Ba\u011Flant\u0131";
   } else if (is_install_page) {
-    window_title = app_name + L" - Install";
+    window_title = app_name + L" kurulumu";
   } else {
     window_title = app_name;
   }
