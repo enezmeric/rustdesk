@@ -22,6 +22,7 @@ class AdaSegmented<T> extends StatelessWidget {
     this.fontSize = 13,
     this.expand = true,
     this.outlined = false,
+    this.partPadding = 12,
     this.onReorder,
     this.previewStates = const {},
   }) : super(key: key);
@@ -37,6 +38,9 @@ class AdaSegmented<T> extends StatelessWidget {
 
   /// A thin line around the track, for when it lies on the window background.
   final bool outlined;
+
+  /// Beside each label.
+  final double partPadding;
 
   /// Lets the parts be dragged to another place; only without [expand].
   final ReorderCallback? onReorder;
@@ -61,7 +65,7 @@ class AdaSegmented<T> extends StatelessWidget {
           return AnimatedContainer(
             duration: kAdaFast,
             alignment: expand ? Alignment.center : null,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: partPadding),
             decoration: BoxDecoration(
               color: isSelected ? c.segment : c.segment.withOpacity(0),
               borderRadius: BorderRadius.circular(AdaRadius.small - inset),

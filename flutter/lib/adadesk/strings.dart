@@ -65,6 +65,7 @@ class AdaStrings {
       'It is ready at startup, and the other side also sees administrator windows.');
   String get install => _t('Kur', 'Install');
   String get serviceTitle => _t('Servisi kur', 'Install the service');
+  String get securityTitle => _t('Güvenlik güncellemesi', 'Security update');
   String get updateTitle => _t('Yeni sürüm var', 'New version available');
   String updateText(String version) =>
       _t('Adadesk $version yayımlandı.', 'Adadesk $version has been released.');
@@ -111,15 +112,12 @@ class AdaStrings {
 
   // About
   String get about => _t('Hakkında', 'About');
-  String get aboutBase => _t(
-      'Adadesk, açık kaynak RustDesk yazılımına dayanır (AGPL-3.0).',
-      'Adadesk is based on the open source RustDesk software (AGPL-3.0).');
   String adadeskVersion(String version) =>
       _t('Adadesk sürümü: $version', 'Adadesk version: $version');
-  String coreVersion(String version) => _t(
-      'RustDesk çekirdek sürümü: $version', 'RustDesk core version: $version');
-  String get sourceCode => _t('Kaynak kod', 'Source code');
   String get privacy => _t('Gizlilik', 'Privacy');
+  String get license => _t('Lisans', 'License');
+  String get licenseNote => _t('AGPL-3.0 ile lisanslıdır; garanti verilmez.',
+      'Licensed under AGPL-3.0; no warranty.');
   String get licenseText =>
       _t('Lisans sözleşmesi (AGPL-3.0)', 'License agreement (AGPL-3.0)');
 
@@ -127,20 +125,8 @@ class AdaStrings {
   String get kktcProductBefore => _t('', 'A product of ');
   String get kktcProductAfter => _t("'nun bir ürünüdür", '');
 
-  // KKTC.co. The brand itself is drawn, so only what stands around it is here.
-  String get fromKktcBefore => _t('', 'From ');
-  String get fromKktcAfter => _t("'dan", '');
-  String get openKktc => _t("KKTC.co'yu aç", 'Open KKTC.co');
-  String get news => _t('Haberler', 'News');
-  String get ads => _t('İlanlar', 'Ads');
-  String get seeAll => _t('Tümünü gör', 'See all');
-  String get goToSite => _t('Siteye git', 'Visit the site');
-  String get kktcAbout => _t("Kuzey Kıbrıs'ın haber ve ilan sitesi",
-      'News and classifieds of Northern Cyprus');
-  String get bannerTitle => _t("Kuzey Kıbrıs'ın ilan ve haber sitesi",
-      'Classifieds and news of Northern Cyprus');
-  String get bannerText => _t('Ücretsiz ilan ver, güncel haberleri oku.',
-      'Post free ads, read the latest news.');
+  // Vitrin. Every other text in it comes from the server.
+  String get openInBrowser => _t('Tarayıcıda aç', 'Open in the browser');
 
   // Session end
   String get sessionEnded => _t('Bağlantı sona erdi', 'The connection ended');
@@ -168,19 +154,4 @@ class AdaStrings {
   // Connection request
   String get accept => _t('Kabul et', 'Accept');
   String get reject => _t('Reddet', 'Reject');
-
-  /// "2 saat önce". Empty when [time] is clearly in the future (wrong clock).
-  String relativeTime(DateTime time, DateTime now) {
-    final passed = now.difference(time);
-    if (passed < const Duration(minutes: -5)) return '';
-    if (passed.inMinutes < 1) return _t('az önce', 'just now');
-    if (passed.inHours < 1) {
-      return _t('${passed.inMinutes} dk önce', '${passed.inMinutes} min ago');
-    }
-    if (passed.inDays < 1) {
-      return _t('${passed.inHours} saat önce', '${passed.inHours} h ago');
-    }
-    if (passed.inDays < 2) return _t('dün', 'yesterday');
-    return _t('${passed.inDays} gün önce', '${passed.inDays} days ago');
-  }
 }

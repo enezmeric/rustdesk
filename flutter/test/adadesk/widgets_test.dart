@@ -6,10 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
+import 'package:flutter_hbb/adadesk/vitrin_images.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
-import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
 import 'package:flutter_hbb/adadesk/widgets/still_image.dart';
+import 'package:flutter_hbb/adadesk/widgets/vitrin.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -22,6 +23,24 @@ Widget _app(Widget child, {double width = 500}) => MaterialApp(
               alignment: Alignment.topLeft,
               child: SizedBox(width: width, child: child))),
     );
+
+final _noImages = VitrinImages(
+    isEnabled: () => false, newClient: () => throw StateError('no request'));
+
+Widget _panel(VitrinPanel panel,
+        {String tab = '',
+        ValueChanged<String>? onTabChanged,
+        String Function(String)? choiceOf,
+        void Function(String, String)? onChoice,
+        void Function(String)? onOpen}) =>
+    VitrinPanelCard(
+        panel: panel,
+        images: _noImages,
+        tab: tab,
+        onTabChanged: onTabChanged ?? (_) {},
+        choiceOf: choiceOf ?? (_) => '',
+        onChoice: onChoice ?? (_, __) {},
+        onOpen: onOpen ?? (_) {});
 
 void main() {
   setUp(() => AdaStrings.current = AdaStrings.tr);
@@ -98,64 +117,149 @@ void main() {
       ..devicePixelRatio = 1
       ..physicalSize = const Size(320, 700);
     addTearDown(tester.view.reset);
-    final feed = parseAdaFeed(previewFeedJson)!;
+    final panel = parseAdaFeed(previewFeedJson)!.vitrin!.panel!;
     final opened = <String>[];
-    KktcTab? chosen;
+    final chosen = <String>[];
     await tester.pumpWidget(_app(
-        KktcPanel(
-            feed: feed,
-            tab: KktcTab.news,
-            onTabChanged: (t) => chosen = t,
-            onOpen: opened.add,
-            now: previewNow),
+        _panel(panel, onOpen: opened.add, onTabChanged: chosen.add),
         width: 320));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Işık festivali bu akşam'));
     await tester.tap(find.text('Sterlin'));
     await tester.tap(find.text('İlanlar'));
     await tester.tap(find.text('Tümünü gör'));
-    expect(opened, [feed.news[3].url, feed.daily[1].url, kAdaKktcUrl]);
-    expect(chosen, KktcTab.ads);
+    await tester.tap(find.byTooltip('Tarayıcıda aç'));
+    expect(opened, [
+      panel.tabs.first.items[3].url,
+      (panel.boxes[1] as VitrinValueBox).url,
+      kAdaKktcUrl,
+      kAdaKktcUrl
+    ]);
+    expect(chosen, ['İlanlar']);
 
     await tester.pumpWidget(_app(
-        KktcFeedRow(
-            item: AdaFeedItem(
+        VitrinRow(
+            item: VitrinItem(
                 title: 'x',
                 url: kAdaKktcUrl,
                 thumb:
                     Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4])),
-            isAd: true),
+            strong: true),
         width: 320));
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byIcon(Icons.sell_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
   });
 
-  testWidgets('only one kind in the feed: no choice is offered',
+  testWidgets('one tab has no choice above it; the sign for a video',
       (tester) async {
-    const feed = AdaFeed(
-        ads: [AdaFeedItem(title: 'Masa', url: kAdaKktcUrl, price: '5 TL')]);
+    const panel = VitrinPanel(tabs: [
+      VitrinTab(name: 'Videolar', strong: false, items: [
+        VitrinItem(title: 'Masa', url: kAdaKktcUrl, info: '5 dk', play: true)
+      ])
+    ]);
     await tester.pumpWidget(_app(
-        SizedBox(
-            height: 500,
-            child:
-                KktcPanel(feed: feed, tab: KktcTab.news, onTabChanged: (_) {})),
+        SizedBox(height: 500, child: _panel(panel, tab: 'gone')),
         width: 320));
     await tester.pumpAndSettle();
     expect(find.text('Masa'), findsOneWidget);
-    expect(find.text('Haberler'), findsNothing);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    expect(find.text('Videolar'), findsNothing);
+    expect(find.byType(VitrinMainButton), findsNothing);
+    expect(find.byTooltip('Tarayıcıda aç'), findsNothing);
+  });
+
+  testWidgets('a box with a choice, by mouse and by keyboard', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 700);
+    addTearDown(tester.view.reset);
+    final panel = parseAdaFeed(previewFeedJson)!.vitrin!.panel!;
+    final opened = <String>[];
+    var chosen = 'gone';
+    await tester.pumpWidget(_app(
+        StatefulBuilder(
+            builder: (context, setState) => _panel(panel,
+                onOpen: opened.add,
+                choiceOf: (box) => box == 'hava' ? chosen : '',
+                onChoice: (box, option) {
+                  expect(box, 'hava');
+                  setState(() => chosen = option);
+                })),
+        width: 320));
+    await tester.pumpAndSettle();
+    expect(find.text('Hava, Lefkoşa'), findsOneWidget);
+    expect(find.text('15°C'), findsOneWidget);
+    await tester.tap(find.text('Hava, Lefkoşa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gazimağusa'));
+    await tester.pumpAndSettle();
+    expect(chosen, 'gazimagusa');
+    expect(find.text('Hava, Gazimağusa'), findsOneWidget);
+    expect(find.text('16°C'), findsOneWidget);
+
+    // Site, three boxes, the box.
+    for (var i = 0; i < 5; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Girne'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(chosen, 'girne');
+    // The focus is back; Escape chooses nothing.
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.text('Lefke'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Lefke'), findsNothing);
+    expect(chosen, 'girne');
+    expect(opened, isEmpty);
+  });
+
+  test('text on the colours of the server can be read', () {
+    for (var i = 0; i < 0x1000; i += 37) {
+      final color = Color(0xFF000000 |
+          ((i >> 8) * 0x11 << 16) |
+          (((i >> 4) & 15) * 0x11 << 8) |
+          ((i & 15) * 0x11));
+      final style = adaVitrinButtonStyle(AdaColors.light, color: color);
+      for (final states in [
+        <WidgetState>{},
+        {WidgetState.hovered}
+      ]) {
+        final fill = style.backgroundColor!.resolve(states)!;
+        final ink = style.foregroundColor!.resolve(states)!;
+        if (adaInkOn(color) == null) {
+          expect(ink, Colors.white);
+        } else {
+          expect(adaContrast(ink, fill), greaterThanOrEqualTo(4.5),
+              reason: '$color $states');
+        }
+      }
+    }
+    expect(adaVitrinButtonStyle(AdaColors.light).backgroundColor!.resolve({}),
+        AdaBrand.turuncu);
+    expect(adaInkOn(const Color(0xFFFFFF00)), AdaBrand.gece);
+    expect(adaInkOn(const Color(0xFF000080)), Colors.white);
   });
 
   testWidgets('feed pictures: first frame only, large ones are refused',
       (tester) async {
-    Future<ui.Image> load(img.Image picture) async {
+    Future<ui.Image> load(img.Image picture,
+        {AdaStillImage Function(Uint8List) of = AdaStillImage.new}) async {
       final done = Completer<ui.Image>();
-      AdaStillImage(img.encodePng(picture))
-          .resolve(ImageConfiguration.empty)
-          .addListener(ImageStreamListener(
-              (info, _) => done.complete(info.image),
+      of(img.encodePng(picture)).resolve(ImageConfiguration.empty).addListener(
+          ImageStreamListener((info, _) => done.complete(info.image),
               onError: (e, _) => done.completeError(e)));
       return done.future;
     }
@@ -171,10 +275,16 @@ void main() {
 
       final small = await load(img.Image(width: 187, height: 140));
       expect((small.width, small.height), (187, 140));
-      final shrunk = await load(img.Image(width: 800, height: 400));
-      expect((shrunk.width, shrunk.height), (360, 180));
+      final shrunk = await load(img.Image(width: 256, height: 240));
+      expect((shrunk.width, shrunk.height), (192, 180));
       await expectLater(
-          load(img.Image(width: 1025, height: 10)), throwsStateError);
+          load(img.Image(width: 257, height: 10)), throwsStateError);
+      final banner = await load(img.Image(width: 1600, height: 800),
+          of: AdaStillImage.large);
+      expect((banner.width, banner.height), (1280, 640));
+      await expectLater(
+          load(img.Image(width: 10, height: 1601), of: AdaStillImage.large),
+          throwsStateError);
     });
   });
 }

@@ -1,4 +1,4 @@
-// Gets the KKTC.co feed at start and then once an hour. Errors stay silent.
+// Gets the feed at start and then once an hour. Errors stay silent.
 
 import 'dart:async';
 import 'dart:convert';
@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 
 import 'feed_model.dart';
 import 'version.dart';
+import 'vitrin_images.dart';
 
 const String _feedUrl = 'https://adadesk.kktc.co/akis.json';
 const String _countUrl = 'https://adadesk.kktc.co/say/';
@@ -50,10 +51,16 @@ class AdaFeedController extends ChangeNotifier {
   /// switch (`kktc-kutu` = `N`) is off, and then nothing is sent.
   AdaFeedController({
     required this.isEnabled,
+    this.sessionEndOnly = false,
     http.Client Function()? newClient,
-  }) : _newClient = newClient ?? http.Client.new;
+  }) : _newClient = newClient ?? http.Client.new {
+    images.addListener(notifyListeners);
+  }
 
   final bool Function() isEnabled;
+
+  /// Gets only the pictures of the card at the end of a session.
+  final bool sessionEndOnly;
   final http.Client Function() _newClient;
 
   Timer? _timer;
@@ -64,6 +71,14 @@ class AdaFeedController extends ChangeNotifier {
   bool _loading = true;
 
   AdaFeed get feed => _feed;
+
+  late final images = VitrinImages(isEnabled: isEnabled, newClient: _newClient);
+
+  void _setFeed(AdaFeed feed) {
+    _feed = feed;
+    unawaited(images
+        .want(feed.vitrin?.images(sessionEndOnly: sessionEndOnly) ?? const {}));
+  }
 
   /// True until the first answer (or failure).
   bool get loading => _loading;
@@ -83,7 +98,7 @@ class AdaFeedController extends ChangeNotifier {
   /// away at once, on asks for the feed without waiting for the next hour.
   void enabledChanged() {
     if (_disposed) return;
-    _feed = AdaFeed.empty;
+    _setFeed(AdaFeed.empty);
     _loading = isEnabled();
     notifyListeners();
     unawaited(refresh());
@@ -105,9 +120,9 @@ class AdaFeedController extends ChangeNotifier {
         if (_disposed) return;
         // The switch may have been turned off in the meantime.
         if (!isEnabled()) {
-          _feed = AdaFeed.empty;
+          _setFeed(AdaFeed.empty);
         } else if (next != null) {
-          _feed = next;
+          _setFeed(next);
         }
         _loading = false;
         notifyListeners();
@@ -171,6 +186,7 @@ class AdaFeedController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     stop();
+    images.dispose();
     super.dispose();
   }
 }

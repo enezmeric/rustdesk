@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/update_signature.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pinenacl/ed25519.dart';
 
 const _key = 'W6WlebzHxOAXRFqh6D83EK2QrrgoFk2W5ppkHXTDek4=';
 const _version = '9.9.9.9';
@@ -19,7 +20,7 @@ bool _available(
     {Object? version = _version,
     Object? digest = _digest,
     Object? signature = _signature,
-    String current = '1.5.5.1',
+    String current = '1.5.5.2',
     String key = _key}) {
   final feed = parseAdaFeed(jsonEncode({
     's': 2,
@@ -50,7 +51,7 @@ void main() {
     expect(_available(key: kAdaUpdatePublicKey), isFalse);
     final feed = parseAdaFeed(jsonEncode(
         {'s': 2, 'surum': _version, 'ozet': _digest, 'imza': _signature}))!;
-    expect(isAdaUpdateAvailable(feed, '1.5.5.1'), isFalse);
+    expect(isAdaUpdateAvailable(feed, '1.5.5.2'), isFalse);
   });
 
   test('one changed character is enough', () {
@@ -69,6 +70,64 @@ void main() {
       expect(_available(signature: _changed(_signature, i, base64)), isFalse,
           reason: 'signature $i');
     }
+  });
+
+  group('oldest safe version', () {
+    // Made for this run only.
+    final signer = SigningKey.generate();
+    final key = base64Encode(signer.verifyKey.asTypedList);
+    String sign(String text) => base64Encode(signer
+        .sign(Uint8List.fromList(utf8.encode(text)))
+        .signature
+        .asTypedList);
+    bool needed(
+        {Object? version = '1.5.5.3',
+        Object? signature,
+        String current = '1.5.5.2',
+        String? by}) {
+      final feed = parseAdaFeed(jsonEncode({
+        's': 2,
+        'enAz': version,
+        'enAzImza': signature ?? sign('adadesk-enaz-1\n$version\n')
+      }))!;
+      return isAdaSecurityUpdate(feed, current, publicKey: by ?? key);
+    }
+
+    test('signed and newer than this one', () {
+      expect(needed(), isTrue);
+      expect(needed(current: '1.5.5.3'), isFalse);
+      expect(needed(current: '1.5.5.10'), isFalse);
+      expect(needed(version: '1.5.5.10'), isTrue);
+    });
+
+    test('nothing else counts', () {
+      expect(needed(by: kAdaUpdatePublicKey), isFalse);
+      expect(needed(signature: ''), isFalse);
+      expect(needed(signature: 5), isFalse);
+      expect(needed(version: 'x'), isFalse);
+      expect(needed(version: null), isFalse);
+      // Signatures for something else.
+      for (final text in [
+        'adadesk-enaz-1\n1.5.5.4\n',
+        'adadesk-enaz-1\n1.5.5.3',
+        'adadesk-surum-1\n1.5.5.3\n',
+        'adadesk-surum-1\n1.5.5.3\n$_digest\n',
+        '1.5.5.3',
+      ]) {
+        expect(needed(signature: sign(text)), isFalse, reason: text);
+      }
+      expect(isAdaSecurityUpdate(AdaFeed.empty, '1.5.5.2'), isFalse);
+    });
+
+    test('and it does not stand for a new version', () {
+      final feed = parseAdaFeed(jsonEncode({
+        's': 2,
+        'surum': '1.5.5.3',
+        'ozet': _digest,
+        'imza': sign('adadesk-enaz-1\n1.5.5.3\n')
+      }))!;
+      expect(isAdaUpdateAvailable(feed, '1.5.5.2', publicKey: key), isFalse);
+    });
   });
 
   test('missing or broken fields never throw', () {
@@ -120,7 +179,7 @@ void main() {
     for (final key in ['', 'x', '****', base64Encode(List.filled(31, 1))]) {
       expect(_available(key: key), isFalse, reason: key);
     }
-    expect(isAdaUpdateAvailable(AdaFeed.empty, '1.5.5.1'), isFalse);
+    expect(isAdaUpdateAvailable(AdaFeed.empty, '1.5.5.2'), isFalse);
     expect(
         isAdaUpdateAvailable(const AdaFeed(version: _version), 'x'), isFalse);
   });

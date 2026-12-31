@@ -2,11 +2,10 @@
 
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:image/image.dart' as img;
-
-final previewNow = DateTime.parse('2026-12-31T14:30:00+03:00');
 
 enum _Scene { sea, town, hills, sunset, car, room }
 
@@ -82,75 +81,98 @@ String _picture(_Scene scene) {
   return base64Encode(img.encodeJpg(p, quality: 82));
 }
 
-Map<String, Object?> _entry(String kind, int i, String title,
-        {String? price, Duration? ago, _Scene? scene, DateTime? now}) =>
+Map<String, Object?> _entry(String kind, int i, String title, String info,
+        {_Scene? scene, bool play = false}) =>
     {
       'b': title,
+      'a': info,
       'u': '$kAdaLinkPrefix$kind/ornek-$i?k=uygulama',
-      if (price != null) 'f': price,
-      if (ago != null) 'z': (now ?? previewNow).subtract(ago).toIso8601String(),
       if (scene != null) 'g': _picture(scene),
+      if (play) 'rozet': 'oynat',
     };
 
-final _previewAds = [
-  _entry('i', 1, "Lefkoşa Ortaköy'de kiralık 2+1 eşyalı daire",
-      price: '27.500 TL', scene: _Scene.room),
-  _entry('i', 2,
-      '2019 model dizel otomatik araç, tek elden, bakımları yeni yapıldı',
-      price: '£9.750', scene: _Scene.car),
-  _entry('i', 3, 'İkinci el çalışma masası', price: '3.200 TL'),
-  _entry('i', 4, "Gazimağusa'da denize yakın satılık arsa",
-      price: '£62.000', scene: _Scene.hills),
-  _entry('i', 5, 'Çocuk bisikleti, 16 jant', price: '1.850 TL'),
-];
+String _feed(Map<String, Object?> vitrin, {String version = '1.5.5.3'}) =>
+    jsonEncode({'s': 2, 'surum': version, 'vitrin': vitrin});
 
-const _previewAnnouncement = {
-  'b': 'Evindeki fazlalıkları değerlendir',
-  'a': "KKTC.co'da ilan vermek ücretsiz, birkaç dakikada yayında.",
-  'u': kAdaKktcUrl,
+/// KKTC.co, as the site starts out.
+const kktcBrand = {
+  'ad': 'KKTC.co',
+  'logo': 'kktc',
+  'logoKoyu': 'kktc',
+  'ek': "'dan"
 };
 
-const _previewDaily = [
-  {'e': 'Dolar', 'd': '43,25 ₺', 'u': '${kAdaLinkPrefix}g/doviz?k=uygulama'},
-  {'e': 'Sterlin', 'd': '58,10 ₺', 'u': '${kAdaLinkPrefix}g/doviz?k=uygulama'},
-  {
-    'e': 'Lefkoşa',
-    'd': '14° yağmurlu',
-    'u': '${kAdaLinkPrefix}g/hava?k=uygulama'
-  },
+const _boxes = [
+  {'e': 'Dolar', 'd': '51,70 ₺', 'u': '${kAdaLinkPrefix}g/doviz?k=uygulama'},
+  {'e': 'Sterlin', 'd': '65,85 ₺', 'u': '${kAdaLinkPrefix}g/doviz?k=uygulama'},
   {
     'e': 'Benzin 95',
-    'd': '48,90 ₺',
+    'd': '69,12 ₺',
     'u': '${kAdaLinkPrefix}g/yakit?k=uygulama'
+  },
+  {
+    'k': 'hava',
+    'e': 'Hava',
+    'vars': 'lefkosa',
+    'sec': [
+      {'k': 'lefkosa', 'ad': 'Lefkoşa', 'd': '15°C'},
+      {'k': 'girne', 'ad': 'Girne', 'd': '17°C'},
+      {'k': 'gazimagusa', 'ad': 'Gazimağusa', 'd': '16°C'},
+      {'k': 'guzelyurt', 'ad': 'Güzelyurt', 'd': '15°C'},
+      {'k': 'iskele', 'ad': 'İskele', 'd': '16°C'},
+      {'k': 'lefke', 'ad': 'Lefke', 'd': '14°C'},
+    ]
   },
 ];
 
+final _ads = [
+  _entry('i', 1, "Lefkoşa Ortaköy'de kiralık 2+1 eşyalı daire", '27.500 TL',
+      scene: _Scene.room),
+  _entry(
+      'i',
+      2,
+      '2019 model dizel otomatik araç, tek elden, bakımları yeni yapıldı',
+      '£9.750',
+      scene: _Scene.car),
+  _entry('i', 3, 'İkinci el çalışma masası', '3.200 TL'),
+  _entry('i', 4, "Gazimağusa'da denize yakın satılık arsa", '£62.000',
+      scene: _Scene.hills),
+  _entry('i', 5, 'Çocuk bisikleti, 16 jant', '1.850 TL'),
+];
+
+Map<String, Object?> _kktc(List<Map<String, Object?>> news) => {
+      'marka': kktcBrand,
+      'panel': {
+        'kutular': _boxes,
+        'sekmeler': [
+          {'ad': 'Haberler', 'ogeler': news},
+          {'ad': 'İlanlar', 'vurgu': true, 'ogeler': _ads},
+        ],
+        'dugme': {'ad': 'Tümünü gör', 'u': kAdaKktcUrl},
+      },
+      'afis': {
+        'b': 'Evindeki fazlalıkları değerlendir',
+        'a': "KKTC.co'da ilan vermek ücretsiz, birkaç dakikada yayında.",
+        'dugme': {'ad': 'Siteye git', 'u': kAdaKktcUrl},
+      },
+      'bitis': {'acik': true},
+    };
+
 /// Titles that are right on any day, for the pictures shown to others.
-final String promoFeedJson = jsonEncode({
-  's': 2,
-  'surum': '',
-  'haber': [
-    _entry('h', 1, 'Hafta sonu hava nasıl olacak?',
-        ago: const Duration(minutes: 24),
-        now: DateTime.now(),
-        scene: _Scene.sea),
-    _entry('h', 2, 'Akaryakıtta güncel fiyatlar',
-        ago: const Duration(hours: 1), now: DateTime.now(), scene: _Scene.car),
-    _entry('h', 3, 'Bu haftanın nöbetçi eczaneleri',
-        ago: const Duration(hours: 2), now: DateTime.now(), scene: _Scene.town),
-    _entry('h', 4, "Girne'de hafta sonu etkinlikleri",
-        ago: const Duration(hours: 4),
-        now: DateTime.now(),
-        scene: _Scene.sunset),
-    _entry('h', 5, 'Döviz kurlarında son durum',
-        ago: const Duration(hours: 6),
-        now: DateTime.now(),
-        scene: _Scene.hills),
-  ],
-  'ilan': _previewAds,
-  'duyuru': _previewAnnouncement,
-  'gunluk': _previewDaily,
-});
+final String promoFeedJson = _feed(
+    _kktc([
+      _entry('h', 1, 'Hafta sonu hava nasıl olacak?', '24 dk önce',
+          scene: _Scene.sea),
+      _entry('h', 2, 'Akaryakıtta güncel fiyatlar', '1 saat önce',
+          scene: _Scene.car),
+      _entry('h', 3, 'Bu haftanın nöbetçi eczaneleri', '2 saat önce',
+          scene: _Scene.town),
+      _entry('h', 4, "Girne'de hafta sonu etkinlikleri", '4 saat önce',
+          scene: _Scene.sunset),
+      _entry('h', 5, 'Döviz kurlarında son durum', '6 saat önce',
+          scene: _Scene.hills),
+    ]),
+    version: '');
 
 const List<PreviewPeer> promoPeers = [
   (name: 'Muhasebe', number: '148 302 577', platform: 'win', online: true),
@@ -168,26 +190,158 @@ const List<PreviewPeer> promoPeers = [
   ),
 ];
 
-final String previewFeedJson = jsonEncode({
-  's': 2,
-  'surum': '1.5.5.2',
-  'haber': [
-    _entry('h', 1, "Girne'de yılbaşı akşamı için trafik düzenlemesi açıklandı",
-        ago: const Duration(minutes: 24), scene: _Scene.town),
-    _entry('h', 2, 'İskele sahilinde kış temizliği başladı',
-        ago: const Duration(hours: 2), scene: _Scene.sea),
-    _entry('h', 3,
-        'Güzelyurt’ta narenciye hasadı sürüyor: üreticiler yağışın ardından ürünün kalitesinden umutlu',
-        ago: const Duration(hours: 5), scene: _Scene.hills),
-    _entry('h', 4, 'Işık festivali bu akşam', ago: const Duration(hours: 9)),
-    _entry(
-        'h', 5, 'Karpaz’da gün batımı fotoğraf yarışmasına başvurular uzatıldı',
-        ago: const Duration(hours: 30), scene: _Scene.sunset),
-  ],
-  'ilan': _previewAds,
-  'duyuru': _previewAnnouncement,
-  'gunluk': _previewDaily,
-});
+final Map<String, Object?> kktcVitrin = _kktc([
+  _entry('h', 1, "Girne'de yılbaşı akşamı için trafik düzenlemesi açıklandı",
+      '24 dk önce',
+      scene: _Scene.town),
+  _entry('h', 2, 'İskele sahilinde kış temizliği başladı', '2 saat önce',
+      scene: _Scene.sea),
+  _entry(
+      'h',
+      3,
+      'Güzelyurt’ta narenciye hasadı sürüyor: üreticiler yağışın ardından ürünün kalitesinden umutlu',
+      '5 saat önce',
+      scene: _Scene.hills),
+  _entry('h', 4, 'Işık festivali bu akşam', '9 saat önce'),
+  _entry('h', 5,
+      'Karpaz’da gün batımı fotoğraf yarışmasına başvurular uzatıldı', 'dün',
+      scene: _Scene.sunset),
+]);
+
+final String previewFeedJson = _feed(kktcVitrin);
+
+const previewBannerPath = '/vitrin/r/ornek-afis.jpg';
+const previewLogoPath = '/vitrin/r/ornek-logo.png';
+
+/// Another brand: its name in letters, a banner with a picture, one tab with
+/// play signs, its own colours.
+final Map<String, Object?> otherVitrin = {
+  'marka': {'ad': 'Ada Mutfağı', 'ek': ' videoları'},
+  'panel': {
+    'kutular': [
+      {'e': 'Bu hafta', 'd': '3 yeni tarif'},
+      {
+        'k': 'porsiyon',
+        'e': 'Ölçü',
+        'vars': 'dort',
+        'sec': [
+          {'k': 'iki', 'ad': '2 kişi', 'd': '250 g un'},
+          {'k': 'dort', 'ad': '4 kişi', 'd': '500 g un'},
+        ]
+      },
+    ],
+    'sekmeler': [
+      {
+        'ad': 'Videolar',
+        'ogeler': [
+          _entry('v', 1, 'Fırında hellimli pide', '8 dakika',
+              scene: _Scene.sunset, play: true),
+          _entry(
+              'v',
+              2,
+              'Köy ekmeği için maya nasıl hazırlanır, hamur ne kadar dinlenir?',
+              '14 dakika',
+              scene: _Scene.hills,
+              play: true),
+          _entry('v', 3, 'Limonlu kurabiye', '6 dakika', play: true),
+          _entry('v', 4, 'Pazar kahvaltısı', '11 dakika',
+              scene: _Scene.room, play: true),
+        ]
+      },
+    ],
+    'dugme': {
+      'ad': 'Kanala git',
+      'u': '${kAdaLinkPrefix}v/kanal',
+      'renk': '#8E1B4F'
+    },
+  },
+  'afis': {
+    'b': 'Yeni bölüm yayında',
+    'a': 'Bu hafta sahil kasabasındaki küçük bir fırındayız.',
+    'resim': previewBannerPath,
+    'dugme': {
+      'ad': 'Şimdi izle',
+      'u': '${kAdaLinkPrefix}v/bolum',
+      'renk': '#FFD166'
+    },
+  },
+  'bitis': {
+    'acik': true,
+    'afis': {
+      'b': 'Yeni bölüm yayında',
+      'a': 'Bu hafta sahil kasabasındaki küçük bir fırındayız.',
+      'resim': previewBannerPath,
+      'dugme': {
+        'ad': 'Şimdi izle',
+        'u': '${kAdaLinkPrefix}v/bolum',
+        'renk': '#FFD166'
+      },
+    },
+  },
+};
+
+/// No panel; a banner in a light colour with a logo from the server.
+final Map<String, Object?> bannerVitrin = {
+  'marka': {'ad': 'Ada Mutfağı', 'logo': previewLogoPath},
+  'afis': {
+    'b': 'Yaz tarifleri kitabı çıktı',
+    'a': 'Altmış kolay tarif, tek kitapta. İlk baskı kitapçılarda.',
+    'zemin': '#FFD166',
+    'dugme': {
+      'ad': 'Kitaba bak',
+      'u': '${kAdaLinkPrefix}v/kitap',
+      'renk': '#0F2233'
+    },
+  },
+};
+
+final Map<String, Object?> noticeVitrin = {
+  ...kktcVitrin,
+  'bildirim': {
+    'id': 'bakim-1',
+    'b': 'Bu gece kısa bir bakım var',
+    'a': '03.00 ile 03.30 arasında yeni bağlantı kurulamayabilir. Süren '
+        'bağlantılar etkilenmez.',
+    'dugme': {'ad': 'Ayrıntılar', 'u': '${kAdaLinkPrefix}v/bakim'},
+  },
+};
+
+/// The pictures of the server by their paths.
+final Map<String, Uint8List> previewImages = {
+  previewBannerPath: _bannerPicture(),
+  previewLogoPath: _logoPicture(),
+};
+
+Uint8List _bannerPicture() {
+  final p = img.Image(width: 600, height: 320);
+  for (final px in p) {
+    final t = px.y / p.height;
+    px.setRgb(255 - 20 * t, 226 - 90 * t, 176 - 90 * t);
+  }
+  img.fillCircle(p,
+      x: 440,
+      y: 110,
+      radius: 62,
+      color: img.ColorRgb8(255, 246, 222),
+      antialias: true);
+  for (var x = 0; x < p.width; x++) {
+    final top = (210 + math.sin(x / 60) * 26).round();
+    for (var y = top; y < p.height; y++) {
+      p.setPixelRgb(x, y, 176, 92, 62);
+    }
+  }
+  return img.encodeJpg(p, quality: 85);
+}
+
+/// A sun and a bar, 300 by 60, on nothing.
+Uint8List _logoPicture() {
+  final p = img.Image(width: 300, height: 60, numChannels: 4);
+  final ink = img.ColorRgba8(142, 27, 79, 255);
+  img.fillCircle(p, x: 30, y: 30, radius: 28, color: ink, antialias: true);
+  img.fillRect(p, x1: 74, y1: 8, x2: 298, y2: 26, color: ink);
+  img.fillRect(p, x1: 74, y1: 36, x2: 220, y2: 52, color: ink);
+  return img.encodePng(p);
+}
 
 typedef PreviewPeer = ({
   String name,

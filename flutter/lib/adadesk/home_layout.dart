@@ -10,64 +10,56 @@ import 'theme.dart';
 import 'widgets/info_card.dart';
 import 'widgets/pressable.dart';
 
-/// Sizes that depend on the width of the window and the organisation switch.
+/// What depends on the width of the window.
 @immutable
 class AdaHomeMetrics {
-  const AdaHomeMetrics._(
-      this.leftWidth, this.showPanel, this.showBanner, this.showSmallCard);
+  const AdaHomeMetrics._(this.leftWidth, this.isWide);
 
-  factory AdaHomeMetrics.of(double windowWidth, {required bool kktcEnabled}) {
-    final wide = windowWidth >= 1120;
-    return AdaHomeMetrics._(
-      windowWidth < 900 ? 260 : 300,
-      kktcEnabled && wide,
-      kktcEnabled && wide,
-      kktcEnabled && !wide,
-    );
-  }
+  factory AdaHomeMetrics.of(double windowWidth) =>
+      AdaHomeMetrics._(windowWidth < 900 ? 260 : 300, windowWidth >= 1120);
 
   static const double panelWidth = 320;
 
   final double leftWidth;
-  final bool showPanel;
-  final bool showBanner;
-  final bool showSmallCard;
+
+  /// Room for the panel and the banner; else the small card stands for both.
+  final bool isWide;
 }
 
 class AdaHomeLayout extends StatelessWidget {
   const AdaHomeLayout({
     Key? key,
-    required this.kktcEnabled,
     required this.seaPanel,
     this.infoCard,
     required this.center,
-    required this.panel,
-    required this.banner,
-    required this.smallCard,
+    this.panel,
+    this.banner,
+    this.smallCard,
   }) : super(key: key);
-
-  /// False when `kktc-kutu` is `N`: the KKTC.co slots are then never built.
-  final bool kktcEnabled;
 
   final Widget seaPanel;
 
-  /// Setup, update or help: one at a time, the most important first.
+  /// One at a time, the most important first.
   final AdaInfoCard? infoCard;
 
   /// Fills the middle column: [AdaHomeCenter].
   final Widget center;
-  final WidgetBuilder panel;
-  final WidgetBuilder banner;
+
+  /// Null when the vitrin has nothing for that place; the rest then takes it.
+  final WidgetBuilder? panel;
+  final WidgetBuilder? banner;
 
   /// [compact] is the lower one, for when the column has too little height.
-  final Widget Function(BuildContext context, bool compact) smallCard;
+  final Widget Function(BuildContext context, bool compact)? smallCard;
 
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
       color: AdaColors.of(context).page,
       child: LayoutBuilder(builder: (context, box) {
-        final m = AdaHomeMetrics.of(box.maxWidth, kktcEnabled: kktcEnabled);
+        final m = AdaHomeMetrics.of(box.maxWidth);
+        final panel = m.isWide ? this.panel : null;
+        final smallCard = m.isWide ? null : this.smallCard;
         return Padding(
           // The title bar already leaves air above.
           padding: const EdgeInsets.fromLTRB(
@@ -81,17 +73,14 @@ class AdaHomeLayout extends StatelessWidget {
                 child: _LeftColumn(
                   seaPanel: seaPanel,
                   infoCard: infoCard,
-                  bottom: m.showBanner
-                      ? banner(context)
-                      : m.showSmallCard
-                          ? smallCard(context, false)
-                          : null,
-                  bottomCompact:
-                      m.showSmallCard ? smallCard(context, true) : null,
+                  bottom: m.isWide
+                      ? banner?.call(context)
+                      : smallCard?.call(context, false),
+                  bottomCompact: smallCard?.call(context, true),
                 ),
               ),
               Expanded(child: center),
-              if (m.showPanel) ...[
+              if (panel != null) ...[
                 const SizedBox(width: AdaSpace.column),
                 SizedBox(
                     width: AdaHomeMetrics.panelWidth, child: panel(context)),
@@ -126,7 +115,7 @@ class AdaHomeCenter extends StatelessWidget {
 }
 
 /// The sea panel takes the height that the cards leave. When there is too
-/// little, the info card shrinks to one line, then the KKTC.co card to two
+/// little, the info card shrinks to one line, then the small card to two
 /// titles; only then the column scrolls and shows a scroll bar.
 class _LeftColumn extends StatefulWidget {
   const _LeftColumn(

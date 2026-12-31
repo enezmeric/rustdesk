@@ -1,59 +1,60 @@
 import 'package:flutter/material.dart';
 
-import '../feed_model.dart';
 import '../links.dart';
 import '../strings.dart';
 import '../theme.dart';
+import '../vitrin_images.dart';
+import '../vitrin_model.dart';
 import 'buttons.dart';
-import 'kktc_areas.dart';
-import 'kktc_wordmark.dart';
+import 'vitrin.dart';
 
 void _openDefault(String url) => openAdaUrl(url);
 
 /// What both sides see when a remote session has ended. Fills its place with
 /// the window background and centres the card. The app shows it only when the
-/// organisation switch is on and the feed is not empty.
+/// organisation switch is on; what stands under the length is up to the server.
 class AdaSessionEnd extends StatelessWidget {
   const AdaSessionEnd({
     Key? key,
     required this.duration,
-    required this.feed,
+    required this.vitrin,
+    required this.images,
     required this.onClose,
     this.onOpen = _openDefault,
     this.compact = false,
-    this.now,
   }) : super(key: key);
 
   final Duration duration;
-  final AdaFeed feed;
+  final Vitrin? vitrin;
+  final VitrinImages images;
   final VoidCallback onClose;
   final AdaOpenUrl onOpen;
 
   /// For the narrow connection window: no pictures, buttons on top of each other.
   final bool compact;
-  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
     final c = AdaColors.of(context);
     final s = AdaStrings.current;
-    final seeAll = AdaButton(
-      label: s.seeAll,
-      onTap: () => onOpen(kAdaKktcUrl),
-      kind: AdaButtonKind.kktc,
-      trailing: Icons.open_in_new_rounded,
-      expand: true,
-    );
+    final open = vitrin?.end?.open ?? false;
+    final banner = open && isVitrinBannerReady(vitrin!.end!.banner, images)
+        ? vitrin!.end!.banner
+        : null;
+    // The banner takes the place of the entries and their button.
+    final panel = open && banner == null ? vitrin!.panel : null;
+    final brand = vitrin?.brand;
+    final button = panel?.button;
+    final edge = compact ? 20.0 : 28.0;
+    // As in the panel: rows keep 8 px of their own for the hover shape.
+    Widget inset(Widget child) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8), child: child);
     final close = AdaButton(
       label: s.close,
       onTap: onClose,
       kind: AdaButtonKind.secondary,
       expand: true,
     );
-    final edge = compact ? 20.0 : 28.0;
-    // As in the panel: rows keep 8 px of their own for the hover shape.
-    Widget inset(Widget child) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8), child: child);
     final card = Container(
       constraints: const BoxConstraints(maxWidth: 520),
       padding: EdgeInsets.symmetric(horizontal: edge - 8, vertical: edge),
@@ -78,32 +79,42 @@ class AdaSessionEnd extends StatelessWidget {
           const SizedBox(height: 2),
           Text(s.sessionLength(duration),
               textAlign: TextAlign.center, style: adaText(13.5, 500, c.text2)),
-          SizedBox(height: compact ? 16 : 20),
-          inset(Container(height: 1, color: c.line)),
+          if (banner != null || panel != null) ...[
+            SizedBox(height: compact ? 16 : 20),
+            inset(Container(height: 1, color: c.line)),
+            SizedBox(height: compact ? 14 : 18),
+          ],
+          if (banner != null)
+            inset(VitrinBannerCard(
+                banner: banner, brand: brand, images: images, onOpen: onOpen)),
+          if (panel != null) ...[
+            if (brand != null) ...[
+              inset(Align(
+                  alignment: Alignment.centerLeft,
+                  child: VitrinBrandLine(
+                      brand: brand,
+                      images: images,
+                      fontSize: compact ? 14 : 15))),
+              SizedBox(height: compact ? 4 : 6),
+            ],
+            if (compact)
+              inset(
+                  VitrinTitleList(highlights: panel.highlights, onOpen: onOpen))
+            else
+              for (final (:item, :strong) in panel.highlights)
+                VitrinRow(
+                    item: item, strong: strong, imageSize: 52, onOpen: onOpen),
+          ],
           SizedBox(height: compact ? 14 : 18),
-          inset(Align(
-              alignment: Alignment.centerLeft,
-              child: KktcText.from(fontSize: compact ? 14 : 15))),
-          SizedBox(height: compact ? 4 : 6),
-          if (compact)
-            inset(KktcTitleList(feed: feed, onOpen: onOpen))
-          else
-            for (final item in feed.highlights)
-              KktcFeedRow(
-                item: item,
-                isAd: feed.ads.contains(item),
-                imageSize: 52,
-                onOpen: onOpen,
-                now: now,
-              ),
-          SizedBox(height: compact ? 14 : 18),
-          if (compact) ...[
-            inset(seeAll),
+          if (button == null)
+            inset(close)
+          else if (compact) ...[
+            inset(VitrinMainButton(button: button, onOpen: onOpen)),
             const SizedBox(height: 8),
             inset(close),
           ] else
             inset(Row(children: [
-              Expanded(child: seeAll),
+              Expanded(child: VitrinMainButton(button: button, onOpen: onOpen)),
               const SizedBox(width: 12),
               Expanded(child: close),
             ])),

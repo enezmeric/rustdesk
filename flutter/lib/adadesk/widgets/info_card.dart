@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../strings.dart';
 import '../theme.dart';
+import '../vitrin_model.dart';
 import 'buttons.dart';
 
-/// Setup and help card of the left column (install, service, permission...).
+/// The card of the left column (security, notice, new version, setup, help).
 class AdaInfoCard extends StatelessWidget {
   const AdaInfoCard({
     Key? key,
@@ -12,6 +13,7 @@ class AdaInfoCard extends StatelessWidget {
     required this.text,
     this.title,
     this.actionLabel,
+    this.actionColor,
     this.onAction,
     this.helpLabel,
     this.onHelp,
@@ -49,10 +51,46 @@ class AdaInfoCard extends StatelessWidget {
     );
   }
 
+  /// [version] or an earlier one closes a security hole, so this one cannot be
+  /// closed.
+  factory AdaInfoCard.security(
+      {Key? key, required String version, required VoidCallback onDownload}) {
+    final s = AdaStrings.current;
+    return AdaInfoCard(
+      key: key,
+      icon: Icons.security_update_warning_rounded,
+      title: s.securityTitle,
+      text: s.updateText(version),
+      actionLabel: s.download,
+      onAction: onDownload,
+    );
+  }
+
+  /// A notice of the vitrin.
+  factory AdaInfoCard.notice(VitrinNotice notice,
+      {Key? key,
+      required void Function(String url) onOpen,
+      required VoidCallback onClose}) {
+    final button = notice.button;
+    return AdaInfoCard(
+      key: key,
+      icon: Icons.campaign_outlined,
+      title: notice.title,
+      text: notice.text,
+      actionLabel: button?.label,
+      actionColor: button?.color == null ? null : Color(button!.color!),
+      onAction: button == null ? null : () => onOpen(button.url),
+      onClose: notice.closable ? onClose : null,
+    );
+  }
+
   final IconData icon;
   final String? title;
   final String text;
   final String? actionLabel;
+
+  /// A wish of the server, see [adaVitrinButtonStyle].
+  final Color? actionColor;
   final VoidCallback? onAction;
   final String? helpLabel;
   final VoidCallback? onHelp;
@@ -67,12 +105,16 @@ class AdaInfoCard extends StatelessWidget {
         title: title,
         text: text,
         actionLabel: actionLabel,
+        actionColor: actionColor,
         onAction: onAction,
         helpLabel: helpLabel,
         onHelp: onHelp,
         onClose: onClose,
         compact: true,
       );
+
+  AdaButtonKind get _actionKind =>
+      actionColor == null ? AdaButtonKind.secondary : AdaButtonKind.vitrin;
 
   Widget _close() => AdaIconButton(
         icon: Icons.close_rounded,
@@ -108,13 +150,18 @@ class AdaInfoCard extends StatelessWidget {
               size: 28),
         if (actionLabel != null) ...[
           const SizedBox(width: 8),
-          AdaButton(
-            label: actionLabel!,
-            onTap: onAction,
-            kind: AdaButtonKind.secondary,
-            height: 32,
-            fontSize: 12.5,
-            padding: 12,
+          // A label of the server may be long.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 104),
+            child: AdaButton(
+              label: actionLabel!,
+              onTap: onAction,
+              kind: _actionKind,
+              color: actionColor,
+              height: 32,
+              fontSize: 12.5,
+              padding: 12,
+            ),
           ),
         ],
         if (onClose != null) _close(),
@@ -143,7 +190,8 @@ class AdaInfoCard extends StatelessWidget {
                   Text(title, style: adaText(14, 800, c.text)),
                   const SizedBox(height: 3),
                 ],
-                Text(text, style: adaText(13, 500, c.text2, height: 1.4)),
+                if (text.isNotEmpty)
+                  Text(text, style: adaText(13, 500, c.text2, height: 1.4)),
                 if (actionLabel != null || helpLabel != null) ...[
                   const SizedBox(height: 10),
                   Wrap(
@@ -155,7 +203,8 @@ class AdaInfoCard extends StatelessWidget {
                         AdaButton(
                           label: actionLabel!,
                           onTap: onAction,
-                          kind: AdaButtonKind.secondary,
+                          kind: _actionKind,
+                          color: actionColor,
                           height: 34,
                           fontSize: 13,
                           padding: 16,

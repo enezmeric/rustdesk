@@ -4,9 +4,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
@@ -16,12 +16,14 @@ import '../models/platform_model.dart';
 import '../models/state_model.dart';
 import 'feed_client.dart';
 import 'strings.dart';
-import 'widgets/kktc_areas.dart';
+import 'vitrin_model.dart';
 import 'widgets/sea_panel.dart';
 
-const String kAdaKktcOption = 'kktc-kutu';
-const String kAdaLastKktcOption = 'kktc-kutu-son';
-const String _kKktcTabOption = 'kktc-sekme';
+const String kAdaVitrinOption = 'kktc-kutu';
+const String kAdaLastVitrinOption = 'kktc-kutu-son';
+const String _kVitrinTabOption = 'vitrin-sekme';
+const String _kVitrinChoiceOption = 'vitrin-sec-';
+const String _kVitrinClosedOption = 'vitrin-kapali';
 
 // ---- Connection status
 
@@ -116,14 +118,14 @@ AdaStatus adaStatusOf(
 
 // ---- Organisation switch
 
-/// The `kktc-kutu` option: `N` takes away everything of KKTC.co.
+/// The `kktc-kutu` option: `N` takes away the whole vitrin.
 ///
 /// The option lives in the service and reaches this process a moment after the
 /// start. Until then only the last known value counts, and nothing may be
 /// requested, so that a computer with the switch off never shows or asks
 /// anything.
-class AdaKktcSwitch extends ChangeNotifier {
-  AdaKktcSwitch({
+class AdaVitrinSwitch extends ChangeNotifier {
+  AdaVitrinSwitch({
     required this.readOption,
     required this.isSynced,
     required this.readLast,
@@ -144,7 +146,7 @@ class AdaKktcSwitch extends ChangeNotifier {
   bool _synced = false;
   int _polls = 0;
 
-  /// Whether the KKTC.co areas are built.
+  /// Whether the places of the vitrin are built.
   bool get enabled => _enabled;
 
   /// Whether the feed and the counter may be asked.
@@ -171,18 +173,20 @@ class AdaKktcSwitch extends ChangeNotifier {
   }
 }
 
-/// Switch, feed and the chosen tab of the KKTC.co panel in the main window.
-class AdaKktc extends ChangeNotifier {
-  AdaKktc(
-      {AdaKktcSwitch? kktcSwitch,
+/// Switch, feed, and what the user has chosen or closed in the vitrin of the
+/// main window.
+class AdaVitrinState extends ChangeNotifier {
+  AdaVitrinState(
+      {AdaVitrinSwitch? vitrinSwitch,
       AdaFeedController Function(bool Function())? newFeed})
-      : _switch = kktcSwitch ??
-            AdaKktcSwitch(
-              readOption: () => bind.mainGetOptionSync(key: kAdaKktcOption),
+      : _switch = vitrinSwitch ??
+            AdaVitrinSwitch(
+              readOption: () => bind.mainGetOptionSync(key: kAdaVitrinOption),
               isSynced: bind.optionSynced,
-              readLast: () => bind.mainGetLocalOption(key: kAdaLastKktcOption),
+              readLast: () =>
+                  bind.mainGetLocalOption(key: kAdaLastVitrinOption),
               writeLast: (value) => bind.mainSetLocalOption(
-                  key: kAdaLastKktcOption, value: value),
+                  key: kAdaLastVitrinOption, value: value),
             ) {
     feedController = (newFeed ??
         (e) => AdaFeedController(isEnabled: e))(() => _switch.mayRequest);
@@ -190,18 +194,20 @@ class AdaKktc extends ChangeNotifier {
     feedController.addListener(notifyListeners);
   }
 
-  static AdaKktc? _instance;
+  static AdaVitrinState? _instance;
 
   /// The one of this process. Every window but the main one is an isolate or a
   /// process of its own and does not see it.
-  static AdaKktc get instance => _instance ??= AdaKktc();
+  static AdaVitrinState get instance => _instance ??= AdaVitrinState();
   @visibleForTesting
-  static set instance(AdaKktc value) => _instance = value;
+  static set instance(AdaVitrinState value) => _instance = value;
 
-  final AdaKktcSwitch _switch;
+  final AdaVitrinSwitch _switch;
   late final AdaFeedController feedController;
   bool _opened = false;
-  KktcTab? _tab;
+
+  /// Local options as read or written last.
+  final _local = <String, String>{};
 
   bool get enabled => _switch.enabled;
 
@@ -218,15 +224,42 @@ class AdaKktc extends ChangeNotifier {
     notifyListeners();
   }
 
-  KktcTab get tab =>
-      _tab ??= bind.mainGetLocalOption(key: _kKktcTabOption) == KktcTab.ads.name
-          ? KktcTab.ads
-          : KktcTab.news;
+  /// Null while the switch is off or the server shows nothing.
+  Vitrin? get vitrin => enabled ? feedController.feed.vitrin : null;
 
-  set tab(KktcTab value) {
-    _tab = value;
-    bind.mainSetLocalOption(key: _kKktcTabOption, value: value.name);
+  String _read(String key) => _local[key] ??= bind.mainGetLocalOption(key: key);
+
+  void _write(String key, String value) {
+    _local[key] = value;
+    bind.mainSetLocalOption(key: key, value: value);
     notifyListeners();
+  }
+
+  /// Name of the chosen tab, empty before the first choice.
+  String get tab => _read(_kVitrinTabOption);
+  set tab(String value) => _write(_kVitrinTabOption, value);
+
+  /// Id of the option chosen in a [VitrinChoiceBox], empty before the first
+  /// choice.
+  String choiceOf(String box) => _read('$_kVitrinChoiceOption$box');
+  void choose(String box, String option) =>
+      _write('$_kVitrinChoiceOption$box', option);
+
+  List<String> get _closed => _read(_kVitrinClosedOption)
+      .split(',')
+      .where((id) => id.isNotEmpty)
+      .toList();
+
+  /// Null once the user has closed it.
+  VitrinNotice? get notice {
+    final notice = vitrin?.notice;
+    return notice == null || _closed.contains(notice.id) ? null : notice;
+  }
+
+  void closeNotice(String id) {
+    final closed = [..._closed.where((e) => e != id), id];
+    _write(_kVitrinClosedOption,
+        closed.skip(math.max(0, closed.length - 50)).join(','));
   }
 }
 
@@ -243,6 +276,21 @@ void updateAdaLanguage() {
     language = PlatformDispatcher.instance.locale.languageCode;
   }
   AdaStrings.current = AdaStrings.forLanguage(language);
+}
+
+/// Flutter's own texts (cut, copy, paste) follow the language of the system.
+/// Under this they are Turkish whenever the app is.
+class AdaLocale extends StatelessWidget {
+  const AdaLocale({Key? key, required this.child}) : super(key: key);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Localizations.override(
+        context: context,
+        locale: AdaStrings.current.isTurkish ? const Locale('tr') : null,
+        child: child,
+      );
 }
 
 // ---- Window

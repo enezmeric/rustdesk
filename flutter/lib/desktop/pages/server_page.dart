@@ -82,7 +82,8 @@ class _DesktopServerPageState extends State<DesktopServerPage>
         if (duration == null) return const SizedBox.shrink();
         return AdaSessionEnd(
           duration: duration,
-          feed: end.feed,
+          vitrin: end.vitrin,
+          images: end.images,
           onClose: windowManager.close,
           compact: true,
         );

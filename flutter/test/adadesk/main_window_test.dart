@@ -9,6 +9,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -17,6 +18,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_hbb/adadesk/app_state.dart';
 import 'package:flutter_hbb/adadesk/feed_client.dart';
 import 'package:flutter_hbb/adadesk/links.dart';
+import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/session_end.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/version.dart';
@@ -24,11 +26,11 @@ import 'package:flutter_hbb/adadesk/widgets/buttons.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/connection_request.dart';
 import 'package:flutter_hbb/adadesk/widgets/info_card.dart';
-import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
 import 'package:flutter_hbb/adadesk/widgets/peers.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
 import 'package:flutter_hbb/adadesk/widgets/session_end.dart';
 import 'package:flutter_hbb/adadesk/widgets/title_bar.dart';
+import 'package:flutter_hbb/adadesk/widgets/vitrin.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/peer_card.dart';
 import 'package:flutter_hbb/common/widgets/peer_tab_page.dart';
@@ -38,6 +40,7 @@ import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/pages/install_page.dart';
 import 'package:flutter_hbb/desktop/pages/server_page.dart';
+import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -194,6 +197,8 @@ AdaFeedController _newFeed(bool Function() isEnabled) => AdaFeedController(
     isEnabled: isEnabled,
     newClient: () => MockClient((request) async {
           _requests.add('${request.method} ${request.url.path}');
+          final picture = previewImages[request.url.path];
+          if (picture != null) return http.Response.bytes(picture, 200);
           return http.Response(_feedJson, 200,
               headers: {'content-type': 'application/json; charset=utf-8'});
         }));
@@ -316,7 +321,7 @@ Future<void> _save(WidgetTester tester, GlobalKey boundary, String name) async {
 
 /// Ends the timers.
 Future<void> _close(WidgetTester tester) async {
-  AdaKktc.instance.feedController.stop();
+  AdaVitrinState.instance.feedController.stop();
   await platformFFI.tryHandle({'name': LoadEvent.recent, 'peers': '[]'});
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 5));
@@ -399,7 +404,7 @@ void main() {
     _requests.clear();
     _windowVisible = true;
     _feedJson = previewFeedJson;
-    AdaKktc.instance = AdaKktc(newFeed: _newFeed);
+    AdaVitrinState.instance = AdaVitrinState(newFeed: _newFeed);
     AdaCmSessionEnd.instance = AdaCmSessionEnd(
         newFeed: _newFeed, pollInterval: const Duration(milliseconds: 10));
   });
@@ -416,7 +421,7 @@ void main() {
     expect(find.byType(AdaTitleTab), findsOneWidget);
     expect(tester.getSize(find.byType(AdaSeaPanel)).width, 300);
     expect(find.byType(AdaPasswordRow), findsNothing);
-    expect(find.byType(KktcPanel), findsOneWidget);
+    expect(find.byType(VitrinPanelCard), findsOneWidget);
     expect(find.byType(AdaInfoCard).hitTestable(), findsOneWidget);
     await _close(tester);
   });
@@ -432,7 +437,7 @@ void main() {
         name: 'gercek-koyu-960x640');
     expect(tester.takeException(), isNull);
     expect(find.text('k7m2qx'), findsOneWidget);
-    expect(find.byType(KktcSmallCard).hitTestable(), findsOneWidget);
+    expect(find.byType(VitrinSmallCard).hitTestable(), findsOneWidget);
     _bind.options['stop-service'] = 'Y';
     await _settle(tester);
     expect(find.text('Servis kapalı'), findsOneWidget);
@@ -440,10 +445,100 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('what the user chose and closed is remembered', (tester) async {
+    addTearDown(
+        () => _bind.local.removeWhere((key, _) => key.startsWith('vitrin-')));
+    _feedJson = jsonEncode({'s': 2, 'vitrin': noticeVitrin});
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    expect(
+        find.text('Bu gece kısa bir bakım var').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('İlanlar'));
+    await _settle(tester);
+    await tester.tap(find.text('Hava, Lefkoşa'));
+    await _settle(tester);
+    await tester.tap(find.text('İskele'));
+    await _settle(tester);
+    await tester.tap(find
+        .descendant(
+            of: find.byType(AdaInfoCard), matching: find.byTooltip('Kapat'))
+        .hitTestable());
+    await _settle(tester);
+    expect(find.text('Bu gece kısa bir bakım var').hitTestable(), findsNothing);
+    expect(_bind.local['vitrin-sekme'], 'İlanlar');
+    expect(_bind.local['vitrin-sec-hava'], 'iskele');
+    expect(_bind.local['vitrin-kapali'], 'bakim-1');
+    await _close(tester);
+
+    // The next start.
+    AdaVitrinState.instance = AdaVitrinState(newFeed: _newFeed);
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    expect(find.text('Bu gece kısa bir bakım var').hitTestable(), findsNothing);
+    expect(find.text('Hava, İskele'), findsOneWidget);
+    expect(find.text('İkinci el çalışma masası'), findsOneWidget);
+    await _close(tester);
+
+    // Another notice, and one that cannot be closed.
+    AdaVitrinState.instance = AdaVitrinState(newFeed: _newFeed);
+    _feedJson = jsonEncode({
+      's': 2,
+      'vitrin': {
+        'bildirim': {'id': 'bakim-2', 'b': 'Yeni bildirim', 'kapatilir': false}
+      }
+    });
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    expect(find.text('Yeni bildirim').hitTestable(), findsOneWidget);
+    expect(
+        find
+            .descendant(
+                of: find.byType(AdaInfoCard), matching: find.byTooltip('Kapat'))
+            .hitTestable(),
+        findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('without a vitrin its places are left out', (tester) async {
+    for (final body in [
+      {'s': 2},
+      // As an earlier server answers.
+      {
+        's': 2,
+        'haber': [
+          {'b': 'Eski haber', 'u': kAdaKktcUrl}
+        ],
+        'duyuru': {'b': 'Eski duyuru', 'u': kAdaKktcUrl},
+      },
+    ]) {
+      _feedJson = jsonEncode(body);
+      for (final size in const [Size(1180, 740), Size(800, 560)]) {
+        AdaVitrinState.instance = AdaVitrinState(newFeed: _newFeed);
+        await _pump(tester, size, Brightness.light);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(VitrinPanelCard), findsNothing);
+        expect(find.byType(VitrinPanelSkeleton), findsNothing);
+        expect(find.byType(VitrinBannerCard), findsNothing);
+        expect(find.byType(VitrinSmallCard), findsNothing);
+        expect(find.textContaining('Eski'), findsNothing);
+        expect(find.textContaining('KKTC'), findsNothing);
+        await _close(tester);
+      }
+    }
+  });
+
+  testWidgets('pictures of the server', (tester) async {
+    _feedJson = jsonEncode({'s': 2, 'vitrin': otherVitrin});
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    expect(_requests, contains('GET $previewBannerPath'));
+    expect(AdaVitrinState.instance.feedController.images[previewBannerPath],
+        isNotNull);
+    expect(find.byType(VitrinBannerCard), findsOneWidget);
+    expect(find.textContaining('KKTC'), findsNothing);
+    await _close(tester);
+  });
+
   // The pictures of the web site.
   testWidgets('promotional pictures', (tester) async {
     _feedJson = promoFeedJson;
-    AdaKktc.instance.tab = KktcTab.news;
+    _bind.local.remove('vitrin-sekme');
     for (final (name, brightness) in const [
       ('acik', Brightness.light),
       ('koyu', Brightness.dark)
@@ -465,12 +560,15 @@ void main() {
     _feedJson = jsonEncode({
       ...jsonDecode(previewFeedJson) as Map,
       'surum': '9.9.9.9',
-      'imza': '**'
+      'imza': '**',
+      'enAz': '9.9.9.9',
+      'enAzImza': '**'
     });
     await _pump(tester, const Size(1180, 740), Brightness.light);
     expect(tester.takeException(), isNull);
-    expect(AdaKktc.instance.feedController.feed.version, '9.9.9.9');
+    expect(AdaVitrinState.instance.feedController.feed.version, '9.9.9.9');
     expect(find.text(AdaStrings.current.updateTitle), findsNothing);
+    expect(find.text(AdaStrings.current.securityTitle), findsNothing);
     await _close(tester);
   });
 
@@ -540,9 +638,9 @@ void main() {
     addTearDown(() => _bind.options.remove('kktc-kutu'));
     await _pump(tester, const Size(1180, 740), Brightness.light);
     expect(tester.takeException(), isNull);
-    expect(find.byType(KktcPanel), findsNothing);
-    expect(find.byType(KktcBanner), findsNothing);
-    expect(find.byType(KktcSmallCard), findsNothing);
+    expect(find.byType(VitrinPanelCard), findsNothing);
+    expect(find.byType(VitrinBannerCard), findsNothing);
+    expect(find.byType(VitrinSmallCard), findsNothing);
     await _close(tester);
   });
 
@@ -551,7 +649,7 @@ void main() {
       ('acik', Brightness.light),
       ('koyu', Brightness.dark)
     ]) {
-      AdaKktc.instance.feedController.stop();
+      AdaVitrinState.instance.feedController.stop();
       final boundary = await _pump(tester, const Size(1180, 740), brightness);
       await tester.tap(find.byTooltip('Ayarlar').first);
       await _settle(tester);
@@ -782,7 +880,7 @@ void main() {
         expect(find.textContaining('IPv6'), findsNothing);
         if (key == 'General') {
           expect(find.text(_tr('Enable TCP hole punching')), findsOneWidget);
-          expect(find.text(_tr('Enable UDP hole punching')), findsOneWidget);
+          expect(find.text(_tr('Enable UDP hole punching')), findsNothing);
         }
         if (key == 'Network') {
           expect(find.textContaining('Sunucu'), findsNothing);
@@ -796,11 +894,70 @@ void main() {
         }
       }
       expect(find.textContaining('AGPL-3.0'), findsOneWidget);
+      expect(find.textContaining('Purslane Tech Pte. Ltd.'), findsOneWidget);
+      expect(find.text('Lisans'), findsOneWidget);
+      expect(find.textContaining('ustDesk'), findsNothing);
       expect(find.text('Adadesk sürümü: $kAdadeskVersion'), findsOneWidget);
-      expect(find.text('Kaynak kod'), findsOneWidget);
+      expect(find.textContaining('Kaynak'), findsNothing);
       expect(find.text('Gizlilik'), findsOneWidget);
       await _close(tester);
     }
+  });
+
+  testWidgets('the end of a session without a vitrin', (tester) async {
+    await rustDeskWinManager.registerActiveWindow(kMainWindowId);
+    _feedJson = '{"s":2}';
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    Future<void> session(String id) async {
+      await _fromWindow(tester, 'adadesk_session_started', id);
+      await _fromWindow(tester, 'adadesk_session_ended', id);
+    }
+
+    await session('a');
+    expect(tester.takeException(), isNull);
+    expect(find.text('Bağlantı sona erdi'), findsOneWidget);
+    expect(find.byType(VitrinRow), findsNothing);
+    expect(find.byType(VitrinMainButton), findsNothing);
+    await tester.tap(find.text('Kapat'));
+    await _settle(tester);
+    expect(find.byType(AdaSessionEnd), findsNothing);
+    // With the switch off there is no card at all.
+    _bind.options['kktc-kutu'] = 'N';
+    addTearDown(() => _bind.options.remove('kktc-kutu'));
+    await _settle(tester);
+    await session('b');
+    expect(find.byType(AdaSessionEnd), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('language: Turkish until the user chooses', (tester) async {
+    // What LocalConfig answers after src/adadesk.rs, whatever Windows speaks.
+    addTearDown(() {
+      _bind.local['lang'] = 'tr';
+      updateAdaLanguage();
+    });
+    AdaStrings.current = AdaStrings.en;
+    late MaterialLocalizations labels;
+    final home = RefreshWrapper(
+        builder: (_) => MaterialApp(
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              supportedLocales: supportedLocales,
+              locale: const Locale('de'),
+              home: AdaLocale(child: Builder(builder: (context) {
+                labels = MaterialLocalizations.of(context);
+                return Text(AdaStrings.current.settings);
+              })),
+            ));
+    await tester.pumpWidget(home);
+    await tester.pumpAndSettle();
+    expect(find.text('Ayarlar'), findsOneWidget);
+    expect(labels.copyButtonLabel, 'Kopyala');
+    _bind.local['lang'] = 'en';
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(home);
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+    expect(labels.copyButtonLabel, 'Kopieren');
   });
 
   testWidgets('card at the end of a session, main window', (tester) async {
@@ -836,8 +993,9 @@ void main() {
         expect(find.byType(AdaSessionEnd), findsOneWidget);
         expect(_requests, ['POST /say/oturum-sonu']);
         _requests.clear();
-        if (hideFirst)
+        if (hideFirst) {
           await _save(tester, boundary, 'gercek-oturum-sonu-$name');
+        }
         await tester.tap(find.text('Kapat'));
         await _settle(tester);
         expect(find.byType(AdaSessionEnd), findsNothing);

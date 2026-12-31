@@ -5,13 +5,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'feed_model.dart';
 
 const String kAdaPrivacyUrl = 'https://adadesk.kktc.co/gizlilik';
-const String kAdaSourceUrl = 'https://github.com/enezmeric/rustdesk';
-const String kAdaLicenseUrl = '$kAdaSourceUrl/blob/HEAD/LICENCE';
+const String kAdaLicenseUrl = 'https://adadesk.kktc.co/lisans';
 
 const Set<String> _fixedUrls = {
   kAdaHomeUrl,
   kAdaPrivacyUrl,
-  kAdaSourceUrl,
   kAdaLicenseUrl,
 };
 

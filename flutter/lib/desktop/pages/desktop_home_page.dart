@@ -13,7 +13,7 @@ import 'package:flutter_hbb/adadesk/session_end.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/version.dart';
 import 'package:flutter_hbb/adadesk/widgets/info_card.dart';
-import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
+import 'package:flutter_hbb/adadesk/widgets/vitrin.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
 import 'package:flutter_hbb/adadesk/widgets/session_end.dart';
 import 'package:flutter_hbb/common.dart';
@@ -92,28 +92,45 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   // ---- Adadesk: the main page of lib/adadesk/home_layout.dart.
 
   Widget _buildAdaHome(BuildContext context) {
-    final kktc = AdaKktc.instance;
+    final state = AdaVitrinState.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge([kktc, _adaSessionEnd]),
+      listenable: Listenable.merge([state, _adaSessionEnd]),
       builder: (context, _) {
-        final feed = kktc.feedController.feed;
+        final vitrin = state.vitrin;
+        final panel = vitrin?.panel;
+        final banner = vitrin?.banner;
+        final images = state.feedController.images;
         final home = AdaHomeLayout(
-          kktcEnabled: kktc.enabled,
           seaPanel: _buildAdaSeaPanel(),
-          infoCard: _buildAdaInfoCard(feed),
+          infoCard: _buildAdaInfoCard(state),
           center: const ConnectionPage(),
-          panel: (_) => KktcPanel(
-            feed: feed,
-            loading: kktc.feedController.loading,
-            tab: kktc.tab,
-            onTabChanged: (tab) => kktc.tab = tab,
-          ),
-          banner: (_) => KktcBanner(announcement: feed.announcement),
-          smallCard: (_, compact) =>
-              KktcSmallCard(feed: feed, compact: compact),
+          panel: panel != null
+              ? (_) => VitrinPanelCard(
+                    panel: panel,
+                    brand: vitrin!.brand,
+                    images: images,
+                    tab: state.tab,
+                    onTabChanged: (tab) => state.tab = tab,
+                    choiceOf: state.choiceOf,
+                    onChoice: state.choose,
+                  )
+              : state.enabled && state.feedController.loading
+                  ? (_) => const VitrinPanelSkeleton()
+                  : null,
+          banner: isVitrinBannerReady(banner, images)
+              ? (_) => VitrinBannerCard(
+                  banner: banner!, brand: vitrin!.brand, images: images)
+              : null,
+          smallCard: panel == null
+              ? null
+              : (_, compact) => VitrinSmallCard(
+                  panel: panel,
+                  brand: vitrin!.brand,
+                  images: images,
+                  compact: compact),
         );
         final ended = _adaSessionEnd.duration;
-        final showEnd = ended != null && kktc.enabled && !feed.isEmpty;
+        final showEnd = ended != null && state.enabled;
         // The page stays alive under the card, with what is typed in it.
         return Stack(children: [
           Positioned.fill(
@@ -126,7 +143,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             Positioned.fill(
               child: AdaSessionEnd(
                 duration: ended,
-                feed: feed,
+                vitrin: vitrin,
+                images: images,
                 onClose: _adaSessionEnd.close,
               ),
             ),
@@ -178,10 +196,24 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  /// One card at most: new version, then the first of RustDesk's help cards.
-  AdaInfoCard? _buildAdaInfoCard(AdaFeed feed) {
+  /// One card at most: security update, notice, new version, then the first of
+  /// RustDesk's help cards (setup, service, permissions).
+  AdaInfoCard? _buildAdaInfoCard(AdaVitrinState state) {
+    final feed = state.feedController.feed;
+    final isNewer = isAdaUpdateAvailable(feed, kAdadeskVersion);
+    if (isAdaSecurityUpdate(feed, kAdadeskVersion)) {
+      return AdaInfoCard.security(
+        version: isNewer ? feed.version : feed.minVersion,
+        onDownload: () => openAdaUrl(kAdaHomeUrl),
+      );
+    }
+    final notice = state.notice;
+    if (notice != null) {
+      return AdaInfoCard.notice(notice,
+          onOpen: openAdaUrl, onClose: () => state.closeNotice(notice.id));
+    }
     if (!_isUpdateCardClosed &&
-        isAdaUpdateAvailable(feed, kAdadeskVersion) &&
+        isNewer &&
         bind.mainGetBuildinOption(key: kOptionHideHelpCards) != 'Y') {
       return AdaInfoCard.update(
         version: feed.version,
@@ -882,7 +914,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.initState();
     if (_isAdaHome) _adaStatus.start();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
-      if (_isAdaHome) unawaited(AdaKktc.instance.poll());
+      if (_isAdaHome) unawaited(AdaVitrinState.instance.poll());
       // Adadesk: a new session from the other side takes the card away.
       if (stateGlobal.videoConnCount.value > 0) {
         _adaSessionEnd.close();

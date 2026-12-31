@@ -3,7 +3,7 @@
 //
 // The connecting side has its sessions in windows of their own, each with its
 // own isolate. They tell the main window when a session starts and ends, and
-// the main window, which has the feed, shows the card. On the other side the
+// the main window, which has the vitrin, shows the card. On the other side the
 // connection manager is a process of its own: it gets the feed itself.
 
 import 'dart:async';
@@ -20,7 +20,8 @@ import '../models/state_model.dart';
 import '../utils/multi_window_manager.dart';
 import 'app_state.dart';
 import 'feed_client.dart';
-import 'feed_model.dart';
+import 'vitrin_images.dart';
+import 'vitrin_model.dart';
 
 const String _kStarted = 'adadesk_session_started';
 const String _kEnded = 'adadesk_session_ended';
@@ -104,7 +105,8 @@ class AdaMainSessionEnd extends ChangeNotifier {
     if (shown != null && shown >= ended.duration) return;
     _duration = ended.duration;
     if (shown == null) {
-      unawaited(AdaKktc.instance.feedController.count(AdaEvent.sessionEnd));
+      unawaited(
+          AdaVitrinState.instance.feedController.count(AdaEvent.sessionEnd));
     }
     notifyListeners();
   }
@@ -127,9 +129,7 @@ Set<int> _activeSessionWindows() =>
 
 /// No card where nobody would see it: the main window is not opened for it.
 Future<bool> _mainWindowInSight() async {
-  final kktc = AdaKktc.instance;
-  return kktc.enabled &&
-      !kktc.feedController.feed.isEmpty &&
+  return AdaVitrinState.instance.enabled &&
       stateGlobal.videoConnCount.value == 0 &&
       isInHomePage() &&
       await windowManager.isVisible() &&
@@ -144,7 +144,12 @@ class AdaCmSessionEnd extends ChangeNotifier {
     this.pollInterval = const Duration(seconds: 1),
   }) {
     _feedController = (newFeed ??
-        (e) => AdaFeedController(isEnabled: e))(() => _switch.mayRequest);
+            (e) => AdaFeedController(isEnabled: e, sessionEndOnly: true))(
+        () => _switch.mayRequest);
+    // A picture may arrive while the card is already there.
+    _feedController.addListener(() {
+      if (_duration != null) notifyListeners();
+    });
   }
 
   static const longest = Duration(seconds: 60);
@@ -158,10 +163,10 @@ class AdaCmSessionEnd extends ChangeNotifier {
 
   // This process must not write the local options: it would write its own, old
   // copy of the whole file over what the main window has saved.
-  final _switch = AdaKktcSwitch(
-    readOption: () => bind.mainGetOptionSync(key: kAdaKktcOption),
+  final _switch = AdaVitrinSwitch(
+    readOption: () => bind.mainGetOptionSync(key: kAdaVitrinOption),
     isSynced: bind.optionSynced,
-    readLast: () => bind.mainGetLocalOption(key: kAdaLastKktcOption),
+    readLast: () => bind.mainGetLocalOption(key: kAdaLastVitrinOption),
     writeLast: (_) {},
   );
   late final AdaFeedController _feedController;
@@ -175,7 +180,8 @@ class AdaCmSessionEnd extends ChangeNotifier {
 
   /// Null while there is no card.
   Duration? get duration => _duration;
-  AdaFeed get feed => _feedController.feed;
+  Vitrin? get vitrin => _feedController.feed.vitrin;
+  VitrinImages get images => _feedController.images;
 
   /// To be called whenever [clients] may have changed. True while the card
   /// needs the window, which then must be neither hidden nor closed.
@@ -203,7 +209,7 @@ class AdaCmSessionEnd extends ChangeNotifier {
 
   /// Once, when a connection is accepted; silent when it fails.
   Future<void> _load() async {
-    if (_loading || !feed.isEmpty) return;
+    if (_loading || vitrin != null) return;
     _loading = true;
     try {
       // The switch is known a moment after the start of the process.
@@ -225,7 +231,9 @@ class AdaCmSessionEnd extends ChangeNotifier {
     _open.clear();
     final model = gFFI.serverModel;
     // The switch may have been turned off during the session.
-    if (feed.isEmpty || model.hideCm || _switch.readOption() == 'N') return;
+    if (!_switch.mayRequest || _switch.readOption() == 'N' || model.hideCm) {
+      return;
+    }
     _duration = duration;
     // Else the window goes to the taskbar 3 seconds after the start.
     model.cmHiddenTimer?.cancel();

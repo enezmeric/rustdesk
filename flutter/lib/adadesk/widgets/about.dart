@@ -10,18 +10,15 @@ import 'buttons.dart';
 import 'kktc_wordmark.dart';
 import 'pressable.dart';
 
-/// The "About" page of the settings. That Adadesk is based on RustDesk, its
-/// licence, its copyright and the link to the source have to stay here.
+/// The "About" page of the settings. The copyright of the core, the licence,
+/// "no warranty" and the link to the licence page have to stay here (AGPL-3.0).
 class AdaAbout extends StatelessWidget {
   const AdaAbout({
     Key? key,
-    required this.coreVersion,
     this.details = const [],
     this.license = '',
     this.onOpen = openAdaUrl,
   }) : super(key: key);
-
-  final String coreVersion;
 
   /// Build date, fingerprint, number: ready lines.
   final List<String> details;
@@ -59,37 +56,32 @@ class AdaAbout extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               line(s.adadeskVersion(kAdadeskVersion)),
-              line(s.coreVersion(coreVersion)),
               for (final detail in details) line(detail),
             ],
           ),
         ),
         const SizedBox(height: 8),
-        Wrap(spacing: 20, runSpacing: 8, children: [
-          AdaTextLink(label: s.sourceCode, onTap: () => onOpen(kAdaSourceUrl)),
-          AdaTextLink(label: s.privacy, onTap: () => onOpen(kAdaPrivacyUrl)),
-        ]),
-        const SizedBox(height: 16),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-              color: c.field,
-              borderRadius: BorderRadius.circular(AdaRadius.control)),
-          child: SelectionArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.aboutBase,
-                    style: adaText(13, 700, c.text, height: 1.45)),
-                const SizedBox(height: 4),
-                Text(
-                    'Copyright © ${DateTime.now().year} Purslane Tech Pte. Ltd.'
-                    '${license.isEmpty ? '' : '\n$license'}',
-                    style: adaText(12.5, 500, c.text2, height: 1.45)),
-              ],
+        AdaTextLink(label: s.privacy, onTap: () => onOpen(kAdaPrivacyUrl)),
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 6,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SelectionArea(
+              child: Text(
+                  'Copyright © ${DateTime.now().year} Purslane Tech Pte. Ltd. '
+                  '${s.licenseNote}${license.isEmpty ? '' : '\n$license'}',
+                  style: adaText(12, 500, c.text3, height: 1.45)),
             ),
-          ),
+            AdaTextLink(
+                label: s.license,
+                onTap: () => onOpen(kAdaLicenseUrl),
+                color: c.text2,
+                fontSize: 12,
+                weight: 600,
+                alwaysUnderlined: true),
+          ],
         ),
       ],
     );

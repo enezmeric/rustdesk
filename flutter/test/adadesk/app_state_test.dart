@@ -19,8 +19,8 @@ class _World {
   String last;
   final requests = <String>[];
 
-  late final kktc = AdaKktc(
-    kktcSwitch: AdaKktcSwitch(
+  late final kktc = AdaVitrinState(
+    vitrinSwitch: AdaVitrinSwitch(
       readOption: () => option,
       isSynced: () async => synced,
       readLast: () => last,
@@ -54,7 +54,7 @@ void main() {
     await w.poll(tester, 3);
     expect(w.kktc.enabled, isTrue);
     expect(w.requests, unorderedEquals(['GET /akis.json', 'POST /say/acilis']));
-    expect(w.kktc.feedController.feed.news, isNotEmpty);
+    expect(w.kktc.vitrin, isNotNull);
     expect(w.last, 'Y');
     w.close();
   });
@@ -98,7 +98,7 @@ void main() {
     w.option = 'N';
     await w.poll(tester);
     expect(w.kktc.enabled, isFalse);
-    expect(w.kktc.feedController.feed.isEmpty, isTrue);
+    expect(w.kktc.vitrin, isNull);
     w.requests.clear();
     await tester.pump(const Duration(hours: 2));
     expect(w.requests, isEmpty);

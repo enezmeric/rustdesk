@@ -10,13 +10,15 @@ import 'package:http/testing.dart';
 
 final _good = utf8.encode(jsonEncode({
   's': 2,
-  'haber': [
-    {'b': 'Işık', 'u': kAdaKktcUrl}
-  ]
+  'vitrin': {
+    'marka': {'ad': 'Işık'},
+    'afis': {'b': 'x', 'resim': '/vitrin/r/a.png'},
+  }
 }));
 
 void main() {
   late List<String> requests;
+  late List<String> pictures;
   late List<String> bodies;
   late List<Map<String, String>> headers;
   late Future<http.StreamedResponse> Function() answer;
@@ -28,6 +30,7 @@ void main() {
 
   setUp(() {
     requests = [];
+    pictures = [];
     bodies = [];
     headers = [];
     enabled = true;
@@ -35,6 +38,12 @@ void main() {
     controller = AdaFeedController(
       isEnabled: () => enabled,
       newClient: () => MockClient.streaming((request, body) async {
+        if (request.url.path.startsWith('/vitrin/')) {
+          pictures.add(request.url.path);
+          return ok([
+            [1]
+          ]);
+        }
         requests.add('${request.method} ${request.url}');
         bodies.add(await body.bytesToString());
         headers.add(request.headers);
@@ -50,8 +59,9 @@ void main() {
     expect(requests, ['GET https://adadesk.kktc.co/akis.json']);
     expect(bodies, ['']);
     expect(headers.single, isEmpty);
+    expect(pictures, ['/vitrin/r/a.png']);
     expect(controller.loading, isFalse);
-    expect(controller.feed.news.single.title, 'Işık');
+    expect(controller.feed.vitrin!.brand!.name, 'Işık');
   });
 
   test('errors stay silent', () async {
@@ -70,7 +80,7 @@ void main() {
       answer = failure;
       await controller.refresh();
       expect(controller.loading, isFalse);
-      expect(controller.feed.isEmpty, isTrue);
+      expect(controller.feed.vitrin, isNull);
     }
     answer = () async => ok([_good]);
     await controller.refresh();
@@ -78,14 +88,14 @@ void main() {
     for (final i in [0, 1, 2, 5]) {
       answer = failures[i];
       await controller.refresh();
-      expect(controller.feed.isEmpty, isFalse, reason: 'failure $i');
+      expect(controller.feed.vitrin, isNotNull, reason: 'failure $i');
     }
     for (final i in [3, 4]) {
       answer = () async => ok([_good]);
       await controller.refresh();
       answer = failures[i];
       await controller.refresh();
-      expect(controller.feed.isEmpty, isTrue, reason: 'failure $i');
+      expect(controller.feed.vitrin, isNull, reason: 'failure $i');
     }
   });
 
@@ -100,13 +110,13 @@ void main() {
 
     answer = () async => http.StreamedResponse(endless(), 200);
     await controller.refresh();
-    expect(controller.feed.isEmpty, isTrue);
+    expect(controller.feed.vitrin, isNull);
     expect(sent, lessThanOrEqualTo(400 * 1024));
     // Exactly the limit is still fine.
     final padding = List.filled(kAdaFeedMaxBytes - _good.length, 0x20);
     answer = () async => ok([_good, padding]);
     await controller.refresh();
-    expect(controller.feed.isEmpty, isFalse);
+    expect(controller.feed.vitrin, isNotNull);
   });
 
   testWidgets('gives up after 5 seconds, asks again every hour',
@@ -132,8 +142,9 @@ void main() {
     await controller.count(AdaEvent.opened);
     await tester.pump(const Duration(hours: 5));
     expect(requests, isEmpty);
+    expect(pictures, isEmpty);
     expect(controller.loading, isFalse);
-    expect(controller.feed.isEmpty, isTrue);
+    expect(controller.feed.vitrin, isNull);
     controller.stop();
   });
 
@@ -141,7 +152,7 @@ void main() {
     await controller.refresh();
     enabled = false;
     await controller.refresh();
-    expect(controller.feed.isEmpty, isTrue);
+    expect(controller.feed.vitrin, isNull);
     expect(requests.length, 1);
   });
 
@@ -149,7 +160,7 @@ void main() {
     await controller.refresh();
     enabled = false;
     controller.enabledChanged();
-    expect(controller.feed.isEmpty, isTrue);
+    expect(controller.feed.vitrin, isNull);
     expect(controller.loading, isFalse);
     await pumpEventQueue();
     expect(requests.length, 1);
@@ -159,7 +170,7 @@ void main() {
     expect(controller.loading, isTrue);
     await pumpEventQueue();
     expect(requests.length, 2);
-    expect(controller.feed.isEmpty, isFalse);
+    expect(controller.feed.vitrin, isNotNull);
 
     final late = Completer<http.StreamedResponse>();
     answer = () => late.future;
@@ -169,7 +180,7 @@ void main() {
     controller.enabledChanged();
     late.complete(ok([_good]));
     await pending;
-    expect(controller.feed.isEmpty, isTrue);
+    expect(controller.feed.vitrin, isNull);
     expect(requests.length, 3);
   });
 

@@ -4,19 +4,39 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
-/// A small picture out of the feed. Only its first frame is decoded, so nothing
-/// moves, and the size in the header is checked before any pixel is unpacked.
+import '../vitrin_model.dart';
+
+/// A picture from the server. Only its first frame is decoded, so nothing moves,
+/// and the size in the header is checked before any pixel is unpacked.
 @immutable
 class AdaStillImage extends ImageProvider<AdaStillImage> {
-  const AdaStillImage(this.bytes);
+  /// A small one out of the feed: 60 logical pixels on a 3x screen.
+  const AdaStillImage(this.bytes)
+      : maxSourceSide = kAdaThumbMaxSide,
+        maxShortSide = 180;
 
-  /// Real ones have about 140 px on the short side.
-  static const int maxSourceSide = 1024;
-
-  /// 60 logical pixels on a 3x screen.
-  static const int maxShortSide = 180;
+  /// A logo or the picture of a banner: at most 464 by 250 logical pixels.
+  const AdaStillImage.large(this.bytes)
+      : maxSourceSide = kVitrinImageMaxSide,
+        maxShortSide = 640;
 
   final Uint8List bytes;
+
+  /// Larger ones are refused.
+  final int maxSourceSide;
+
+  /// Larger ones are made smaller.
+  final int maxShortSide;
+
+  /// Whether it can be drawn.
+  Future<bool> check() async {
+    try {
+      (await _load()).dispose();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   Future<AdaStillImage> obtainKey(ImageConfiguration configuration) =>
@@ -53,7 +73,9 @@ class AdaStillImage extends ImageProvider<AdaStillImage> {
 
   @override
   bool operator ==(Object other) =>
-      other is AdaStillImage && identical(other.bytes, bytes);
+      other is AdaStillImage &&
+      identical(other.bytes, bytes) &&
+      other.maxSourceSide == maxSourceSide;
 
   @override
   int get hashCode => identityHashCode(bytes);

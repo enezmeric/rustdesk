@@ -14,8 +14,8 @@ enum AdaButtonKind {
   /// ("Bağlantıyı kes").
   dangerFilled,
 
-  /// Orange, only for what leads to KKTC.co.
-  kktc,
+  /// Only for the vitrin: orange, or the colour that the server gives.
+  vitrin,
 }
 
 class AdaButton extends StatelessWidget {
@@ -31,6 +31,7 @@ class AdaButton extends StatelessWidget {
     this.icon,
     this.trailing,
     this.expand = false,
+    this.color,
     this.previewStates,
   }) : super(key: key);
 
@@ -44,6 +45,9 @@ class AdaButton extends StatelessWidget {
   final IconData? icon;
   final IconData? trailing;
   final bool expand;
+
+  /// Only with [AdaButtonKind.vitrin].
+  final Color? color;
   final Set<WidgetState>? previewStates;
 
   @override
@@ -63,6 +67,7 @@ class AdaButton extends StatelessWidget {
         icon: icon,
         trailing: trailing,
         expand: expand,
+        color: color,
       ),
     );
   }
@@ -82,6 +87,7 @@ class AdaButtonFace extends StatelessWidget {
     this.icon,
     this.trailing,
     this.expand = false,
+    this.color,
   }) : super(key: key);
 
   final String label;
@@ -95,6 +101,9 @@ class AdaButtonFace extends StatelessWidget {
   final IconData? trailing;
   final bool expand;
 
+  /// Only with [AdaButtonKind.vitrin].
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
     final c = AdaColors.of(context);
@@ -103,13 +112,13 @@ class AdaButtonFace extends StatelessWidget {
       AdaButtonKind.secondary => adaSecondaryButtonStyle(c),
       AdaButtonKind.danger => adaSecondaryButtonStyle(c, danger: true),
       AdaButtonKind.dangerFilled => adaDangerButtonStyle(c),
-      AdaButtonKind.kktc => adaKktcButtonStyle(c),
+      AdaButtonKind.vitrin => adaVitrinButtonStyle(c, color: color),
     };
     final outlined =
         kind == AdaButtonKind.secondary || kind == AdaButtonKind.danger;
-    final color = style.foregroundColor!.resolve(states)!;
-    final weight = kind == AdaButtonKind.kktc ? 800 : 700;
-    Widget glyph(IconData data) => Icon(data, size: fontSize + 3, color: color);
+    final ink = style.foregroundColor!.resolve(states)!;
+    final weight = kind == AdaButtonKind.vitrin ? 800 : 700;
+    Widget glyph(IconData data) => Icon(data, size: fontSize + 3, color: ink);
     return AnimatedContainer(
       duration: kAdaFast,
       height: height,
@@ -128,7 +137,7 @@ class AdaButtonFace extends StatelessWidget {
             child: Text(label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: adaText(fontSize, weight, color)),
+                style: adaText(fontSize, weight, ink)),
           ),
           if (trailing != null) ...[const SizedBox(width: 8), glyph(trailing!)],
         ],
@@ -188,7 +197,7 @@ class AdaIconButton extends StatelessWidget {
   }
 }
 
-/// Text that acts as a button ("Tümünü gör", "Yardım").
+/// Text that acts as a button ("Yardım").
 class AdaTextLink extends StatelessWidget {
   const AdaTextLink({
     Key? key,

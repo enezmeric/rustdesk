@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../strings.dart';
 import '../theme.dart';
 
 const double _ratio = 422.86 / 80.5;
@@ -49,14 +48,6 @@ class KktcText extends StatelessWidget {
     this.color,
     this.onDark,
   }) : super(key: key);
-
-  /// "KKTC.co'dan" in the language of the app.
-  factory KktcText.from({Key? key, double fontSize = 15}) => KktcText(
-        key: key,
-        before: AdaStrings.current.fromKktcBefore,
-        after: AdaStrings.current.fromKktcAfter,
-        fontSize: fontSize,
-      );
 
   final String before;
   final String after;

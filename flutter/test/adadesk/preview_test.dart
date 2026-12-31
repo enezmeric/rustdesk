@@ -3,6 +3,7 @@
 // With ADADESK_PREVIEW_DIR set, the pictures are also written there (2x):
 //   ADADESK_PREVIEW_DIR=/some/dir flutter test test/adadesk/preview_test.dart
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,27 +11,36 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/home_layout.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
+import 'package:flutter_hbb/adadesk/vitrin_images.dart';
 import 'package:flutter_hbb/adadesk/widgets/buttons.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/connection_request.dart';
 import 'package:flutter_hbb/adadesk/widgets/info_card.dart';
-import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
 import 'package:flutter_hbb/adadesk/widgets/kktc_wordmark.dart';
 import 'package:flutter_hbb/adadesk/widgets/peers.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
 import 'package:flutter_hbb/adadesk/widgets/segmented.dart';
 import 'package:flutter_hbb/adadesk/widgets/session_end.dart';
 import 'package:flutter_hbb/adadesk/widgets/title_bar.dart';
+import 'package:flutter_hbb/adadesk/widgets/vitrin.dart';
 
 import 'preview_data.dart';
 
 final _previewDir = Platform.environment['ADADESK_PREVIEW_DIR'];
-final _feed = parseAdaFeed(previewFeedJson)!;
+final _vitrin = parseAdaFeed(previewFeedJson)!.vitrin!;
+
+/// With the pictures of the made-up brands.
+late final VitrinImages _images;
+
+Vitrin _parse(Map<String, Object?> vitrin) =>
+    parseAdaFeed(jsonEncode({'s': 2, 'vitrin': vitrin}))!.vitrin!;
 
 void _nothing() {}
 void _open(String url) {}
@@ -129,38 +139,45 @@ class _TitleBar extends StatelessWidget {
 class _Home extends StatelessWidget {
   const _Home({
     super.key,
-    this.feed,
-    this.kktcEnabled = true,
-    this.tab = KktcTab.news,
+    this.vitrin,
+    this.withVitrin = true,
+    this.tab = '',
     this.showPassword = false,
     this.bare = false,
     this.showInstall = false,
     this.showUpdate = false,
+    this.showSecurity = false,
     this.loading = false,
     this.number = '',
   });
 
-  final AdaFeed? feed;
-  final bool kktcEnabled;
-  final KktcTab tab;
+  final Vitrin? vitrin;
+
+  /// False for an answer without one, and for the organisation switch.
+  final bool withVitrin;
+  final String tab;
   final bool showPassword;
 
-  /// First start: no feed, no connections, the setup card on show.
+  /// First start: no connections, the setup card on show.
   final bool bare;
   final bool showInstall;
   final bool showUpdate;
+  final bool showSecurity;
   final bool loading;
   final String number;
 
   @override
   Widget build(BuildContext context) {
     final s = AdaStrings.current;
-    final feed = this.feed ?? _feed;
+    final vitrin = withVitrin ? this.vitrin ?? _vitrin : null;
+    final panel = vitrin?.panel;
+    final banner = vitrin?.banner;
+    final brand = vitrin?.brand;
+    final notice = vitrin?.notice;
     return Column(children: [
       const _TitleBar(),
       Expanded(
         child: AdaHomeLayout(
-          kktcEnabled: kktcEnabled,
           seaPanel: AdaSeaPanel(
             number: '123 456 789',
             status: bare ? AdaStatus.offline : AdaStatus.ready,
@@ -173,11 +190,16 @@ class _Home extends StatelessWidget {
                     password: 'k7m2qx', onRefresh: _nothing, onEdit: _nothing)
                 : null,
           ),
-          infoCard: bare || showInstall
-              ? AdaInfoCard.install(onInstall: _nothing)
-              : showUpdate
-                  ? AdaInfoCard.update(version: '1.5.5.2', onDownload: _nothing)
-                  : null,
+          infoCard: showSecurity
+              ? AdaInfoCard.security(version: '1.5.5.3', onDownload: _nothing)
+              : notice != null
+                  ? AdaInfoCard.notice(notice, onOpen: _open, onClose: _nothing)
+                  : bare || showInstall
+                      ? AdaInfoCard.install(onInstall: _nothing)
+                      : showUpdate
+                          ? AdaInfoCard.update(
+                              version: '1.5.5.3', onDownload: _nothing)
+                          : null,
           center: AdaHomeCenter(
             connect: AdaConnectCard(
               field: _Field(text: number),
@@ -213,17 +235,31 @@ class _Home extends StatelessWidget {
                     ]),
             ),
           ),
-          panel: (_) => KktcPanel(
-              feed: feed,
-              tab: tab,
-              loading: loading,
-              onTabChanged: (_) {},
-              onOpen: _open,
-              now: previewNow),
-          banner: (_) =>
-              KktcBanner(announcement: feed.announcement, onOpen: _open),
-          smallCard: (_, compact) =>
-              KktcSmallCard(feed: feed, onOpen: _open, compact: compact),
+          panel: loading
+              ? (_) => const VitrinPanelSkeleton()
+              : panel == null
+                  ? null
+                  : (_) => VitrinPanelCard(
+                      panel: panel,
+                      brand: brand,
+                      images: _images,
+                      tab: tab,
+                      onTabChanged: (_) {},
+                      choiceOf: (_) => '',
+                      onChoice: (_, __) {},
+                      onOpen: _open),
+          banner: isVitrinBannerReady(banner, _images)
+              ? (_) => VitrinBannerCard(
+                  banner: banner!, brand: brand, images: _images, onOpen: _open)
+              : null,
+          smallCard: panel == null
+              ? null
+              : (_, compact) => VitrinSmallCard(
+                  panel: panel,
+                  brand: brand,
+                  images: _images,
+                  onOpen: _open,
+                  compact: compact),
         ),
       ),
     ]);
@@ -388,7 +424,7 @@ class _Gallery extends StatelessWidget {
           buttons('Reddet', AdaButtonKind.danger, 'Reddet'),
           buttons(
               'Bağlantıyı kes', AdaButtonKind.dangerFilled, 'Bağlantıyı kes'),
-          buttons('KKTC.co düğmesi', AdaButtonKind.kktc, 'Tümünü gör'),
+          buttons('Vitrin düğmesi', AdaButtonKind.vitrin, 'Tümünü gör'),
           row('Bağlan', [
             for (final (_, states) in _states)
               cell(
@@ -498,7 +534,7 @@ class _OpenTooltipState extends State<_OpenTooltip> {
   @override
   Widget build(BuildContext context) => Tooltip(
         key: _key,
-        message: AdaStrings.current.openKktc,
+        message: AdaStrings.current.openInBrowser,
         verticalOffset: 16,
         showDuration: const Duration(days: 1),
         child: Icon(Icons.open_in_new_rounded,
@@ -512,6 +548,11 @@ void main() {
   setUpAll(() async {
     AdaStrings.current = AdaStrings.tr;
     await _loadFonts();
+    _images = VitrinImages(
+        isEnabled: () => true,
+        newClient: () => MockClient((request) async =>
+            http.Response.bytes(previewImages[request.url.path]!, 200)));
+    await _images.want(previewImages.keys.toSet());
   });
 
   testWidgets('main window, light', (tester) async {
@@ -531,15 +572,15 @@ void main() {
         const _Home(number: '148 302 577', showUpdate: true),
         brightness: Brightness.dark);
     await _shoot(tester, 'ana-ilanlar-koyu-1180x740', normal,
-        const _Home(tab: KktcTab.ads),
+        const _Home(tab: 'İlanlar'),
         brightness: Brightness.dark);
   });
 
   testWidgets('main window without feed and connections', (tester) async {
     await _shoot(tester, 'ana-bos-1180x740', normal,
-        const _Home(feed: AdaFeed.empty, bare: true));
+        const _Home(withVitrin: false, bare: true));
     await _shoot(tester, 'ana-bos-koyu-1180x740', normal,
-        const _Home(feed: AdaFeed.empty, bare: true),
+        const _Home(withVitrin: false, bare: true),
         brightness: Brightness.dark);
   });
 
@@ -566,7 +607,7 @@ void main() {
           brightness: brightness);
       expect(hidden(), 0);
       final card =
-          find.byWidgetPredicate((w) => w is KktcSmallCard && w.compact);
+          find.byWidgetPredicate((w) => w is VitrinSmallCard && w.compact);
       expect(tester.getBottomLeft(card).dy, lessThanOrEqualTo(560 - 16));
     }
     // Lower than the window may become.
@@ -584,28 +625,28 @@ void main() {
 
   testWidgets('main window while the first feed is on its way', (tester) async {
     await _shoot(tester, 'ek-yukleniyor-1180x740', normal,
-        const _Home(feed: AdaFeed.empty, loading: true));
+        const _Home(withVitrin: false, loading: true));
     await _shoot(tester, 'ek-yukleniyor-koyu-1180x740', normal,
-        const _Home(feed: AdaFeed.empty, loading: true),
+        const _Home(withVitrin: false, loading: true),
         brightness: Brightness.dark);
   });
 
   testWidgets('organisation switch off shows nothing of KKTC.co',
       (tester) async {
     await _shoot(tester, 'ana-kurum-1180x740', normal,
-        const _Home(kktcEnabled: false, number: '148 302 577'));
+        const _Home(withVitrin: false, number: '148 302 577'));
     await _shoot(tester, 'ana-kurum-koyu-1180x740', normal,
-        const _Home(kktcEnabled: false, number: '148 302 577'),
+        const _Home(withVitrin: false, number: '148 302 577'),
         brightness: Brightness.dark);
-    expect(find.byType(KktcPanel), findsNothing);
-    expect(find.byType(KktcBanner), findsNothing);
-    expect(find.byType(KktcSmallCard), findsNothing);
+    expect(find.byType(VitrinPanelCard), findsNothing);
+    expect(find.byType(VitrinBannerCard), findsNothing);
+    expect(find.byType(VitrinSmallCard), findsNothing);
     expect(find.byType(KktcMark), findsNothing);
   });
 
   testWidgets('ads tab and password row', (tester) async {
     await _shoot(tester, 'ana-ilanlar-1180x740', normal,
-        const _Home(tab: KktcTab.ads, showPassword: true));
+        const _Home(tab: 'İlanlar', showPassword: true));
   });
 
   testWidgets('session end', (tester) async {
@@ -619,10 +660,10 @@ void main() {
           const Size(900, 600),
           AdaSessionEnd(
               duration: const Duration(minutes: 12, seconds: 20),
-              feed: _feed,
+              vitrin: _vitrin,
+              images: _images,
               onClose: _nothing,
-              onOpen: _open,
-              now: previewNow),
+              onOpen: _open),
           brightness: brightness);
     }
   });
@@ -644,16 +685,134 @@ void main() {
             _ConnectionWindow(
               child: AdaSessionEnd(
                   duration: const Duration(seconds: 40),
-                  feed: _feed,
+                  vitrin: _vitrin,
+                  images: _images,
                   onClose: _nothing,
                   onOpen: _open,
-                  compact: true,
-                  now: previewNow),
+                  compact: true),
             ),
           ]),
         ),
         brightness: brightness,
       );
+    }
+  });
+
+  // section 9 of vitrin.md
+  testWidgets('kinds of vitrin', (tester) async {
+    expect(_images[previewBannerPath], isNotNull);
+    expect(_images[previewLogoPath], isNotNull);
+    final other = _parse(otherVitrin);
+    final banner = _parse(bannerVitrin);
+    final notice = _parse(noticeVitrin);
+    for (final (name, home) in [
+      ('kktc', const _Home()),
+      ('baska-marka', _Home(vitrin: other)),
+      ('yalniz-afis', _Home(vitrin: banner)),
+      ('bildirim', _Home(vitrin: notice)),
+      ('bos', const _Home(withVitrin: false)),
+      ('guvenlik', const _Home(showSecurity: true)),
+    ]) {
+      await _shoot(tester, 'vitrin-$name', normal, home);
+      if (name == 'kktc' || name == 'baska-marka') {
+        await _shoot(tester, 'vitrin-$name-koyu', normal, home,
+            brightness: Brightness.dark);
+      }
+    }
+    await _shoot(tester, 'vitrin-baska-marka-960x640', const Size(960, 640),
+        _Home(vitrin: other));
+    await _shoot(tester, 'vitrin-bildirim-800x560', const Size(800, 560),
+        _Home(vitrin: notice, showPassword: true));
+    for (final (name, vitrin) in [
+      ('afisli', other),
+      ('bos', null),
+    ]) {
+      await _shoot(
+        tester,
+        'vitrin-oturum-sonu-$name',
+        const Size(900, 640),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(children: [
+            Expanded(
+              child: AdaSessionEnd(
+                  duration: const Duration(minutes: 12, seconds: 20),
+                  vitrin: vitrin,
+                  images: _images,
+                  onClose: _nothing,
+                  onOpen: _open),
+            ),
+            const SizedBox(width: 20),
+            _ConnectionWindow(
+              child: AdaSessionEnd(
+                  duration: const Duration(seconds: 40),
+                  vitrin: vitrin,
+                  images: _images,
+                  onClose: _nothing,
+                  onOpen: _open,
+                  compact: true),
+            ),
+          ]),
+        ),
+      );
+    }
+  });
+
+  // Every text as long as the server may make it.
+  testWidgets('longest texts at every width', (tester) async {
+    String t(int n) => List.filled(n, 'Wğ şı').join().substring(0, n - 1) + 'n';
+    const url = kAdaKktcUrl;
+    final button = {'ad': t(24), 'u': url, 'renk': '#FFFF00'};
+    final banner = {'b': t(40), 'a': t(110), 'dugme': button};
+    final longest = _parse({
+      'marka': {'ad': t(24), 'ek': t(12)},
+      'panel': {
+        'kutular': [
+          {'e': t(18), 'd': t(14)},
+          {
+            'k': 'x',
+            'e': t(18),
+            'vars': 'a',
+            'sec': [
+              for (final k in ['a', 'b']) {'k': k, 'ad': t(18), 'd': t(14)}
+            ]
+          },
+        ],
+        'sekmeler': [
+          for (var i = 0; i < 3; i++)
+            {
+              'ad': '$i${t(15)}',
+              'vurgu': i == 1,
+              'ogeler': [
+                for (var j = 0; j < 6; j++) {'b': t(120), 'a': t(40), 'u': url}
+              ]
+            }
+        ],
+        'dugme': button,
+      },
+      'afis': banner,
+      'bitis': {'acik': true},
+      'bildirim': {'id': 'x', 'b': t(60), 'a': t(160), 'dugme': button},
+    });
+    final withBanner = _parse({
+      'bitis': {'acik': true, 'afis': banner}
+    });
+    for (final width in const [800.0, 960.0, 1180.0]) {
+      await _shoot(tester, 'ek-vitrin-uzun-${width.round()}',
+          Size(width, width < 900 ? 560 : 640), _Home(vitrin: longest));
+    }
+    for (final (name, v) in [('', longest), ('-afis', withBanner)]) {
+      await _shoot(
+          tester,
+          'ek-vitrin-uzun-sonu$name',
+          const Size(300, 490),
+          AdaSessionEnd(
+              duration: const Duration(seconds: 40),
+              vitrin: v,
+              images: _images,
+              onClose: _nothing,
+              onOpen: _open,
+              compact: true));
     }
   });
 
@@ -687,12 +846,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'width $width');
       final wide = width >= 1120;
-      expect(find.byType(KktcPanel), wide ? findsOneWidget : findsNothing);
-      expect(find.byType(KktcBanner), wide ? findsOneWidget : findsNothing);
+      expect(
+          find.byType(VitrinPanelCard), wide ? findsOneWidget : findsNothing);
+      expect(
+          find.byType(VitrinBannerCard), wide ? findsOneWidget : findsNothing);
       // Both sizes are laid out, one is shown.
       expect(
-          find.byType(KktcSmallCard), wide ? findsNothing : findsNWidgets(2));
-      expect(find.byType(KktcSmallCard).hitTestable(),
+          find.byType(VitrinSmallCard), wide ? findsNothing : findsNWidgets(2));
+      expect(find.byType(VitrinSmallCard).hitTestable(),
           wide ? findsNothing : findsOneWidget);
       expect(tester.getSize(find.byType(AdaSeaPanel)).width,
           width < 900 ? 260 : 300);

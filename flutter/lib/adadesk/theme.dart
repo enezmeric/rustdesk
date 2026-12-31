@@ -14,7 +14,7 @@ class AdaBrand {
   static const buz = Color(0xFFE8F7F5);
   static const lacivert = Color(0xFF1F345B);
 
-  /// Only for what leads to KKTC.co.
+  /// Of KKTC.co, only for the vitrin.
   static const turuncu = Color(0xFFEB651F);
   static const turuncuHover = Color(0xFFD4581A);
   static const gece = Color(0xFF0F2233);
@@ -75,6 +75,21 @@ TextStyle adaText(double size, int weight, Color? color,
   );
 }
 
+/// Least contrast of text that has to be read.
+const double kAdaMinContrast = 4.5;
+
+/// 1 (the same) to 21 (black on white), both opaque.
+double adaContrast(Color a, Color b) {
+  final x = a.computeLuminance() + 0.05, y = b.computeLuminance() + 0.05;
+  return x > y ? x / y : y / x;
+}
+
+/// White or Gece, whichever can be read on [background]; null for the middle
+/// tones where neither can.
+Color? adaInkOn(Color background) => [Colors.white, AdaBrand.gece]
+    .where((ink) => adaContrast(ink, background) >= kAdaMinContrast)
+    .firstOrNull;
+
 /// Colours that differ between the light and the dark theme.
 @immutable
 class AdaColors extends ThemeExtension<AdaColors> {
@@ -97,7 +112,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     required this.onPrimary,
     required this.onPrimaryDisabled,
     required this.link,
-    required this.kktcText,
+    required this.vitrinText,
     required this.iconBox,
     required this.iconBoxIcon,
     required this.adBox,
@@ -143,12 +158,12 @@ class AdaColors extends ThemeExtension<AdaColors> {
   final Color onPrimaryDisabled;
   final Color link;
 
-  /// Orange as text on a card ("Tümünü gör" of the small card).
-  final Color kktcText;
+  /// Orange as text on a card (the link of the small card).
+  final Color vitrinText;
   final Color iconBox;
   final Color iconBoxIcon;
 
-  /// Behind the tag icon of an ad without a picture.
+  /// Behind the tag icon of an entry with a price and without a picture.
   final Color adBox;
   final Color rowHover;
   final Color banner;
@@ -181,7 +196,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     onPrimary: Color(0xFFFFFFFF),
     onPrimaryDisabled: Color(0xFFFFFFFF),
     link: AdaBrand.deniz,
-    kktcText: Color(0xFFC4520F),
+    vitrinText: Color(0xFFC4520F),
     iconBox: AdaBrand.buz,
     iconBoxIcon: AdaBrand.deniz,
     adBox: Color(0xFFFDEEE5),
@@ -215,7 +230,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     onPrimary: AdaBrand.gece,
     onPrimaryDisabled: Color(0xFF7C92A1),
     link: AdaBrand.turkuaz,
-    kktcText: AdaBrand.turuncu,
+    vitrinText: AdaBrand.turuncu,
     iconBox: Color(0xFF183349),
     iconBoxIcon: AdaBrand.turkuaz,
     adBox: Color(0xFF3A2E33),
@@ -340,15 +355,24 @@ ButtonStyle adaSecondaryButtonStyle(AdaColors c, {bool danger = false}) {
   );
 }
 
-/// Only for what leads to KKTC.co. The brand name is never written inside it.
-ButtonStyle adaKktcButtonStyle(AdaColors c) => _buttonBase(c, 800).copyWith(
-      backgroundColor: _fill(AdaBrand.turuncu, AdaBrand.turuncuHover,
-          AdaBrand.turuncuHover, c.primaryDisabled),
-      foregroundColor:
-          _fill(Colors.white, Colors.white, Colors.white, c.onPrimaryDisabled),
-      side: WidgetStateProperty.resolveWith((states) =>
-          states.contains(WidgetState.focused) ? kAdaFocusSide : null),
-    );
+/// Only for what the vitrin shows. [color] is the wish of the server; without
+/// one, or when no text can be read on it, the orange of KKTC.co is taken.
+ButtonStyle adaVitrinButtonStyle(AdaColors c, {Color? color}) {
+  final custom = color == null ? null : adaInkOn(color);
+  final fill = custom == null ? AdaBrand.turuncu : color!;
+  final ink = custom ?? Colors.white;
+  // Away from the ink, so that the text stays as clear.
+  final hover = custom == null
+      ? AdaBrand.turuncuHover
+      : Color.lerp(
+          fill, ink == Colors.white ? Colors.black : Colors.white, 0.12)!;
+  return _buttonBase(c, 800).copyWith(
+    backgroundColor: _fill(fill, hover, hover, c.primaryDisabled),
+    foregroundColor: _fill(ink, ink, ink, c.onPrimaryDisabled),
+    side: WidgetStateProperty.resolveWith((states) =>
+        states.contains(WidgetState.focused) ? kAdaFocusSide : null),
+  );
+}
 
 ButtonStyle adaTextButtonStyle(AdaColors c) => _buttonBase(c, 700).copyWith(
       foregroundColor:

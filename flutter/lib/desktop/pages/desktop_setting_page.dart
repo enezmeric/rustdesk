@@ -635,14 +635,9 @@ class _GeneralState extends State<_General> {
           kOptionEnableTcpPunch,
           isServer: false,
         ),
-        _OptionCheckBox(
-          context,
-          'Enable UDP hole punching',
-          kOptionEnableUdpPunch,
-          isServer: false,
-        ),
-        // Adadesk: this and WebRTC are fixed to off while there is no STUN
-        // server of our own, see src/adadesk.rs.
+        // Adadesk: no switch for UDP hole punching, it does nothing with our
+        // server; the option keeps its value. IPv6 and WebRTC are fixed to off
+        // while there is no STUN server of our own, see src/adadesk.rs.
         if (!isOptionFixed(kOptionEnableIpv6Punch))
           _OptionCheckBox(
             context,
@@ -2635,20 +2630,17 @@ class _AboutState extends State<_About> {
   Widget build(BuildContext context) {
     return futureBuilder(future: () async {
       final license = await bind.mainGetLicense();
-      final version = await bind.mainGetVersion();
       final buildDate = await bind.mainGetBuildDate();
       final fingerprint = await bind.mainGetFingerprint();
       final myId = await bind.mainGetMyId();
       return {
         'license': license,
-        'version': version,
         'buildDate': buildDate,
         'fingerprint': fingerprint,
         'myId': myId
       };
     }(), hasData: (data) {
       final license = data['license'].toString();
-      final version = data['version'].toString();
       final buildDate = data['buildDate'].toString();
       final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
@@ -2658,7 +2650,6 @@ class _AboutState extends State<_About> {
         // Adadesk: its own page; the links to rustdesk.com are gone.
         child: _Card(title: AdaStrings.current.about, children: [
           AdaAbout(
-            coreVersion: version,
             license: license,
             details: [
               '${translate('Build Date')}: $buildDate',
