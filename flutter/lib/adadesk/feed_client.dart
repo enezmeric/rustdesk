@@ -1,4 +1,4 @@
-// Gets the feed at start and then once an hour. Errors stay silent.
+// Gets the feed at start and then every five minutes. Errors stay silent.
 
 import 'dart:async';
 import 'dart:convert';
@@ -15,7 +15,9 @@ import 'vitrin_images.dart';
 const String _feedUrl = 'https://adadesk.kktc.co/akis.json';
 const String _countUrl = 'https://adadesk.kktc.co/say/';
 const Duration kAdaFeedTimeout = Duration(seconds: 5);
-const Duration kAdaFeedInterval = Duration(hours: 1);
+
+/// How soon a change on the server, also the withdrawal of a bad one, shows.
+const Duration kAdaFeedInterval = Duration(minutes: 5);
 
 enum AdaEvent {
   opened('acilis'),
@@ -46,6 +48,8 @@ String _thisOs() {
   }
 }
 
+typedef _Answer = ({AdaFeed feed, String? tag});
+
 class AdaFeedController extends ChangeNotifier {
   /// [isEnabled] is asked before every request: false while the organisation
   /// switch (`kktc-kutu` = `N`) is off, and then nothing is sent.
@@ -70,14 +74,24 @@ class AdaFeedController extends ChangeNotifier {
   AdaFeed _feed = AdaFeed.empty;
   bool _loading = true;
 
+  /// ETag of [_feed], so that the server need not send the same one again.
+  String? _tag;
+
   AdaFeed get feed => _feed;
 
   late final images = VitrinImages(isEnabled: isEnabled, newClient: _newClient);
 
   void _setFeed(AdaFeed feed) {
     _feed = feed;
-    unawaited(images
-        .want(feed.vitrin?.images(sessionEndOnly: sessionEndOnly) ?? const {}));
+    _wantImages();
+  }
+
+  void _wantImages() => unawaited(images
+      .want(_feed.vitrin?.images(sessionEndOnly: sessionEndOnly) ?? const {}));
+
+  void _clear() {
+    _tag = null;
+    _setFeed(AdaFeed.empty);
   }
 
   /// True until the first answer (or failure).
@@ -95,10 +109,10 @@ class AdaFeedController extends ChangeNotifier {
   }
 
   /// To be called when the organisation switch changes: off takes everything
-  /// away at once, on asks for the feed without waiting for the next hour.
+  /// away at once, on asks for the feed without waiting for the next turn.
   void enabledChanged() {
     if (_disposed) return;
-    _setFeed(AdaFeed.empty);
+    _clear();
     _loading = isEnabled();
     notifyListeners();
     unawaited(refresh());
@@ -116,13 +130,17 @@ class AdaFeedController extends ChangeNotifier {
     try {
       do {
         _again = false;
-        final next = isEnabled() ? await _get() : AdaFeed.empty;
+        final next = isEnabled() ? await _get() : null;
         if (_disposed) return;
         // The switch may have been turned off in the meantime.
         if (!isEnabled()) {
-          _setFeed(AdaFeed.empty);
+          _clear();
         } else if (next != null) {
-          _setFeed(next);
+          _tag = next.tag;
+          _setFeed(next.feed);
+        } else {
+          // The feed stays, but one of its pictures may still be missing.
+          _wantImages();
         }
         _loading = false;
         notifyListeners();
@@ -152,11 +170,11 @@ class AdaFeedController extends ChangeNotifier {
     }
   }
 
-  /// Null when there was no complete answer.
-  Future<AdaFeed?> _get() async {
+  /// Null when there was no complete answer, or the feed is still the same.
+  Future<_Answer?> _get() async {
     final client = _newClient();
     try {
-      return await _read(client).timeout(kAdaFeedTimeout);
+      return await _read(client, _tag).timeout(kAdaFeedTimeout);
     } catch (_) {
       return null;
     } finally {
@@ -165,20 +183,26 @@ class AdaFeedController extends ChangeNotifier {
     }
   }
 
-  static Future<AdaFeed?> _read(http.Client client) async {
+  static Future<_Answer?> _read(http.Client client, String? tag) async {
     final request = http.Request('GET', Uri.parse(_feedUrl))
       ..followRedirects = false;
+    if (tag != null) request.headers['If-None-Match'] = tag;
     final response = await client.send(request);
+    // Also 304: nothing new.
     if (response.statusCode != 200) return null;
+    const nothing = (feed: AdaFeed.empty, tag: null);
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
       bytes.add(chunk);
-      if (bytes.length > kAdaFeedMaxBytes) return AdaFeed.empty;
+      if (bytes.length > kAdaFeedMaxBytes) return nothing;
     }
     try {
-      return parseAdaFeed(utf8.decode(bytes.takeBytes())) ?? AdaFeed.empty;
+      final feed = parseAdaFeed(utf8.decode(bytes.takeBytes()));
+      return feed == null
+          ? nothing
+          : (feed: feed, tag: response.headers['etag']);
     } on FormatException {
-      return AdaFeed.empty;
+      return nothing;
     }
   }
 

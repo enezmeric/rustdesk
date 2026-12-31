@@ -452,6 +452,7 @@ void main() {
     await _pump(tester, const Size(1180, 740), Brightness.light);
     expect(
         find.text('Bu gece kısa bir bakım var').hitTestable(), findsOneWidget);
+    expect(find.text('Duyuru').hitTestable(), findsOneWidget);
     await tester.tap(find.text('İlanlar'));
     await _settle(tester);
     await tester.tap(find.text('Hava, Lefkoşa'));

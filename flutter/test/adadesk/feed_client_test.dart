@@ -99,6 +99,38 @@ void main() {
     }
   });
 
+  test('asks only for a feed that has changed', () async {
+    http.StreamedResponse tagged(List<int> body, String tag) =>
+        http.StreamedResponse(Stream.value(body), 200, headers: {'etag': tag});
+    answer = () async => tagged(_good, 'W/"1"');
+    await controller.refresh();
+    expect(headers.last, isEmpty);
+    answer = () async => ok([], status: 304);
+    await controller.refresh();
+    expect(headers.last, {'If-None-Match': 'W/"1"'});
+    expect(controller.feed.vitrin, isNotNull);
+    // The picture could not be drawn, so it is asked for again.
+    expect(pictures, hasLength(2));
+
+    // A wrong feed is not remembered.
+    answer = () async => tagged(utf8.encode('{}'), 'W/"2"');
+    await controller.refresh();
+    expect(controller.feed.vitrin, isNull);
+    answer = () async => tagged(_good, 'W/"1"');
+    await controller.refresh();
+    expect(headers.last, isEmpty);
+
+    // Nor is one that the switch took away.
+    enabled = false;
+    controller.enabledChanged();
+    await pumpEventQueue();
+    enabled = true;
+    controller.enabledChanged();
+    await pumpEventQueue();
+    expect(headers.last, isEmpty);
+    expect(controller.feed.vitrin, isNotNull);
+  });
+
   test('stops reading past 300 KB', () async {
     var sent = 0;
     Stream<List<int>> endless() async* {
@@ -119,7 +151,7 @@ void main() {
     expect(controller.feed.vitrin, isNotNull);
   });
 
-  testWidgets('gives up after 5 seconds, asks again every hour',
+  testWidgets('gives up after 5 seconds, asks again every five minutes',
       (tester) async {
     answer = () => Completer<http.StreamedResponse>().future;
     controller.start();
@@ -129,7 +161,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(controller.loading, isFalse);
     expect(requests.length, 1);
-    await tester.pump(const Duration(hours: 1));
+    await tester.pump(const Duration(minutes: 5));
     await tester.pump(const Duration(seconds: 6));
     expect(requests.length, 2);
     controller.stop();

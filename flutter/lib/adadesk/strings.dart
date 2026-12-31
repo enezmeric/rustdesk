@@ -66,6 +66,7 @@ class AdaStrings {
   String get install => _t('Kur', 'Install');
   String get serviceTitle => _t('Servisi kur', 'Install the service');
   String get securityTitle => _t('Güvenlik güncellemesi', 'Security update');
+  String get notice => _t('Duyuru', 'Announcement');
   String get updateTitle => _t('Yeni sürüm var', 'New version available');
   String updateText(String version) =>
       _t('Adadesk $version yayımlandı.', 'Adadesk $version has been released.');

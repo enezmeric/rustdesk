@@ -12,6 +12,7 @@ class AdaInfoCard extends StatelessWidget {
     required this.icon,
     required this.text,
     this.title,
+    this.label,
     this.actionLabel,
     this.actionColor,
     this.onAction,
@@ -66,7 +67,8 @@ class AdaInfoCard extends StatelessWidget {
     );
   }
 
-  /// A notice of the vitrin.
+  /// A notice of the vitrin. Unlike a new version it is not signed, so the app
+  /// itself says above the text of the server what it is.
   factory AdaInfoCard.notice(VitrinNotice notice,
       {Key? key,
       required void Function(String url) onOpen,
@@ -75,6 +77,7 @@ class AdaInfoCard extends StatelessWidget {
     return AdaInfoCard(
       key: key,
       icon: Icons.campaign_outlined,
+      label: AdaStrings.current.notice,
       title: notice.title,
       text: notice.text,
       actionLabel: button?.label,
@@ -87,6 +90,9 @@ class AdaInfoCard extends StatelessWidget {
   final IconData icon;
   final String? title;
   final String text;
+
+  /// Small line above the title.
+  final String? label;
   final String? actionLabel;
 
   /// A wish of the server, see [adaVitrinButtonStyle].
@@ -104,6 +110,7 @@ class AdaInfoCard extends StatelessWidget {
         icon: icon,
         title: title,
         text: text,
+        label: label,
         actionLabel: actionLabel,
         actionColor: actionColor,
         onAction: onAction,
@@ -115,6 +122,9 @@ class AdaInfoCard extends StatelessWidget {
 
   AdaButtonKind get _actionKind =>
       actionColor == null ? AdaButtonKind.secondary : AdaButtonKind.vitrin;
+
+  Widget _label(AdaColors c) =>
+      Text(label!, style: adaText(11.5, 700, c.text2));
 
   Widget _close() => AdaIconButton(
         icon: Icons.close_rounded,
@@ -135,11 +145,18 @@ class AdaInfoCard extends StatelessWidget {
         Expanded(
           child: Tooltip(
             message: text,
-            child: Text(title.isEmpty ? text : title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: adaText(13, title.isEmpty ? 600 : 800, c.text,
-                    height: 1.25)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (label != null) _label(c),
+                Text(title.isEmpty ? text : title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: adaText(13, title.isEmpty ? 600 : 800, c.text,
+                        height: 1.25)),
+              ],
+            ),
           ),
         ),
         if (helpLabel != null)
@@ -186,6 +203,10 @@ class AdaInfoCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (label != null) ...[
+                  _label(c),
+                  const SizedBox(height: 2),
+                ],
                 if (title.isNotEmpty) ...[
                   Text(title, style: adaText(14, 800, c.text)),
                   const SizedBox(height: 3),
