@@ -9,6 +9,9 @@ import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
+import '../../adadesk/strings.dart';
+import '../../adadesk/widgets/buttons.dart';
+import '../../adadesk/widgets/peers.dart';
 import '../../common.dart';
 import '../../common/formatter/id_formatter.dart';
 import '../../models/peer_model.dart';
@@ -25,6 +28,24 @@ enum PeerUiType { grid, tile, list }
 final peerCardUiType = PeerUiType.grid.obs;
 
 bool? hideUsernameOnCard;
+
+// ---- Adadesk: what the cards and the suggestions of lib/adadesk show.
+
+/// user@computer, or only the computer where the user name is hidden.
+String _userAtHost(Peer peer) {
+  hideUsernameOnCard ??=
+      bind.mainGetBuildinOption(key: kHideUsernameOnCard) == 'Y';
+  if (hideUsernameOnCard == true) return peer.hostname;
+  final at = peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : '';
+  return '${peer.username}$at${peer.hostname}';
+}
+
+/// Alias, else the computer's own name, else the number.
+String adaPeerName(Peer peer) => peer.alias.isNotEmpty
+    ? peer.alias
+    : peer.hostname.isNotEmpty
+        ? peer.hostname
+        : formatID(peer.id);
 
 class _PeerCard extends StatefulWidget {
   final Peer peer;
@@ -55,8 +76,113 @@ class _PeerCardState extends State<_PeerCard>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (isDesktop) return Obx(() => _buildAda(peerCardUiType.value));
     return Obx(() =>
         stateGlobal.isPortrait.isTrue ? _buildPortrait() : _buildLandscape());
+  }
+
+  // ---- Adadesk: the card of lib/adadesk/widgets/peers.dart.
+
+  final _focusNode = FocusNode();
+  final _moreKey = GlobalKey();
+  bool _focused = false;
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Widget _buildAda(PeerUiType type) {
+    final PeerTabModel model = Provider.of(context);
+    final peer = widget.peer;
+    final selecting = model.multiSelectionMode;
+    final userAtHost = _userAtHost(peer);
+    final note = _showNote(peer) ? peer.note : '';
+    final tooltip = [
+      if (userAtHost.isNotEmpty) userAtHost,
+      if (note.isNotEmpty) note,
+      if (peer.tags.isNotEmpty) '${translate('Tags')}: ${peer.tags.join(', ')}',
+    ].join('\n');
+    final activate = CallbackAction<Intent>(onInvoke: (_) {
+      selecting ? model.select(peer) : widget.connect(context, peer.id);
+      return null;
+    });
+    final card = AdaPeerCard(
+      name: adaPeerName(peer),
+      // The number stands in the first line when there is no name.
+      number: peer.alias.isEmpty && peer.hostname.isEmpty
+          ? userAtHost.isNotEmpty
+              ? userAtHost
+              : (peer.online
+                  ? AdaStrings.current.online
+                  : AdaStrings.current.offline)
+          : formatID(peer.id),
+      detail: [userAtHost, note].where((e) => e.isNotEmpty).join('  ·  '),
+      platformAsset: adaPlatformAsset(peer.platform),
+      online: peer.online,
+      selected: selecting && model.isPeerSelected(peer.id),
+      focused: _focused,
+      layout: switch (type) {
+        PeerUiType.grid => AdaPeerLayout.cards,
+        PeerUiType.tile => AdaPeerLayout.compact,
+        PeerUiType.list => AdaPeerLayout.list,
+      },
+      detector: (child) => FocusableActionDetector(
+        focusNode: _focusNode,
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.contextMenu): _PeerMenuIntent(),
+          SingleActivator(LogicalKeyboardKey.f10, shift: true):
+              _PeerMenuIntent(),
+        },
+        actions: {
+          ActivateIntent: activate,
+          ButtonActivateIntent: activate,
+          _PeerMenuIntent: CallbackAction<_PeerMenuIntent>(onInvoke: (_) {
+            if (!selecting) _showMenuAtButton();
+            return null;
+          }),
+        },
+        child: Listener(
+          onPointerDown: (_) => _focusNode.requestFocus(),
+          child: GestureDetector(
+            onSecondaryTapUp: selecting
+                ? null
+                : (e) {
+                    final p = e.globalPosition;
+                    _menuPos = RelativeRect.fromLTRB(p.dx, p.dy, p.dx, p.dy);
+                    _showPeerMenu(peer.id);
+                  },
+            child: gestureDetector(child: child),
+          ),
+        ),
+      ),
+      trailing: selecting
+          ? IgnorePointer(
+              child: checkBoxOrActionMoreLandscape(peer, isTile: false))
+          : AdaIconButton(
+              key: _moreKey,
+              icon: Icons.more_vert_rounded,
+              tooltip: AdaStrings.current.more,
+              onTap: _showMenuAtButton,
+              size: 28,
+            ),
+    );
+    return tooltip.isEmpty
+        ? card
+        : Tooltip(
+            message: tooltip,
+            waitDuration: const Duration(seconds: 1),
+            child: card);
+  }
+
+  void _showMenuAtButton() {
+    final box = _moreKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final p = box.localToGlobal(box.size.bottomLeft(Offset.zero));
+    _menuPos = RelativeRect.fromLTRB(p.dx, p.dy, p.dx, p.dy);
+    _showPeerMenu(widget.peer.id);
   }
 
   Widget gestureDetector({required Widget child}) {
@@ -537,6 +663,11 @@ class _PeerCardState extends State<_PeerCard>
   bool get wantKeepAlive => true;
 }
 
+/// Adadesk: the context menu key.
+class _PeerMenuIntent extends Intent {
+  const _PeerMenuIntent();
+}
+
 abstract class BasePeerCard extends StatelessWidget {
   final Peer peer;
   final PeerTabIndex tab;
@@ -669,7 +800,8 @@ abstract class BasePeerCard extends StatelessWidget {
       entries: [
         action('Connect'),
         action('Transfer file', isFileTransfer: true),
-        if (!isViewCameraMenuHidden()) action('View camera', isViewCamera: true),
+        if (!isViewCameraMenuHidden())
+          action('View camera', isViewCamera: true),
         if (!isTerminalMenuHidden()) action('Terminal', isTerminal: true),
         if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden())
           action('Terminal (Run as administrator)', isTerminalRunAsAdmin: true),

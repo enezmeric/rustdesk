@@ -22,6 +22,7 @@ class AdaSegmented<T> extends StatelessWidget {
     this.fontSize = 13,
     this.expand = true,
     this.outlined = false,
+    this.onReorder,
     this.previewStates = const {},
   }) : super(key: key);
 
@@ -36,6 +37,9 @@ class AdaSegmented<T> extends StatelessWidget {
 
   /// A thin line around the track, for when it lies on the window background.
   final bool outlined;
+
+  /// Lets the parts be dragged to another place; only without [expand].
+  final ReorderCallback? onReorder;
   final Map<T, Set<WidgetState>> previewStates;
 
   @override
@@ -91,14 +95,29 @@ class AdaSegmented<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(AdaRadius.small),
         border: outlined ? Border.all(color: c.line) : null,
       ),
-      child: Row(
-        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final s in segments)
-            expand ? Expanded(child: part(s)) : Flexible(child: part(s)),
-        ],
-      ),
+      child: onReorder != null && !expand
+          ? ReorderableListView(
+              scrollDirection: Axis.horizontal,
+              shrinkWrap: true,
+              buildDefaultDragHandles: false,
+              physics: const ClampingScrollPhysics(),
+              proxyDecorator: (child, _, __) =>
+                  Material(type: MaterialType.transparency, child: child),
+              onReorder: onReorder!,
+              children: [
+                for (final (i, s) in segments.indexed)
+                  ReorderableDragStartListener(
+                      key: ValueKey(s.value), index: i, child: part(s)),
+              ],
+            )
+          : Row(
+              mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final s in segments)
+                  expand ? Expanded(child: part(s)) : Flexible(child: part(s)),
+              ],
+            ),
     );
   }
 }

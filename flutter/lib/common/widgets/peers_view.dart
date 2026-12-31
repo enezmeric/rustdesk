@@ -13,6 +13,8 @@ import 'package:provider/provider.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../adadesk/strings.dart';
+import '../../adadesk/widgets/peers.dart';
 import '../../common.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
@@ -187,6 +189,7 @@ class _PeersViewState extends State<_PeersView>
       child: Consumer<Peers>(builder: (context, peers, child) {
         if (peers.peers.isEmpty) {
           gFFI.peerTabModel.setCurrentTabCachedPeers([]);
+          if (isDesktop) return _buildAdaEmpty();
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -213,6 +216,42 @@ class _PeersViewState extends State<_PeersView>
         }
       }),
     );
+  }
+
+  // ---- Adadesk
+
+  Widget _buildAdaEmpty() {
+    final s = AdaStrings.current;
+    return switch (widget.peers.loadEvent) {
+      LoadEvent.recent => const AdaPeersEmpty(),
+      LoadEvent.favorite =>
+        AdaPeersEmpty(title: s.noFavorites, text: s.noFavoritesText),
+      LoadEvent.lan =>
+        AdaPeersEmpty(title: s.noDiscovered, text: s.noDiscoveredText),
+      final event => AdaPeersEmpty(
+          title: translate(_emptyMessages[event] ?? 'Empty'), text: ''),
+    };
+  }
+
+  Widget _buildAdaPeers(List<Peer> peers) {
+    if (peers.isEmpty) {
+      final s = AdaStrings.current;
+      return AdaPeersEmpty(title: s.noResults, text: s.noResultsText);
+    }
+    return Obx(() => AdaPeerGrid.builder(
+          controller: _scrollController,
+          layout: switch (peerCardUiType.value) {
+            PeerUiType.grid => AdaPeerLayout.cards,
+            PeerUiType.tile => AdaPeerLayout.compact,
+            PeerUiType.list => AdaPeerLayout.list,
+          },
+          itemCount: peers.length,
+          itemBuilder: (_, index) => VisibilityDetector(
+            key: ValueKey(_cardId(peers[index].id)),
+            onVisibilityChanged: onVisibilityChanged,
+            child: widget.peerCardBuilder(peers[index]),
+          ),
+        ));
   }
 
   onVisibilityChanged(VisibilityInfo info) {
@@ -263,7 +302,9 @@ class _PeersViewState extends State<_PeersView>
             // We should avoid too many rebuilds. Win10(Some machines) on Flutter 3.19.6.
             // Continuous rebuilds of `ListView.builder` will cause memory leak.
             // Simple demo can reproduce this issue.
-            final Widget child = Obx(() => stateGlobal.isPortrait.isTrue
+            final Widget child = isDesktop
+                ? _buildAdaPeers(peers)
+                : Obx(() => stateGlobal.isPortrait.isTrue
                 ? ListView.builder(
                     itemCount: peers.length,
                     itemBuilder: (BuildContext context, int index) {

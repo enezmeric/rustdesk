@@ -97,7 +97,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           kktcEnabled: kktc.enabled,
           seaPanel: _buildAdaSeaPanel(),
           infoCard: _buildAdaInfoCard(feed),
-          center: ConnectionPage(),
+          center: const ConnectionPage(),
           panel: (_) => KktcPanel(
             feed: feed,
             loading: kktc.feedController.loading,

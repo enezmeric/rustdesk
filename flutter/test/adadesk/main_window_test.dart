@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -16,12 +17,19 @@ import 'package:provider/provider.dart';
 import 'package:flutter_hbb/adadesk/app_state.dart';
 import 'package:flutter_hbb/adadesk/feed_client.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
+import 'package:flutter_hbb/adadesk/version.dart';
+import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/info_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
+import 'package:flutter_hbb/adadesk/widgets/peers.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
 import 'package:flutter_hbb/adadesk/widgets/title_bar.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/widgets/peer_card.dart';
+import 'package:flutter_hbb/common/widgets/peer_tab_page.dart';
+import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
+import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/pages/install_page.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
@@ -34,6 +42,9 @@ class _Bind implements RustdeskImpl {
   final options = <String, String>{'approve-mode': 'click'};
   final local = <String, String>{'lang': 'tr'};
   int status = 1;
+
+  /// "name argument" of the calls that change or start something.
+  final calls = <String>[];
 
   static final _texts = {
     for (final m in RegExp(r'\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)')
@@ -48,7 +59,40 @@ class _Bind implements RustdeskImpl {
       for (final e in call.namedArguments.entries)
         e.key.toString().split('"')[1]: e.value
     };
+    if (const {
+      'mainHandleRelayId',
+      'mainStoreFav',
+      'mainRemovePeer',
+      'setLocalFlutterOption'
+    }.contains(name)) {
+      calls.add('$name ${args.values.join(' ')}');
+    }
     switch (name) {
+      // As src/adadesk.rs sets them.
+      case 'isDisableAccount':
+      case 'isDisableAb':
+      case 'isDisableGroupPanel':
+        return true;
+      case 'mainGetBuildinOption':
+        return const {'hide-server-settings', 'hide-remote-printer-settings'}
+                .contains(args['key'])
+            ? 'Y'
+            : '';
+      case 'mainIsUsingPublicServer':
+        return Future.value(true);
+      case 'mainGetVersion':
+        return Future.value('1.5.5');
+      case 'mainGetBuildDate':
+        return Future.value('2026-12-31 10:00');
+      case 'mainGetFingerprint':
+        return Future.value(
+            '0f1e 2d3c 4b5a 6978 8796 a5b4 c3d2 e1f0 0f1e 2d3c 4b5a 6978 8796 a5b4 c3d2 e1f0');
+      case 'mainHandleRelayId':
+        return Future<String>.value(args['id']);
+      case 'mainSupportedHwdecodings':
+        return '{"h264":true,"h265":true}';
+      case 'mainSupportedPrivacyModeImpls':
+        return '[["a","Kip 1"],["b","Kip 2"]]';
       case 'translate':
         final text = _texts[args['name']] ?? '';
         return text.isEmpty ? args['name'] : text;
@@ -92,6 +136,7 @@ class _Bind implements RustdeskImpl {
       'Future<bool>' => Future.value(false),
       'Future<int>' => Future.value(0),
       'Future<String>' => Future.value(''),
+      'Future<List<String>>' => Future.value(<String>[]),
       _ => Future<void>.value(),
     };
   }
@@ -113,7 +158,6 @@ Future<GlobalKey> _pump(WidgetTester tester, Size size, Brightness brightness,
     ..physicalSize = size * 2;
   addTearDown(tester.view.reset);
   final boundary = GlobalKey();
-  debugDisableShadows = false;
   await tester.pumpWidget(RepaintBoundary(
     key: boundary,
     child: MultiProvider(
@@ -136,7 +180,6 @@ Future<GlobalKey> _pump(WidgetTester tester, Size size, Brightness brightness,
   ));
   await _settle(tester);
   if (name != null) await _save(tester, boundary, name);
-  debugDisableShadows = true;
   return boundary;
 }
 
@@ -151,6 +194,15 @@ Future<void> _settle(WidgetTester tester) async {
 Future<void> _save(WidgetTester tester, GlobalKey boundary, String name) async {
   final dir = _previewDir;
   if (dir == null) return;
+  // Without real shadows, elevated cards get a dark line around them.
+  debugDisableShadows = false;
+  void repaint(RenderObject o) {
+    o.markNeedsPaint();
+    o.visitChildren(repaint);
+  }
+
+  boundary.currentContext!.findRenderObject()!.visitChildren(repaint);
+  await tester.pump();
   await tester.runAsync(() async {
     final image = await (boundary.currentContext!.findRenderObject()!
             as RenderRepaintBoundary)
@@ -159,13 +211,42 @@ Future<void> _save(WidgetTester tester, GlobalKey boundary, String name) async {
     image.dispose();
     await File('$dir/$name.png').writeAsBytes(png!.buffer.asUint8List());
   });
+  debugDisableShadows = true;
 }
 
 /// Ends the timers.
 Future<void> _close(WidgetTester tester) async {
   AdaKktc.instance.feedController.stop();
+  await platformFFI.tryHandle({'name': LoadEvent.recent, 'peers': '[]'});
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 5));
+}
+
+Future<void> _loadPeers(WidgetTester tester) async {
+  await platformFFI.tryHandle({
+    'name': LoadEvent.recent,
+    'peers': jsonEncode([
+      for (final p in previewPeers)
+        {
+          'id': p.number.replaceAll(' ', ''),
+          'alias': p.name,
+          'username': 'ayşe',
+          'hostname': 'DESKTOP-7F3K',
+          'platform': switch (p.platform) {
+            'mac' => 'Mac OS',
+            'linux' => 'Linux',
+            _ => 'Windows',
+          },
+        },
+      {'id': '500600700'},
+    ]),
+  });
+  await platformFFI.tryHandle({
+    'name': 'callback_query_onlines',
+    'onlines': '148302577,612004739',
+    'offlines': '330958146',
+  });
+  await _settle(tester);
 }
 
 void main() {
@@ -195,6 +276,15 @@ void main() {
           .setMockMethodCallHandler(MethodChannel(name),
               (call) async => name == 'window_manager' ? false : null);
     }
+    // The windows of the sessions.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('mixin.one/flutter_multi_window_channel'),
+            (call) async {
+      if (call.method != 'createWindow') return null;
+      _bind.calls.add('window ${call.arguments}');
+      return 1;
+    });
     AdaKktc.instance = AdaKktc(
         newFeed: (isEnabled) => AdaFeedController(
             isEnabled: isEnabled,
@@ -269,6 +359,227 @@ void main() {
       await _save(tester, boundary, 'gercek-iletisim-$name');
       gFFI.dialogManager.dismissAll();
       await _settle(tester);
+      await _close(tester);
+    }
+  });
+
+  testWidgets('connect card', (tester) async {
+    final boundary =
+        await _pump(tester, const Size(1180, 740), Brightness.light);
+    await _loadPeers(tester);
+    final field = find.descendant(
+        of: find.byType(AdaNumberField), matching: find.byType(TextField));
+    String text() => tester.widget<TextField>(field).controller!.text;
+    _bind.calls.clear();
+    bool connected(String id) =>
+        _bind.calls.any((e) => e.contains('mainHandleRelayId $id'));
+
+    // Disabled while empty, groups of three, Enter.
+    await tester.tap(find.text('Bağlan'));
+    await tester.pump();
+    expect(_bind.calls, isEmpty);
+    await tester.showKeyboard(field);
+    await tester.enterText(field, '148302577');
+    await _settle(tester);
+    expect(text(), '148 302 577');
+    expect(find.byType(AdaSuggestion), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await _settle(tester);
+    expect(connected('148302577'), isTrue);
+
+    // A suggestion by name; an address stays as it is.
+    await tester.showKeyboard(field);
+    await tester.enterText(field, 'ofis');
+    await _settle(tester);
+    await _save(tester, boundary, 'gercek-oneri-acik');
+    await tester.tap(find.descendant(
+        of: find.byType(AdaSuggestion), matching: find.text('Ofis Mac mini')));
+    await _settle(tester);
+    expect(text(), '330 958 146');
+    await tester.showKeyboard(field);
+    await tester.enterText(field, 'ev.example.com:21118');
+    await _settle(tester);
+    expect(text(), 'ev.example.com:21118');
+    _bind.calls.clear();
+    await tester.tap(find.text('Bağlan'));
+    await _settle(tester);
+    expect(connected('ev.example.com:21118'), isTrue);
+
+    // The other kinds of connection.
+    await tester.tap(find.byTooltip('Diğer bağlantı türleri'));
+    await _settle(tester);
+    for (final name in [
+      'Dosya transferi',
+      'Kamerayı görüntüle',
+      'TCP tünelleri',
+      'Onay iste'
+    ]) {
+      expect(find.text(name), findsOneWidget, reason: name);
+    }
+    await _save(tester, boundary, 'gercek-baglan-menusu');
+    _bind.calls.clear();
+    await tester.tap(find.text('Dosya transferi'));
+    await _settle(tester);
+    expect(connected('ev.example.com:21118'), isTrue);
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('connections', (tester) async {
+    for (final (name, size, brightness) in const [
+      ('acik', Size(1180, 740), Brightness.light),
+      ('koyu', Size(960, 640), Brightness.dark),
+      ('kucuk', Size(800, 560), Brightness.light),
+    ]) {
+      final boundary = await _pump(tester, size, brightness);
+      for (final (tab, label) in const [
+        ('fav', 'Sık kullanılanlar'),
+        ('lan', 'Keşfedilenler'),
+        ('recent', 'Son oturumlar')
+      ]) {
+        await tester.tap(find.text(label));
+        await _settle(tester);
+        await _save(tester, boundary, 'gercek-bos-$tab-$name');
+      }
+      expect(find.byType(AdaPeersEmpty), findsOneWidget);
+      expect(find.text('Adres defteri'), findsNothing);
+      await _loadPeers(tester);
+      for (final type in PeerUiType.values) {
+        peerCardUiType.value = type;
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        await _save(tester, boundary, 'gercek-kartlar-${type.name}-$name');
+      }
+      peerCardUiType.value = PeerUiType.grid;
+      await _settle(tester);
+
+      final card = find.widgetWithText(AdaPeerCard, 'Muhasebe');
+      bool connected() =>
+          _bind.calls.any((e) => e.contains('mainHandleRelayId 148302577'));
+
+      // Double click, then the keyboard.
+      _bind.calls.clear();
+      await tester.tap(card);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(card);
+      await _settle(tester);
+      expect(connected(), isTrue);
+      _bind.calls.clear();
+      await tester.tap(card);
+      await _settle(tester);
+      expect(connected(), isFalse);
+      // The ring shows for the keyboard.
+      await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+      await _settle(tester);
+      expect(tester.widget<AdaPeerCard>(card).focused, isTrue);
+      await _save(tester, boundary, 'gercek-odak-$name');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _settle(tester);
+      expect(connected(), isTrue);
+
+      // The menu, from the button, a right click and the keyboard.
+      Future<void> menu(Future<void> Function() open) async {
+        await open();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+        await _settle(tester);
+        expect(find.text('Yeniden adlandır'), findsOneWidget);
+        expect(find.text('Favorilere ekle'), findsOneWidget);
+        expect(find.text('Sil'), findsOneWidget);
+        await _save(tester, boundary, 'gercek-kart-menusu-$name');
+        await tester.tapAt(const Offset(5, 300));
+        await _settle(tester);
+        expect(find.text('Sil'), findsNothing);
+      }
+
+      _bind.calls.clear();
+      await menu(() => tester
+          .tap(find.descendant(of: card, matching: find.byTooltip('Diğer'))));
+      await menu(() => tester.tap(card, buttons: kSecondaryButton));
+      await menu(() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+        await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      });
+      expect(connected(), isFalse);
+
+      // Search.
+      await tester.tap(find.byTooltip('Ara'));
+      await _settle(tester);
+      await tester.enterText(
+          find.descendant(
+              of: find.byType(PeerSearchBar), matching: find.byType(TextField)),
+          'muha');
+      await _settle(tester);
+      expect(find.byType(AdaPeerCard), findsOneWidget);
+      await _save(tester, boundary, 'gercek-arama-$name');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+      expect(find.byType(AdaPeerCard).evaluate().length, greaterThan(1));
+
+      // View menu.
+      await tester.tap(find.byTooltip('Görünümü değiştir'));
+      await _settle(tester);
+      await _save(tester, boundary, 'gercek-gorunum-menusu-$name');
+      await tester.tapAt(const Offset(5, 300));
+      await _settle(tester);
+
+      // Several at once.
+      await tester.tap(find.byTooltip('Seç'));
+      await _settle(tester);
+      await tester.tap(card);
+      await _settle(tester);
+      expect(find.textContaining('1 '), findsWidgets);
+      await _save(tester, boundary, 'gercek-secim-$name');
+      _bind.calls.clear();
+      await tester.tap(find.byTooltip('Favorilere ekle'));
+      await _settle(tester);
+      expect(_bind.calls.single, contains('148302577'));
+      expect(gFFI.peerTabModel.multiSelectionMode, isFalse);
+
+      // Tabs change places by dragging.
+      final order = gFFI.peerTabModel.orders.toList();
+      await tester.timedDrag(find.text('Son oturumlar'), const Offset(180, 0),
+          const Duration(milliseconds: 400));
+      await _settle(tester);
+      expect(gFFI.peerTabModel.orders, isNot(order));
+      gFFI.peerTabModel.orders.setAll(0, order);
+      expect(tester.takeException(), isNull);
+      await _close(tester);
+    }
+  });
+
+  testWidgets('every page of the settings', (tester) async {
+    _bind.options['approve-mode'] = 'password';
+    addTearDown(() => _bind.options['approve-mode'] = 'click');
+    for (final (name, brightness) in const [
+      ('acik', Brightness.light),
+      ('koyu', Brightness.dark)
+    ]) {
+      // High enough to show a whole page.
+      final boundary = await _pump(tester, const Size(800, 2000), brightness);
+      await tester.tap(find.byTooltip('Ayarlar').first);
+      await _settle(tester);
+      expect(find.text('Hesap'), findsNothing);
+      for (final page in ['Genel', 'Güvenlik', 'Ağ', 'Görüntüle', 'Hakkında']) {
+        await tester.tap(find.text(page).first);
+        await _settle(tester);
+        expect(tester.takeException(), isNull, reason: page);
+        await _save(tester, boundary, 'gercek-ayar-$page-$name');
+        if (page == 'Ağ') {
+          expect(find.textContaining('Sunucu'), findsNothing);
+          expect(find.textContaining('Socks5'), findsOneWidget);
+          changeSocks5Proxy();
+          await _settle(tester);
+          await _save(tester, boundary, 'gercek-vekil-$name');
+          gFFI.dialogManager.dismissAll();
+          await _settle(tester);
+        }
+      }
+      expect(find.textContaining('AGPL-3.0'), findsOneWidget);
+      expect(find.text('Adadesk sürümü: $kAdadeskVersion'), findsOneWidget);
+      expect(find.text('Kaynak kod'), findsOneWidget);
+      expect(find.text('Gizlilik'), findsOneWidget);
       await _close(tester);
     }
   });

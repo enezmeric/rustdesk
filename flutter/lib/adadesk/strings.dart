@@ -86,10 +86,40 @@ class AdaStrings {
   String get search => _t('Ara', 'Search');
   String get view => _t('Görünüm', 'View');
   String get online => _t('Çevrimiçi', 'Online');
+  String get offline => _t('Çevrimdışı', 'Offline');
   String get noConnections => _t('Henüz bağlantı yok', 'No connections yet');
   String get noConnectionsText => _t(
       "Bir numara yazıp Bağlan'a bas; bağlandıkların burada görünür.",
       'Type a number and press Connect; your connections appear here.');
+
+  String get noFavorites => _t('Henüz sık kullanılan yok', 'No favorites yet');
+  String get noFavoritesText => _t(
+      'Bir bilgisayarın menüsünden sık kullanılanlara ekleyebilirsin.',
+      'You can add a computer to the favorites from its menu.');
+  String get noDiscovered =>
+      _t('Yakında bilgisayar bulunamadı', 'No computers found nearby');
+  String get noDiscoveredText => _t(
+      'Aynı ağda Adadesk açık olan bilgisayarlar burada görünür.',
+      'Computers on the same network with Adadesk open appear here.');
+  String get noResults => _t('Sonuç bulunamadı', 'No results');
+  String get noResultsText =>
+      _t('Aramaya uyan bilgisayar yok.', 'No computer matches the search.');
+
+  // About
+  String get about => _t('Hakkında', 'About');
+  String get aboutBase => _t(
+      'Adadesk, açık kaynak RustDesk yazılımına dayanır (AGPL-3.0).',
+      'Adadesk is based on the open source RustDesk software (AGPL-3.0).');
+  String adadeskVersion(String version) =>
+      _t('Adadesk sürümü: $version', 'Adadesk version: $version');
+  String coreVersion(String version) => _t(
+      'RustDesk çekirdek sürümü: $version', 'RustDesk core version: $version');
+  String get sourceCode => _t('Kaynak kod', 'Source code');
+  String get privacy => _t('Gizlilik', 'Privacy');
+
+  /// Around the drawn name: "KKTC.co'nun bir ürünüdür".
+  String get kktcProductBefore => _t('', 'A product of ');
+  String get kktcProductAfter => _t("'nun bir ürünüdür", '');
 
   // KKTC.co. The brand itself is drawn, so only what stands around it is here.
   String get fromKktcBefore => _t('', 'From ');

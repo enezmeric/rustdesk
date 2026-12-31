@@ -50,6 +50,8 @@ pub fn init() {
             (config::keys::OPTION_REGISTER_DEVICE, "N"),
             // The printer driver is shared with RustDesk, see `remote_printer::ENABLED`.
             (keys::OPTION_HIDE_REMOTE_PRINTER_SETTINGS, "Y"),
+            // The server is built in.
+            (keys::OPTION_HIDE_SERVER_SETTINGS, "Y"),
         ],
     );
 }

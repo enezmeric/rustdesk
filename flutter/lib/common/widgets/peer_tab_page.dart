@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/widgets/address_book.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/my_group.dart';
@@ -23,6 +24,12 @@ import 'package:provider/provider.dart';
 import 'package:pull_down_button/pull_down_button.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
+import '../../adadesk/strings.dart';
+import '../../adadesk/theme.dart';
+import '../../adadesk/widgets/buttons.dart';
+import '../../adadesk/widgets/peers.dart';
+import '../../adadesk/widgets/pressable.dart';
+import '../../adadesk/widgets/segmented.dart';
 import '../../common.dart';
 import '../../models/platform_model.dart';
 
@@ -106,6 +113,8 @@ class _PeerTabPageState extends State<PeerTabPage>
       return model.multiSelectionMode ? createMultiSelectionBar(model) : widget;
     }
 
+    if (isDesktop) return _buildAda(model);
+
     return Column(
       textBaseline: TextBaseline.ideographic,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,6 +142,100 @@ class _PeerTabPageState extends State<PeerTabPage>
         _createPeersView(),
       ],
     );
+  }
+
+  // ---- Adadesk: "Bağlantılarım" of lib/adadesk/widgets/peers.dart. While
+  // several are selected, the tabs give way to what can be done with them.
+
+  Widget _buildAda(PeerTabModel model) {
+    final s = AdaStrings.current;
+    final fixed = isOptionFixed(kOptionPeerTabIndex);
+    final isAb = model.currentTab == PeerTabIndex.ab.index;
+    final isGroup = model.currentTab == PeerTabIndex.group.index;
+    return AdaPeersSection(
+      actions: model.multiSelectionMode
+          ? const []
+          : [
+              const PeerSearchBar(),
+              if (isAb)
+                _createRefresh(
+                    index: PeerTabIndex.ab,
+                    loading: gFFI.abModel.currentAbLoading),
+              if (isGroup)
+                _createRefresh(
+                    index: PeerTabIndex.group,
+                    loading: gFFI.groupModel.groupLoading),
+              if (model.currentTabCachedPeers.isNotEmpty)
+                _createMultiSelection(),
+              _createPeerViewTypeSwitch(context),
+              if (model.currentTab != PeerTabIndex.recent.index)
+                PeerSortDropdown(),
+              if (_showWebConsole(model)) _openWebConsole(),
+              if (isAb) _toggleTags(),
+            ],
+      tabs: SizedBox(
+        height: 36,
+        child: model.multiSelectionMode
+            ? _buildAdaSelectionBar(model)
+            : Align(
+                alignment: Alignment.centerLeft,
+                child: visibleContextMenuListener(AdaSegmented<int>(
+                  expand: false,
+                  outlined: true,
+                  segments: [
+                    for (final t in model.visibleEnabledOrderedIndexs)
+                      AdaSegment(
+                          t,
+                          switch (PeerTabIndex.values[t]) {
+                            PeerTabIndex.recent => s.recent,
+                            PeerTabIndex.fav => s.favorites,
+                            PeerTabIndex.lan => s.discovered,
+                            _ => model.tabTooltip(t),
+                          }),
+                  ],
+                  selected: model.currentTab,
+                  onReorder: model.reorder,
+                  onChanged: (t) async {
+                    if (fixed) return;
+                    await handleTabSelection(t);
+                    await bind.setLocalFlutterOption(
+                        k: kOptionPeerTabIndex, v: t.toString());
+                  },
+                )),
+              ),
+      ),
+      child: _currentPeersView(model),
+    );
+  }
+
+  Widget _buildAdaSelectionBar(PeerTabModel model) {
+    final c = AdaColors.of(context);
+    return Row(children: [
+      const SizedBox(width: 4),
+      Expanded(
+        child: Row(children: [
+          Flexible(
+            child: Text(
+                '${model.selectedPeers.length} ${translate('Selected')}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: adaText(13, 700, c.text)),
+          ),
+          const SizedBox(width: 6),
+          if (model.selectedPeers.length < model.currentTabCachedPeers.length)
+            selectAll(model),
+        ]),
+      ),
+      if (model.selectedPeers.isNotEmpty) ...[
+        if (model.currentTab == PeerTabIndex.recent.index) addSelectionToFav(),
+        if (gFFI.userModel.isLogin) ...[
+          addSelectionToAb(),
+          editSelectionTags(),
+        ],
+        if (model.currentTab != PeerTabIndex.group.index) deleteSelection(),
+      ],
+      closeSelection(),
+    ]);
   }
 
   Widget _createSwitchBar(BuildContext context) {
@@ -187,7 +290,13 @@ class _PeerTabPageState extends State<PeerTabPage>
   }
 
   Widget _createPeersView() {
-    final model = Provider.of<PeerTabModel>(context);
+    final child = _currentPeersView(Provider.of<PeerTabModel>(context));
+    return Expanded(
+        child: child.marginSymmetric(
+            vertical: (isDesktop || isWebDesktop) ? 12.0 : 6.0));
+  }
+
+  Widget _currentPeersView(PeerTabModel model) {
     Widget child;
     if (model.visibleEnabledOrderedIndexs.isEmpty) {
       child = visibleContextMenuListener(Row(
@@ -204,9 +313,7 @@ class _PeerTabPageState extends State<PeerTabPage>
         child = entries[0].widget;
       }
     }
-    return Expanded(
-        child: child.marginSymmetric(
-            vertical: (isDesktop || isWebDesktop) ? 12.0 : 6.0));
+    return child;
   }
 
   Widget _createRefresh(
@@ -240,7 +347,9 @@ class _PeerTabPageState extends State<PeerTabPage>
   }
 
   Widget _createMultiSelection() {
-    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    final textColor = isDesktop
+        ? AdaColors.of(context).text2
+        : Theme.of(context).textTheme.titleLarge?.color;
     final model = Provider.of<PeerTabModel>(context);
     return _hoverAction(
       toolTip: translate('Select'),
@@ -427,7 +536,8 @@ class _PeerTabPageState extends State<PeerTabPage>
 
           deleteConfirmDialog(onSubmit, translate('Delete'));
         },
-        child: Icon(Icons.delete, color: Colors.red));
+        child: Icon(Icons.delete,
+            color: isDesktop ? AdaColors.of(context).danger : Colors.red));
   }
 
   Widget addSelectionToFav() {
@@ -694,8 +804,77 @@ class PeerSearchBar extends StatefulWidget {
 class _PeerSearchBarState extends State<PeerSearchBar> {
   var drawer = false;
 
+  // ---- Adadesk: the field is open as long as it filters.
+  FocusNode? _adaFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    if (isDesktop) drawer = peerSearchText.value.isNotEmpty;
+  }
+
+  @override
+  void dispose() {
+    _adaFocus?.dispose();
+    super.dispose();
+  }
+
+  void _close() => setState(() {
+        peerSearchTextController.clear();
+        peerSearchText.value = '';
+        drawer = false;
+      });
+
+  Widget _buildAdaSearchBar() {
+    final c = AdaColors.of(context);
+    final s = AdaStrings.current;
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+      child: Container(
+        width: 190,
+        height: 32,
+        margin: const EdgeInsets.only(right: 4),
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(AdaRadius.small),
+          border: Border.all(color: c.line),
+        ),
+        child: Row(children: [
+          const SizedBox(width: 8),
+          Icon(Icons.search_rounded, size: 18, color: c.text3),
+          const SizedBox(width: 6),
+          Expanded(
+            child: TextField(
+              autofocus: true,
+              controller: peerSearchTextController,
+              focusNode: _adaFocus ??= FocusNode(),
+              onChanged: (text) => peerSearchText.value = text,
+              maxLines: 1,
+              style: adaText(13, 600, c.text),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: false,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+                hintText: s.search,
+                hintStyle: adaText(13, 500, c.text3),
+              ),
+            ).workaroundFreezeLinuxMint(),
+          ),
+          AdaIconButton(
+              icon: Icons.close_rounded,
+              tooltip: s.close,
+              onTap: _close,
+              size: 28,
+              iconSize: 16),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (drawer && isDesktop) return _buildAdaSearchBar();
     return drawer
         ? _buildSearchBar()
         : _hoverAction(
@@ -1026,6 +1205,47 @@ class RefreshWidgetState extends State<RefreshWidget> {
   }
 }
 
+/// Adadesk: looks and works like [AdaIconButton]. [onTapDown], which places the
+/// menus, gets the lower left corner, so that they also open from the keyboard.
+Widget _adaHoverAction(
+    {required Widget child,
+    required Function() onTap,
+    required String toolTip,
+    GestureTapDownCallback? onTapDown,
+    RxBool? hoverableWhenfalse}) {
+  return Builder(
+    builder: (anchor) => AdaPressable(
+      tooltip: toolTip,
+      radius: AdaRadius.small,
+      onTap: () {
+        final box = anchor.findRenderObject() as RenderBox;
+        onTapDown?.call(TapDownDetails(
+            globalPosition:
+                box.localToGlobal(box.size.bottomLeft(const Offset(0, 4)))));
+        onTap();
+      },
+      builder: (context, states) {
+        final c = AdaColors.of(context);
+        button(bool on) => Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color:
+                    on || states.contains(WidgetState.hovered) ? c.field : null,
+                borderRadius: BorderRadius.circular(AdaRadius.small),
+              ),
+              child: IconTheme.merge(
+                  data: IconThemeData(size: 18, color: c.text2), child: child),
+            );
+        return hoverableWhenfalse == null
+            ? button(false)
+            : Obx(() => button(!hoverableWhenfalse.value));
+      },
+    ),
+  );
+}
+
 Widget _hoverAction(
     {required BuildContext context,
     required Widget child,
@@ -1034,6 +1254,14 @@ Widget _hoverAction(
     GestureTapDownCallback? onTapDown,
     RxBool? hoverableWhenfalse,
     EdgeInsetsGeometry padding = const EdgeInsets.all(4.0)}) {
+  if (isDesktop) {
+    return _adaHoverAction(
+        child: child,
+        onTap: onTap,
+        toolTip: toolTip,
+        onTapDown: onTapDown,
+        hoverableWhenfalse: hoverableWhenfalse);
+  }
   final hover = false.obs;
   final deco = BoxDecoration(
     color: Theme.of(context).colorScheme.background,
