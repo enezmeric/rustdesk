@@ -386,6 +386,8 @@ class _Gallery extends StatelessWidget {
           buttons('Ana düğme', AdaButtonKind.primary, 'Kabul et'),
           buttons('İkincil düğme', AdaButtonKind.secondary, 'Kapat'),
           buttons('Reddet', AdaButtonKind.danger, 'Reddet'),
+          buttons(
+              'Bağlantıyı kes', AdaButtonKind.dangerFilled, 'Bağlantıyı kes'),
           buttons('KKTC.co düğmesi', AdaButtonKind.kktc, 'Tümünü gör'),
           row('Bağlan', [
             for (final (_, states) in _states)
@@ -660,7 +662,7 @@ void main() {
       ('acik', Brightness.light),
       ('koyu', Brightness.dark)
     ]) {
-      await _shoot(tester, 'bilesenler-$name', const Size(980, 800),
+      await _shoot(tester, 'bilesenler-$name', const Size(980, 860),
           _Gallery(key: ValueKey(name)),
           brightness: brightness);
     }

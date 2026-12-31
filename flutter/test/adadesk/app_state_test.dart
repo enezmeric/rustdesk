@@ -111,11 +111,17 @@ void main() {
   });
 
   test('status of the sea panel', () {
-    AdaStatus of(SvcStatus status, {bool stopped = false, bool known = true}) =>
-        adaStatusOf(serviceStopped: stopped, known: known, status: status);
+    AdaStatus of(SvcStatus status,
+            {bool stopped = false, bool known = true, bool lasting = false}) =>
+        adaStatusOf(
+            serviceStopped: stopped,
+            known: known,
+            lasting: lasting,
+            status: status);
     expect(of(SvcStatus.ready), AdaStatus.ready);
     expect(of(SvcStatus.connecting), AdaStatus.connecting);
-    expect(of(SvcStatus.notReady), AdaStatus.offline);
+    expect(of(SvcStatus.notReady), AdaStatus.connecting);
+    expect(of(SvcStatus.notReady, lasting: true), AdaStatus.offline);
     expect(of(SvcStatus.notReady, known: false), AdaStatus.connecting);
     expect(of(SvcStatus.ready, stopped: true), AdaStatus.serviceStopped);
   });

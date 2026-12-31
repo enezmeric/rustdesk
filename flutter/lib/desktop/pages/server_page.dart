@@ -429,8 +429,9 @@ class _AppIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: EdgeInsets.symmetric(horizontal: 4.0),
-      child: loadIcon(30),
+      // Adadesk: as in the title bar of DesktopTab; 30 px is higher than the bar.
+      margin: EdgeInsets.only(left: 5.0, right: 10.0),
+      child: loadIcon(16),
     );
   }
 }
@@ -498,7 +499,8 @@ class _CmHeaderState extends State<_CmHeader>
       ClientType.terminal => translate('Terminal'),
       ClientType.file => translate('Transfer file'),
       ClientType.camera => translate('View camera'),
-      ClientType.portForward => 'Port Forward: ${client.portForward}',
+      ClientType.portForward =>
+        '${translate('TCP tunneling')}: ${client.portForward}',
       ClientType.remote => null,
     };
     final canOpenSidePage = client.authorized &&
@@ -515,7 +517,7 @@ class _CmHeaderState extends State<_CmHeader>
         children: [
           if (kind != null) Text(kind),
           if (!client.authorized)
-            Text('${translate("Request access to your device")}...')
+            Text(translate('Request access to your device'))
           else
             Obx(
               () => Text(
@@ -923,7 +925,7 @@ class _CmControlPanel extends StatelessWidget {
           offstage: !showElevation,
           child: buildButton(
             context,
-            kind: AdaButtonKind.primary,
+            kind: AdaButtonKind.secondary,
             onClick: () {
               handleElevate(context);
               windowManager.minimize();
@@ -936,7 +938,7 @@ class _CmControlPanel extends StatelessWidget {
           children: [
             Expanded(
               child: buildButton(context,
-                  kind: AdaButtonKind.danger,
+                  kind: AdaButtonKind.dangerFilled,
                   onClick: handleDisconnect,
                   text: 'Disconnect',
                   icon: Icons.link_off_rounded),

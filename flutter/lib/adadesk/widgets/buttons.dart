@@ -10,6 +10,10 @@ enum AdaButtonKind {
   /// Secondary with the label in the error colour ("Reddet").
   danger,
 
+  /// Filled with the error colour, for the one main action that ends something
+  /// ("Bağlantıyı kes").
+  dangerFilled,
+
   /// Orange, only for what leads to KKTC.co.
   kktc,
 }
@@ -98,6 +102,7 @@ class AdaButtonFace extends StatelessWidget {
       AdaButtonKind.primary => adaPrimaryButtonStyle(c),
       AdaButtonKind.secondary => adaSecondaryButtonStyle(c),
       AdaButtonKind.danger => adaSecondaryButtonStyle(c, danger: true),
+      AdaButtonKind.dangerFilled => adaDangerButtonStyle(c),
       AdaButtonKind.kktc => adaKktcButtonStyle(c),
     };
     final outlined =

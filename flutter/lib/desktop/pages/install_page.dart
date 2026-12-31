@@ -164,7 +164,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
     final double em = 13;
     return Scaffold(
         backgroundColor: null,
-        body: SingleChildScrollView(
+        // Adadesk: in the middle of the window, whatever its height.
+        body: Center(
+            child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -307,7 +309,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
               )
             ],
           ).paddingSymmetric(horizontal: 4 * em, vertical: 3 * em),
-        ));
+        )));
   }
 
   Future<void> install() async {

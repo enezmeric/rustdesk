@@ -559,6 +559,7 @@ class _DesktopTabState extends State<DesktopTab>
 
   // Adadesk: the main window has its own, higher title bar.
   bool get _isAdaMain => tabType == DesktopTabType.main;
+  bool get _isAdaSetup => tabType == DesktopTabType.install;
   double get _barHeight => _isAdaMain ? kAdaTitleBarHeight : _kTabBarHeight;
 
   List<Widget> _tabWidgets = [];
@@ -661,12 +662,15 @@ class _DesktopTabState extends State<DesktopTab>
                                 offstage: !showLogo,
                                 child: loadIcon(16),
                               ),
+                              // Adadesk: the setup window names itself.
                               Offstage(
-                                  offstage: !showTitle,
+                                  offstage: !showTitle && !_isAdaSetup,
                                   child: Text(
-                                    appName, // Adadesk
+                                    _isAdaSetup
+                                        ? AdaStrings.current.setupTitle
+                                        : appName, // Adadesk
                                     style: const TextStyle(fontSize: 13),
-                                  ).marginOnly(left: 2))
+                                  ).marginOnly(left: _isAdaSetup ? 8 : 2))
                             ]).marginOnly(
                               left: 5,
                               right: 10,

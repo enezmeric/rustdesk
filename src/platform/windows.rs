@@ -1813,7 +1813,7 @@ md \"{path}\"
 reg add {subkey} /f
 reg add {subkey} /f /v DisplayIcon /t REG_SZ /d \"{display_icon}\"
 reg add {subkey} /f /v DisplayName /t REG_SZ /d \"{app_name}\"
-reg add {subkey} /f /v DisplayVersion /t REG_SZ /d \"{version}\"
+reg add {subkey} /f /v DisplayVersion /t REG_SZ /d \"{display_version}\"
 reg add {subkey} /f /v Version /t REG_SZ /d \"{version}\"
 reg add {subkey} /f /v BuildDate /t REG_SZ /d \"{build_date}\"
 reg add {subkey} /f /v InstallLocation /t REG_SZ /d \"{path}\"
@@ -1836,6 +1836,7 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
     ",
         display_icon = shortcut_icon_location.as_deref().unwrap_or(exe.as_str()),
         nested_exe = escape_nested_cmd_ampersands(&exe),
+        display_version = crate::adadesk::version(), // Adadesk
         version = crate::VERSION.replace("-", "."),
         build_date = crate::BUILD_DATE,
         sleep = if debug { "timeout 300" } else { "" },
@@ -3596,6 +3597,7 @@ pub fn update_me(debug: bool) -> ResultType<()> {
         version_build = versions[2];
     }
     let version = crate::VERSION.replace("-", ".");
+    let display_version = crate::adadesk::version(); // Adadesk
     let size = get_directory_size_kb(&path);
     let build_date = crate::BUILD_DATE;
     // Use the icon in the previous installation directory if possible.
@@ -3605,6 +3607,7 @@ pub fn update_me(debug: bool) -> ResultType<()> {
         subkey: &str,
         is_msi: Option<bool>,
         display_icon: &str,
+        display_version: &str,
         version: &str,
         build_date: &str,
         version_major: &str,
@@ -3623,7 +3626,7 @@ pub fn update_me(debug: bool) -> ResultType<()> {
         format!(
             "
 {reg_display_icon}
-reg add {subkey} /f /v DisplayVersion /t REG_SZ /d \"{version}\"
+reg add {subkey} /f /v DisplayVersion /t REG_SZ /d \"{display_version}\"
 reg add {subkey} /f /v Version /t REG_SZ /d \"{version}\"
 reg add {subkey} /f /v BuildDate /t REG_SZ /d \"{build_date}\"
 reg add {subkey} /f /v VersionMajor /t REG_DWORD /d {version_major}
@@ -3639,6 +3642,7 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
             &subkey,
             is_msi,
             &display_icon,
+            display_version,
             &version,
             &build_date,
             &version_major,
@@ -3649,7 +3653,7 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
         let reg_cmd_msi = if let Some(reg_msi_key) = &reg_msi_key {
             // This is best-effort: failure may leave a stale version in the Windows app list,
             // but should not interrupt the update.
-            format!("reg add {reg_msi_key} /f /v DisplayVersion /t REG_SZ /d \"{version}\"")
+            format!("reg add {reg_msi_key} /f /v DisplayVersion /t REG_SZ /d \"{display_version}\"")
         } else {
             "".to_owned()
         };

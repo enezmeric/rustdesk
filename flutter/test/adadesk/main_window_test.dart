@@ -20,7 +20,9 @@ import 'package:flutter_hbb/adadesk/links.dart';
 import 'package:flutter_hbb/adadesk/session_end.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/version.dart';
+import 'package:flutter_hbb/adadesk/widgets/buttons.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
+import 'package:flutter_hbb/adadesk/widgets/connection_request.dart';
 import 'package:flutter_hbb/adadesk/widgets/info_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
 import 'package:flutter_hbb/adadesk/widgets/peers.dart';
@@ -49,6 +51,10 @@ class _Bind implements RustdeskImpl {
   final local = <String, String>{'lang': 'tr'};
   int status = 1;
   bool canElevate = false;
+
+  /// Sessions from other computers, and whether their mouse is moving.
+  int sessions = 0;
+  bool remoteMouse = false;
 
   /// "name argument" of the calls that change or start something.
   final calls = <String>[];
@@ -126,7 +132,15 @@ class _Bind implements RustdeskImpl {
         return Future<void>.value();
       case 'mainGetConnectStatus':
         return Future.value(
-            jsonEncode({'status_num': status, 'video_conn_count': 0}));
+            jsonEncode({'status_num': status, 'video_conn_count': sessions}));
+      case 'mainGetMouseTime':
+        return Future.value(remoteMouse
+            ? DateTime.now().millisecondsSinceEpoch.toDouble()
+            : 0.0);
+      case 'mainIsOptionFixed':
+        // As src/adadesk.rs does without a STUN server of our own.
+        return const {'enable-webrtc', 'enable-ipv6-punch'}
+            .contains(args['key']);
       case 'mainGetMyId':
         return Future.value('123456789');
       case 'mainGetTemporaryPassword':
@@ -168,17 +182,19 @@ class _Bind implements RustdeskImpl {
 }
 
 final _bind = _Bind();
+String _tr(String key) => _Bind._texts[key]!;
 final _previewDir = Platform.environment['ADADESK_PREVIEW_DIR'];
 
 final _windowCalls = <String>[];
 final _requests = <String>[];
 bool _windowVisible = true;
+String _feedJson = previewFeedJson;
 
 AdaFeedController _newFeed(bool Function() isEnabled) => AdaFeedController(
     isEnabled: isEnabled,
     newClient: () => MockClient((request) async {
           _requests.add('${request.method} ${request.url.path}');
-          return http.Response(previewFeedJson, 200,
+          return http.Response(_feedJson, 200,
               headers: {'content-type': 'application/json; charset=utf-8'});
         }));
 
@@ -306,11 +322,15 @@ Future<void> _close(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 5));
 }
 
-Future<void> _loadPeers(WidgetTester tester) async {
+String _ids(Iterable<PreviewPeer> peers) =>
+    peers.map((p) => p.number.replaceAll(' ', '')).join(',');
+
+Future<void> _loadPeers(WidgetTester tester,
+    {List<PreviewPeer> peers = previewPeers}) async {
   await platformFFI.tryHandle({
     'name': LoadEvent.recent,
     'peers': jsonEncode([
-      for (final p in previewPeers)
+      for (final p in peers)
         {
           'id': p.number.replaceAll(' ', ''),
           'alias': p.name,
@@ -322,16 +342,19 @@ Future<void> _loadPeers(WidgetTester tester) async {
             _ => 'Windows',
           },
         },
-      {'id': '500600700'},
+      if (peers == previewPeers) {'id': '500600700'},
     ]),
   });
   await platformFFI.tryHandle({
     'name': 'callback_query_onlines',
-    'onlines': '148302577,612004739',
-    'offlines': '330958146',
+    'onlines': _ids(peers.where((p) => p.online)),
+    'offlines': _ids(peers.where((p) => !p.online)),
   });
   await _settle(tester);
 }
+
+AdaButtonKind _kind(WidgetTester tester, String label) =>
+    tester.widget<AdaButton>(find.widgetWithText(AdaButton, label)).kind;
 
 void main() {
   setUpAll(() async {
@@ -375,6 +398,7 @@ void main() {
     _windowCalls.clear();
     _requests.clear();
     _windowVisible = true;
+    _feedJson = previewFeedJson;
     AdaKktc.instance = AdaKktc(newFeed: _newFeed);
     AdaCmSessionEnd.instance = AdaCmSessionEnd(
         newFeed: _newFeed, pollInterval: const Duration(milliseconds: 10));
@@ -414,6 +438,101 @@ void main() {
     expect(find.text('Servis kapalı'), findsOneWidget);
     expect(find.text('Başlat'), findsOneWidget);
     await _close(tester);
+  });
+
+  // The pictures of the web site.
+  testWidgets('promotional pictures', (tester) async {
+    _feedJson = promoFeedJson;
+    AdaKktc.instance.tab = KktcTab.news;
+    for (final (name, brightness) in const [
+      ('acik', Brightness.light),
+      ('koyu', Brightness.dark)
+    ]) {
+      final boundary = await _pump(tester, const Size(1180, 740), brightness);
+      await _loadPeers(tester, peers: promoPeers);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hazır'), findsOneWidget);
+      expect(find.text('123 456 789'), findsOneWidget);
+      expect(find.byType(AdaPeerCard), findsNWidgets(3));
+      expect(find.text('Girne\'de hafta sonu etkinlikleri'), findsOneWidget);
+      expect(find.text(AdaStrings.current.updateTitle), findsNothing);
+      await _save(tester, boundary, 'tanitim-$name-1180x740');
+      await _close(tester);
+    }
+  });
+
+  testWidgets('no new version without a signature', (tester) async {
+    _feedJson = jsonEncode({
+      ...jsonDecode(previewFeedJson) as Map,
+      'surum': '9.9.9.9',
+      'imza': '**'
+    });
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    expect(tester.takeException(), isNull);
+    expect(AdaKktc.instance.feedController.feed.version, '9.9.9.9');
+    expect(find.text(AdaStrings.current.updateTitle), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('no connection is said after ten seconds', (tester) async {
+    addTearDown(() => _bind.status = 1);
+    var now = Duration.zero;
+    final watcher = AdaStatusWatcher(clock: () => now)..start();
+    Future<AdaStatus> after(int seconds, int status) async {
+      now += Duration(seconds: seconds);
+      _bind.status = status;
+      await tester.pump(const Duration(seconds: 1));
+      return watcher.status(serviceStopped: false);
+    }
+
+    expect(await after(0, -1), AdaStatus.connecting);
+    expect(await after(9, -1), AdaStatus.connecting);
+    expect(await after(1, -1), AdaStatus.offline);
+    expect(await after(1, 0), AdaStatus.connecting);
+    expect(await after(1, -1), AdaStatus.connecting);
+    expect(await after(5, 1), AdaStatus.ready);
+    expect(await after(20, -1), AdaStatus.connecting);
+    expect(await after(10, -1), AdaStatus.offline);
+    watcher.stop();
+  });
+
+  testWidgets('the page is dimmed only while a session lasts', (tester) async {
+    addTearDown(() => _bind
+      ..sessions = 0
+      ..remoteMouse = false);
+    _bind
+      ..sessions = 1
+      ..remoteMouse = true;
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(600, 10));
+    await mouse.moveTo(const Offset(600, 400));
+    await _settle(tester);
+    final mask = find.byWidgetPredicate(
+        (w) => w is Container && w.color == Colors.black.withOpacity(0.5));
+    expect(mask.hitTestable(), findsOneWidget);
+    // The session ends, the mouse stays where it is.
+    _bind
+      ..sessions = 0
+      ..remoteMouse = false;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(mask, findsNothing);
+    await _close(tester);
+  });
+
+  test('titles of the windows', () {
+    String title(WindowType type) => getWindowName(overrideType: type);
+    expect(title(WindowType.RemoteDesktop), startsWith('Uzak masaüstü - '));
+    for (final (type, key) in const [
+      (WindowType.FileTransfer, 'Transfer file'),
+      (WindowType.ViewCamera, 'View camera'),
+      (WindowType.PortForward, 'TCP tunneling'),
+      (WindowType.Terminal, 'Terminal'),
+    ]) {
+      expect(title(type), startsWith('${_tr(key)} - '));
+    }
   });
 
   testWidgets('organisation switch off', (tester) async {
@@ -495,16 +614,16 @@ void main() {
     await tester.tap(find.byTooltip('Diğer bağlantı türleri'));
     await _settle(tester);
     for (final name in [
-      'Dosya transferi',
-      'Kamerayı görüntüle',
-      'TCP tünelleri',
+      _tr('Transfer file'),
+      _tr('View camera'),
+      _tr('TCP tunneling'),
       'Onay iste'
     ]) {
       expect(find.text(name), findsOneWidget, reason: name);
     }
     await _save(tester, boundary, 'gercek-baglan-menusu');
     _bind.calls.clear();
-    await tester.tap(find.text('Dosya transferi'));
+    await tester.tap(find.text(_tr('Transfer file')));
     await _settle(tester);
     expect(connected('ev.example.com:21118'), isTrue);
     expect(tester.takeException(), isNull);
@@ -569,8 +688,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 20));
         await _settle(tester);
-        expect(find.text('Yeniden adlandır'), findsOneWidget);
-        expect(find.text('Favorilere ekle'), findsOneWidget);
+        expect(find.text(_tr('Rename')), findsOneWidget);
+        expect(find.text(_tr('Add to Favorites')), findsOneWidget);
         expect(find.text('Sil'), findsOneWidget);
         await _save(tester, boundary, 'gercek-kart-menusu-$name');
         await tester.tapAt(const Offset(5, 300));
@@ -618,7 +737,7 @@ void main() {
       expect(find.textContaining('1 '), findsWidgets);
       await _save(tester, boundary, 'gercek-secim-$name');
       _bind.calls.clear();
-      await tester.tap(find.byTooltip('Favorilere ekle'));
+      await tester.tap(find.byTooltip(_tr('Add to Favorites')));
       await _settle(tester);
       expect(_bind.calls.single, contains('148302577'));
       expect(gFFI.peerTabModel.multiSelectionMode, isFalse);
@@ -647,12 +766,25 @@ void main() {
       await tester.tap(find.byTooltip('Ayarlar').first);
       await _settle(tester);
       expect(find.text('Hesap'), findsNothing);
-      for (final page in ['Genel', 'Güvenlik', 'Ağ', 'Görüntüle', 'Hakkında']) {
+      for (final key in [
+        'General',
+        'Security',
+        'Network',
+        'Display',
+        'About'
+      ]) {
+        final page = _tr(key);
         await tester.tap(find.text(page).first);
         await _settle(tester);
         expect(tester.takeException(), isNull, reason: page);
         await _save(tester, boundary, 'gercek-ayar-$page-$name');
-        if (page == 'Ağ') {
+        expect(find.textContaining('WebRTC'), findsNothing);
+        expect(find.textContaining('IPv6'), findsNothing);
+        if (key == 'General') {
+          expect(find.text(_tr('Enable TCP hole punching')), findsOneWidget);
+          expect(find.text(_tr('Enable UDP hole punching')), findsOneWidget);
+        }
+        if (key == 'Network') {
           expect(find.textContaining('Sunucu'), findsNothing);
           expect(find.textContaining('Socks5'), findsOneWidget);
           expect(find.textContaining('WebSocket'), findsNothing);
@@ -750,6 +882,14 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('148 302 577'), findsOneWidget);
       expect(find.text('İ'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(AdaRequestHeader),
+              matching: find.byTooltip('İpek Şahin')),
+          findsOneWidget);
+      expect(find.text(_tr('Request access to your device')), findsOneWidget);
+      expect(_kind(tester, 'Kabul et'), AdaButtonKind.primary);
+      expect(_kind(tester, 'Reddet'), AdaButtonKind.danger);
       await _save(tester, boundary, 'gercek-istek-$name');
       _bind.calls.clear();
       await tester.tap(find.text('Reddet'));
@@ -835,12 +975,13 @@ void main() {
     addTearDown(() => desktopType = null);
     final boundary = await _pump(tester, const Size(300, 490), Brightness.light,
         home: const DesktopServerPage());
-    await _connection(tester, 9);
     gFFI.serverModel.setShowElevation(true);
     _bind.canElevate = true;
     addTearDown(() => _bind.canElevate = false);
+    await _connection(tester, 9);
     await _settle(tester);
     expect(find.text('Kabul et'), findsOneWidget);
+    expect(_kind(tester, _tr('Accept and Elevate')), AdaButtonKind.secondary);
     await _save(tester, boundary, 'gercek-istek-yetki');
     await tester.tap(find.text('Kabul et'));
     final client = gFFI.serverModel.clients.first
@@ -848,6 +989,21 @@ void main() {
       ..inVoiceCall = true;
     await _settle(tester);
     expect(tester.takeException(), isNull);
+    // One main action, below the others and as wide as the window.
+    final end = find.widgetWithText(AdaButton, _tr('Disconnect'));
+    final elevate = find.widgetWithText(AdaButton, _tr('Elevate'));
+    expect(_kind(tester, _tr('Disconnect')), AdaButtonKind.dangerFilled);
+    expect(_kind(tester, _tr('Elevate')), AdaButtonKind.secondary);
+    expect(tester.getTopLeft(end).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(elevate).dy));
+    expect(tester.getSize(end).width, greaterThan(270));
+    expect(
+        tester
+            .widgetList<AdaButton>(find.byType(AdaButton).hitTestable())
+            .where((b) =>
+                b.kind == AdaButtonKind.dangerFilled ||
+                b.kind == AdaButtonKind.primary),
+        hasLength(1));
     await _save(tester, boundary, 'gercek-bagli-dolu');
     client.disconnected = true;
     await _disconnected(tester, 9);
@@ -882,9 +1038,12 @@ void main() {
       ('acik', Brightness.light),
       ('koyu', Brightness.dark)
     ]) {
-      await _pump(tester, const Size(800, 600), brightness,
+      await _pump(tester, const Size(800, 480), brightness,
           name: 'gercek-kurulum-$name', home: const InstallPage());
       expect(tester.takeException(), isNull);
+      // On a Mac the system draws the title bar.
+      expect(
+          find.text('Adadesk kurulumu', skipOffstage: false), findsOneWidget);
       expect(find.byTooltip(kAdaLicenseUrl), findsOneWidget);
       expect(find.byTooltip(kAdaPrivacyUrl), findsOneWidget);
       await _close(tester);

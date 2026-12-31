@@ -25,15 +25,33 @@ const String _kKktcTabOption = 'kktc-sekme';
 
 // ---- Connection status
 
+/// How long "not ready" has to last before the panel says "no connection". The
+/// core also reports it at the start and while it is connecting anew.
+const Duration kAdaOfflineAfter = Duration(seconds: 10);
+
 /// Reads the connection status for the sea panel, as OnlineStatusWidget of
 /// connection_page.dart does, and keeps [stateGlobal] up to date: the settings
 /// page also reads it from there.
+///
+/// In the core, 1 is an answer from the server, 0 is waiting for the first one
+/// or a few missed, -1 is many missed in a row or no local service to ask.
 class AdaStatusWatcher {
+  /// [clock] only has to go forward; tests give their own.
+  AdaStatusWatcher({Duration Function()? clock})
+      : _clock = clock ?? (() => _running.elapsed);
+
+  static final _running = Stopwatch()..start();
+
+  final Duration Function() _clock;
   Timer? _timer;
   bool _busy = false;
 
   /// False until the first answer; until then the panel says "connecting".
   final _known = false.obs;
+
+  /// Start of the present "not ready", and whether it has lasted.
+  Duration? _notReadySince;
+  final _lasting = false.obs;
 
   void start() {
     _timer ??= Timer.periodic(const Duration(seconds: 1), (_) => _read());
@@ -49,6 +67,7 @@ class AdaStatusWatcher {
   AdaStatus status({required bool serviceStopped}) => adaStatusOf(
       serviceStopped: serviceStopped,
       known: _known.value,
+      lasting: _lasting.value,
       status: stateGlobal.svcStatus.value);
 
   Future<void> _read() async {
@@ -62,6 +81,13 @@ class AdaStatusWatcher {
         1 => SvcStatus.ready,
         _ => SvcStatus.notReady,
       };
+      if (stateGlobal.svcStatus.value == SvcStatus.notReady) {
+        final since = _notReadySince ??= _clock();
+        _lasting.value = _clock() - since >= kAdaOfflineAfter;
+      } else {
+        _notReadySince = null;
+        _lasting.value = false;
+      }
       final count = status['video_conn_count'];
       if (count is int) stateGlobal.videoConnCount.value = count;
       _known.value = true;
@@ -73,16 +99,18 @@ class AdaStatusWatcher {
   }
 }
 
+/// [lasting] is whether "not ready" has gone on for [kAdaOfflineAfter].
 AdaStatus adaStatusOf(
     {required bool serviceStopped,
     required bool known,
+    required bool lasting,
     required SvcStatus status}) {
   if (serviceStopped) return AdaStatus.serviceStopped;
   if (!known) return AdaStatus.connecting;
   return switch (status) {
     SvcStatus.ready => AdaStatus.ready,
     SvcStatus.connecting => AdaStatus.connecting,
-    SvcStatus.notReady => AdaStatus.offline,
+    SvcStatus.notReady => lasting ? AdaStatus.offline : AdaStatus.connecting,
   };
 }
 
@@ -153,8 +181,8 @@ class AdaKktc extends ChangeNotifier {
               readOption: () => bind.mainGetOptionSync(key: kAdaKktcOption),
               isSynced: bind.optionSynced,
               readLast: () => bind.mainGetLocalOption(key: kAdaLastKktcOption),
-              writeLast: (value) =>
-                  bind.mainSetLocalOption(key: kAdaLastKktcOption, value: value),
+              writeLast: (value) => bind.mainSetLocalOption(
+                  key: kAdaLastKktcOption, value: value),
             ) {
     feedController = (newFeed ??
         (e) => AdaFeedController(isEnabled: e))(() => _switch.mayRequest);

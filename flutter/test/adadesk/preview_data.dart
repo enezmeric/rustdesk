@@ -83,14 +83,90 @@ String _picture(_Scene scene) {
 }
 
 Map<String, Object?> _entry(String kind, int i, String title,
-        {String? price, Duration? ago, _Scene? scene}) =>
+        {String? price, Duration? ago, _Scene? scene, DateTime? now}) =>
     {
       'b': title,
       'u': '$kAdaLinkPrefix$kind/ornek-$i?k=uygulama',
       if (price != null) 'f': price,
-      if (ago != null) 'z': previewNow.subtract(ago).toIso8601String(),
+      if (ago != null) 'z': (now ?? previewNow).subtract(ago).toIso8601String(),
       if (scene != null) 'g': _picture(scene),
     };
+
+final _previewAds = [
+  _entry('i', 1, "Lefkoşa Ortaköy'de kiralık 2+1 eşyalı daire",
+      price: '27.500 TL', scene: _Scene.room),
+  _entry('i', 2,
+      '2019 model dizel otomatik araç, tek elden, bakımları yeni yapıldı',
+      price: '£9.750', scene: _Scene.car),
+  _entry('i', 3, 'İkinci el çalışma masası', price: '3.200 TL'),
+  _entry('i', 4, "Gazimağusa'da denize yakın satılık arsa",
+      price: '£62.000', scene: _Scene.hills),
+  _entry('i', 5, 'Çocuk bisikleti, 16 jant', price: '1.850 TL'),
+];
+
+const _previewAnnouncement = {
+  'b': 'Evindeki fazlalıkları değerlendir',
+  'a': "KKTC.co'da ilan vermek ücretsiz, birkaç dakikada yayında.",
+  'u': kAdaKktcUrl,
+};
+
+const _previewDaily = [
+  {'e': 'Dolar', 'd': '43,25 ₺', 'u': '${kAdaLinkPrefix}g/doviz?k=uygulama'},
+  {'e': 'Sterlin', 'd': '58,10 ₺', 'u': '${kAdaLinkPrefix}g/doviz?k=uygulama'},
+  {
+    'e': 'Lefkoşa',
+    'd': '14° yağmurlu',
+    'u': '${kAdaLinkPrefix}g/hava?k=uygulama'
+  },
+  {
+    'e': 'Benzin 95',
+    'd': '48,90 ₺',
+    'u': '${kAdaLinkPrefix}g/yakit?k=uygulama'
+  },
+];
+
+/// Titles that are right on any day, for the pictures shown to others.
+final String promoFeedJson = jsonEncode({
+  's': 2,
+  'surum': '',
+  'haber': [
+    _entry('h', 1, 'Hafta sonu hava nasıl olacak?',
+        ago: const Duration(minutes: 24),
+        now: DateTime.now(),
+        scene: _Scene.sea),
+    _entry('h', 2, 'Akaryakıtta güncel fiyatlar',
+        ago: const Duration(hours: 1), now: DateTime.now(), scene: _Scene.car),
+    _entry('h', 3, 'Bu haftanın nöbetçi eczaneleri',
+        ago: const Duration(hours: 2), now: DateTime.now(), scene: _Scene.town),
+    _entry('h', 4, "Girne'de hafta sonu etkinlikleri",
+        ago: const Duration(hours: 4),
+        now: DateTime.now(),
+        scene: _Scene.sunset),
+    _entry('h', 5, 'Döviz kurlarında son durum',
+        ago: const Duration(hours: 6),
+        now: DateTime.now(),
+        scene: _Scene.hills),
+  ],
+  'ilan': _previewAds,
+  'duyuru': _previewAnnouncement,
+  'gunluk': _previewDaily,
+});
+
+const List<PreviewPeer> promoPeers = [
+  (name: 'Muhasebe', number: '148 302 577', platform: 'win', online: true),
+  (
+    name: 'Ofis - Lefkoşa',
+    number: '330 958 146',
+    platform: 'win',
+    online: true
+  ),
+  (
+    name: 'Annemin bilgisayarı',
+    number: '291 640 083',
+    platform: 'win',
+    online: false
+  ),
+];
 
 final String previewFeedJson = jsonEncode({
   's': 2,
@@ -108,40 +184,9 @@ final String previewFeedJson = jsonEncode({
         'h', 5, 'Karpaz’da gün batımı fotoğraf yarışmasına başvurular uzatıldı',
         ago: const Duration(hours: 30), scene: _Scene.sunset),
   ],
-  'ilan': [
-    _entry('i', 1, "Lefkoşa Ortaköy'de kiralık 2+1 eşyalı daire",
-        price: '27.500 TL', scene: _Scene.room),
-    _entry('i', 2,
-        '2019 model dizel otomatik araç, tek elden, bakımları yeni yapıldı',
-        price: '£9.750', scene: _Scene.car),
-    _entry('i', 3, 'İkinci el çalışma masası', price: '3.200 TL'),
-    _entry('i', 4, "Gazimağusa'da denize yakın satılık arsa",
-        price: '£62.000', scene: _Scene.hills),
-    _entry('i', 5, 'Çocuk bisikleti, 16 jant', price: '1.850 TL'),
-  ],
-  'duyuru': {
-    'b': 'Evindeki fazlalıkları değerlendir',
-    'a': "KKTC.co'da ilan vermek ücretsiz, birkaç dakikada yayında.",
-    'u': kAdaKktcUrl,
-  },
-  'gunluk': [
-    {'e': 'Dolar', 'd': '43,25 ₺', 'u': '${kAdaLinkPrefix}g/doviz?k=uygulama'},
-    {
-      'e': 'Sterlin',
-      'd': '58,10 ₺',
-      'u': '${kAdaLinkPrefix}g/doviz?k=uygulama'
-    },
-    {
-      'e': 'Lefkoşa',
-      'd': '14° yağmurlu',
-      'u': '${kAdaLinkPrefix}g/hava?k=uygulama'
-    },
-    {
-      'e': 'Benzin 95',
-      'd': '48,90 ₺',
-      'u': '${kAdaLinkPrefix}g/yakit?k=uygulama'
-    },
-  ],
+  'ilan': _previewAds,
+  'duyuru': _previewAnnouncement,
+  'gunluk': _previewDaily,
 });
 
 typedef PreviewPeer = ({

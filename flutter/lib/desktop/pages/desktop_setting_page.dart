@@ -260,6 +260,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
         buildRemoteBlock(
           block: _block,
           mask: false,
+          sessions: stateGlobal.videoConnCount, // Adadesk
           use: canBeBlocked,
           child: preventMouseKeyBuilder(
             child: Row(children: children),
@@ -640,14 +641,18 @@ class _GeneralState extends State<_General> {
           kOptionEnableUdpPunch,
           isServer: false,
         ),
-        _OptionCheckBox(
-          context,
-          'Enable IPv6 P2P connection',
-          kOptionEnableIpv6Punch,
-          isServer: false,
-        ),
+        // Adadesk: this and WebRTC are fixed to off while there is no STUN
+        // server of our own, see src/adadesk.rs.
+        if (!isOptionFixed(kOptionEnableIpv6Punch))
+          _OptionCheckBox(
+            context,
+            'Enable IPv6 P2P connection',
+            kOptionEnableIpv6Punch,
+            isServer: false,
+          ),
       ],
-      if (!incomingOnly) ...webrtcOptions(context),
+      if (!incomingOnly && !isOptionFixed(kOptionEnableWebrtc))
+        ...webrtcOptions(context),
       if (!isWeb && !incomingOnly)
         Tooltip(
           message: translate('sync-clipboard-between-sessions-tip'),

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/links.dart';
+import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
@@ -2880,17 +2881,20 @@ int versionCmp(String v1, String v2) {
 
 String getWindowName({WindowType? overrideType}) {
   final name = bind.mainGetAppNameSync();
+  // Adadesk: in the language of the app.
   switch (overrideType ?? kWindowType) {
     case WindowType.Main:
       return name;
     case WindowType.FileTransfer:
-      return "File Transfer - $name";
+      return "${translate('Transfer file')} - $name";
     case WindowType.ViewCamera:
-      return "View Camera - $name";
+      return "${translate('View camera')} - $name";
     case WindowType.PortForward:
-      return "Port Forward - $name";
+      return "${translate('TCP tunneling')} - $name";
     case WindowType.RemoteDesktop:
-      return "Remote Desktop - $name";
+      return "${AdaStrings.current.remoteDesktop} - $name";
+    case WindowType.Terminal:
+      return "${translate('Terminal')} - $name";
     default:
       break;
   }
@@ -3039,7 +3043,11 @@ Widget buildRemoteBlock(
     {required Widget child,
     required RxBool block,
     required bool mask,
+    RxInt? sessions,
     WhetherUseRemoteBlock? use}) {
+  // Adadesk: [block] stays set until the local mouse moves, also when the last
+  // session is over; with [sessions], their number, it ends with them.
+  bool blocked() => block.value && (sessions == null || sessions.value > 0);
   return Obx(() => MouseRegion(
         onEnter: (_) async {
           await shouldBeBlocked(block, use);
@@ -3047,11 +3055,11 @@ Widget buildRemoteBlock(
         onExit: (event) => block.value = false,
         child: Stack(children: [
           // scope block tab
-          preventMouseKeyBuilder(child: child, block: block.value),
+          preventMouseKeyBuilder(child: child, block: blocked()),
           // mask block click, cm not block click and still use check_click_time to avoid block local click
           if (mask)
             Offstage(
-                offstage: !block.value,
+                offstage: !blocked(),
                 child: Container(
                   color: Colors.black.withOpacity(0.5),
                 )),

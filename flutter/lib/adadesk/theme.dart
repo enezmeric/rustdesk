@@ -106,6 +106,9 @@ class AdaColors extends ThemeExtension<AdaColors> {
     required this.tooltip,
     required this.success,
     required this.danger,
+    required this.dangerHover,
+    required this.dangerPressed,
+    required this.onDanger,
     required this.shadow,
   });
 
@@ -152,6 +155,11 @@ class AdaColors extends ThemeExtension<AdaColors> {
   final Color tooltip;
   final Color success;
   final Color danger;
+  final Color dangerHover;
+  final Color dangerPressed;
+
+  /// Label and icon on [danger].
+  final Color onDanger;
   final Color shadow;
 
   static const light = AdaColors(
@@ -182,6 +190,9 @@ class AdaColors extends ThemeExtension<AdaColors> {
     tooltip: AdaBrand.gece,
     success: Color(0xFF22B573),
     danger: Color(0xFFC73E3E),
+    dangerHover: Color(0xFFB03434),
+    dangerPressed: Color(0xFF992B2B),
+    onDanger: Color(0xFFFFFFFF),
     shadow: Color(0xFF0F2233),
   );
 
@@ -213,6 +224,9 @@ class AdaColors extends ThemeExtension<AdaColors> {
     tooltip: Color(0xFF2A4E6B),
     success: Color(0xFF22B573),
     danger: Color(0xFFF08080),
+    dangerHover: Color(0xFFF49C9C),
+    dangerPressed: Color(0xFFE57373),
+    onDanger: AdaBrand.gece,
     shadow: Color(0xFF000000),
   );
 
@@ -298,6 +312,16 @@ ButtonStyle adaPrimaryButtonStyle(AdaColors c) => _buttonBase(c, 700).copyWith(
           _fill(c.primary, c.primaryHover, c.primaryPressed, c.primaryDisabled),
       foregroundColor:
           _fill(c.onPrimary, c.onPrimary, c.onPrimary, c.onPrimaryDisabled),
+      side: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.focused) ? kAdaFocusSide : null),
+    );
+
+/// The one action of a surface when that is to end something ("Bağlantıyı kes").
+ButtonStyle adaDangerButtonStyle(AdaColors c) => _buttonBase(c, 700).copyWith(
+      backgroundColor:
+          _fill(c.danger, c.dangerHover, c.dangerPressed, c.primaryDisabled),
+      foregroundColor:
+          _fill(c.onDanger, c.onDanger, c.onDanger, c.onPrimaryDisabled),
       side: WidgetStateProperty.resolveWith((states) =>
           states.contains(WidgetState.focused) ? kAdaFocusSide : null),
     );

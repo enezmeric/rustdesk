@@ -258,13 +258,6 @@ void main() {
     expect(compareAdaVersions('1.5.5', '1.5.5.0'), 0);
     expect(compareAdaVersions('1.5.5', '1.5.5.1'), lessThan(0));
     expect(compareAdaVersions('1.10', '1.9.9'), greaterThan(0));
-    expect(isAdaUpdateAvailable(const AdaFeed(version: '1.5.5.2'), '1.5.5.1'),
-        isTrue);
-    expect(isAdaUpdateAvailable(const AdaFeed(version: '1.5.5.1'), '1.5.5.1'),
-        isFalse);
-    expect(isAdaUpdateAvailable(const AdaFeed(version: '1.5.4'), '1.5.5.1'),
-        isFalse);
-    expect(isAdaUpdateAvailable(AdaFeed.empty, '1.5.5.1'), isFalse);
   });
 
   test('highlights: two news and an ad, filled up from the other kind', () {

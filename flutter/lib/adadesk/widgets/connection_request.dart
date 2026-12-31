@@ -59,10 +59,14 @@ class AdaRequestHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(trimmed,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: adaText(16, 800, Colors.white)),
+              // The whole name, for when it is cut.
+              Tooltip(
+                message: trimmed,
+                child: Text(trimmed,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: adaText(16, 800, Colors.white)),
+              ),
               Text(number,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

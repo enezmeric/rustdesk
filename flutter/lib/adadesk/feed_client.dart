@@ -2,12 +2,14 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'feed_model.dart';
+import 'version.dart';
 
 const String _feedUrl = 'https://adadesk.kktc.co/akis.json';
 const String _countUrl = 'https://adadesk.kktc.co/say/';
@@ -20,6 +22,27 @@ enum AdaEvent {
 
   const AdaEvent(this.path);
   final String path;
+}
+
+/// "w11", "w10", "w" (Windows, build unknown) or "x" (anything else).
+/// [version] is what Dart calls the operating system's version, on Windows
+/// `"Windows 10 Pro" 10.0 (Build 19045)`.
+String adaOsCode({required bool isWindows, required String version}) {
+  if (!isWindows) return 'x';
+  final build =
+      int.tryParse(RegExp(r'Build (\d+)').firstMatch(version)?[1] ?? '');
+  if (build == null) return 'w';
+  return build >= 22000 ? 'w11' : 'w10';
+}
+
+String _thisOs() {
+  try {
+    return adaOsCode(
+        isWindows: Platform.isWindows,
+        version: Platform.operatingSystemVersion);
+  } catch (_) {
+    return Platform.isWindows ? 'w' : 'x';
+  }
 }
 
 class AdaFeedController extends ChangeNotifier {
@@ -94,14 +117,19 @@ class AdaFeedController extends ChangeNotifier {
     }
   }
 
-  /// Counts an event: no body, no identity, no answer read.
+  /// Counts an event: no identity, no answer read. Only the start of the app has
+  /// a body, with its version and [adaOsCode] and nothing else.
   Future<void> count(AdaEvent event) async {
     if (!isEnabled()) return;
     final client = _newClient();
     try {
-      await client
-          .post(Uri.parse('$_countUrl${event.path}'))
-          .timeout(kAdaFeedTimeout);
+      final uri = Uri.parse('$_countUrl${event.path}');
+      final sent = event == AdaEvent.opened
+          ? client.post(uri,
+              headers: const {'Content-Type': 'application/json'},
+              body: jsonEncode({'v': kAdadeskVersion, 'os': _thisOs()}))
+          : client.post(uri);
+      await sent.timeout(kAdaFeedTimeout);
     } catch (_) {
       // Counting must never disturb the user.
     } finally {

@@ -25,6 +25,10 @@ class AdaStrings {
   String get settings => _t('Ayarlar', 'Settings');
   String get closeTab => _t('Sekmeyi kapat', 'Close tab');
 
+  // Window titles
+  String get remoteDesktop => _t('Uzak masaüstü', 'Remote Desktop');
+  String get setupTitle => _t('Adadesk kurulumu', 'Adadesk setup');
+
   // Sea panel
   String get thisComputer => _t('Bu bilgisayar', 'This computer');
   String get tellThisNumber => _t(

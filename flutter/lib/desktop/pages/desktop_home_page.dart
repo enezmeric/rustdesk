@@ -234,7 +234,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   Widget _buildBlock({required Widget child}) {
     return buildRemoteBlock(
-        block: _block, mask: true, use: canBeBlocked, child: child);
+        block: _block,
+        mask: true,
+        sessions: _isAdaHome ? stateGlobal.videoConnCount : null,
+        use: canBeBlocked,
+        child: child);
   }
 
   Widget buildLeftPane(BuildContext context) {
@@ -879,7 +883,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       if (_isAdaHome) unawaited(AdaKktc.instance.poll());
       // Adadesk: a new session from the other side takes the card away.
-      if (stateGlobal.videoConnCount.value > 0) _adaSessionEnd.close();
+      if (stateGlobal.videoConnCount.value > 0) {
+        _adaSessionEnd.close();
+      } else if (_isAdaHome) {
+        // Nothing left over for the next session.
+        _block.value = false;
+      }
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
       if (systemError != error) {

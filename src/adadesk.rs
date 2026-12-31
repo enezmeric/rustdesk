@@ -17,6 +17,16 @@ pub const VIRTUAL_DISPLAY: bool = false;
 /// installing; a renamed copy would then quietly use somebody else's server.
 pub const SERVER_FROM_EXE_NAME: bool = false;
 
+/// The version of Adadesk, e.g. "1.5.5.1". `crate::VERSION` is that of RustDesk. It is written once,
+/// in version.dart.
+pub fn version() -> &'static str {
+    include_str!("../flutter/lib/adadesk/version.dart")
+        .split_once("kAdadeskVersion = '")
+        .and_then(|(_, rest)| rest.split_once('\''))
+        .map(|(version, _)| version)
+        .unwrap_or(crate::VERSION)
+}
+
 /// Fills the built-in settings. Called instead of reading `custom.txt`, possibly twice in a process.
 pub fn init() {
     // Defaults, the user can change them.
@@ -41,6 +51,18 @@ pub fn init() {
             (keys::OPTION_DISABLE_GROUP_PANEL, "Y"),
         ],
     );
+
+    // Both need a STUN server, and only our own may be asked (`DEFAULT_ICE_SERVERS` in
+    // `hbb_common::webrtc`). While there is none they stay off and their switches are hidden.
+    if hbb_common::webrtc::WebRTCStream::default_stun_servers().is_empty() {
+        insert(
+            &config::OVERWRITE_LOCAL_SETTINGS,
+            &[
+                (keys::OPTION_ENABLE_WEBRTC, "N"),
+                (keys::OPTION_ENABLE_IPV6_PUNCH, "N"),
+            ],
+        );
+    }
 
     // There is no API server: no login, address book or device group, and with `register-device`
     // off `get_api_server()` is always empty.
@@ -76,6 +98,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_version() {
+        let version = version();
+        assert!(version.starts_with(crate::VERSION) && version.len() > crate::VERSION.len());
+        assert!(version.split('.').all(|x| x.parse::<u32>().is_ok()));
+    }
+
+    #[test]
     fn test_init() {
         init();
         init();
@@ -89,5 +118,11 @@ mod tests {
             ""
         );
         assert!(crate::common::do_check_software_update().is_err());
+        // Nobody else's STUN server, also when switched on by hand.
+        for key in [keys::OPTION_ENABLE_WEBRTC, keys::OPTION_ENABLE_IPV6_PUNCH] {
+            config::LocalConfig::set_option(key.to_owned(), "Y".to_owned());
+            assert_eq!(config::LocalConfig::get_option(key), "N");
+        }
+        assert!(!crate::get_webrtc_enabled() && !crate::get_ipv6_punch_enabled());
     }
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_hbb/adadesk/feed_client.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
+import 'package:flutter_hbb/adadesk/version.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,6 +17,8 @@ final _good = utf8.encode(jsonEncode({
 
 void main() {
   late List<String> requests;
+  late List<String> bodies;
+  late List<Map<String, String>> headers;
   late Future<http.StreamedResponse> Function() answer;
   late bool enabled;
   late AdaFeedController controller;
@@ -25,13 +28,16 @@ void main() {
 
   setUp(() {
     requests = [];
+    bodies = [];
+    headers = [];
     enabled = true;
     answer = () async => ok([_good]);
     controller = AdaFeedController(
       isEnabled: () => enabled,
-      newClient: () => MockClient.streaming((request, _) {
+      newClient: () => MockClient.streaming((request, body) async {
         requests.add('${request.method} ${request.url}');
-        expect(request.contentLength ?? 0, 0);
+        bodies.add(await body.bytesToString());
+        headers.add(request.headers);
         return answer();
       }),
     );
@@ -42,6 +48,8 @@ void main() {
     expect(controller.loading, isTrue);
     await controller.refresh();
     expect(requests, ['GET https://adadesk.kktc.co/akis.json']);
+    expect(bodies, ['']);
+    expect(headers.single, isEmpty);
     expect(controller.loading, isFalse);
     expect(controller.feed.news.single.title, 'Işık');
   });
@@ -165,7 +173,7 @@ void main() {
     expect(requests.length, 3);
   });
 
-  test('counts without a body and swallows errors', () async {
+  test('counts, says the version at the start only, swallows errors', () async {
     await controller.count(AdaEvent.opened);
     answer = () async => throw Exception('offline');
     await controller.count(AdaEvent.sessionEnd);
@@ -173,5 +181,26 @@ void main() {
       'POST https://adadesk.kktc.co/say/acilis',
       'POST https://adadesk.kktc.co/say/oturum-sonu',
     ]);
+    // Nothing but these two. The tests do not run on Windows.
+    expect(jsonDecode(bodies[0]), {'v': kAdadeskVersion, 'os': 'x'});
+    expect(utf8.encode(bodies[0]).length, lessThan(200));
+    expect(headers[0].keys, ['Content-Type']);
+    expect(headers[0]['Content-Type'], startsWith('application/json'));
+    expect(bodies[1], '');
+    expect(headers[1], isEmpty);
+  });
+
+  test('code of the operating system', () {
+    String windows(String version) =>
+        adaOsCode(isWindows: true, version: version);
+    expect(windows('"Windows 10 Pro" 10.0 (Build 19045)'), 'w10');
+    expect(windows('"Windows 10 Pro" 10.0 (Build 21999)'), 'w10');
+    // Windows 11 calls itself 10 as well.
+    expect(windows('"Windows 10 Pro" 10.0 (Build 22000)'), 'w11');
+    expect(windows('"Windows 11 Home" 10.0 (Build 26100)'), 'w11');
+    for (final odd in ['', 'Windows', '(Build )', '(Build ${'9' * 40})']) {
+      expect(windows(odd), 'w', reason: odd);
+    }
+    expect(adaOsCode(isWindows: false, version: '(Build 22000)'), 'x');
   });
 }

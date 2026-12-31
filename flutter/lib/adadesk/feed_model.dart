@@ -5,6 +5,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'update_signature.dart';
+
 const int kAdaFeedSchema = 2;
 const int kAdaFeedMaxBytes = 300 * 1024;
 const int kAdaThumbMaxChars = 24000;
@@ -55,6 +57,8 @@ class AdaDaily {
 class AdaFeed {
   const AdaFeed({
     this.version = '',
+    this.digest = '',
+    this.signature = '',
     this.news = const [],
     this.ads = const [],
     this.announcement,
@@ -63,8 +67,13 @@ class AdaFeed {
 
   static const empty = AdaFeed();
 
-  /// Latest published Adadesk version, or empty.
+  /// Latest published Adadesk version, or empty. Not to be believed before
+  /// [isAdaUpdateAvailable] has checked it.
   final String version;
+
+  /// SHA-256 of its setup file, and the signature over both.
+  final String digest;
+  final String signature;
   final List<AdaFeedItem> news;
   final List<AdaFeedItem> ads;
   final AdaAnnouncement? announcement;
@@ -99,6 +108,8 @@ AdaFeed? parseAdaFeed(String body) {
   if (schema is! int || schema != kAdaFeedSchema) return null;
   return AdaFeed(
     version: _version(root['surum']),
+    digest: _short(root['ozet'], 64),
+    signature: _short(root['imza'], 88),
     news: _list(root['haber'], 5, (m) => _item(m, isAd: false)),
     ads: _list(root['ilan'], 5, (m) => _item(m, isAd: true)),
     announcement: _announcement(root['duyuru']),
@@ -151,9 +162,17 @@ int compareAdaVersions(String a, String b) {
   return 0;
 }
 
-/// Whether the feed announces a version newer than [current].
-bool isAdaUpdateAvailable(AdaFeed feed, String current) =>
-    feed.version.isNotEmpty && compareAdaVersions(feed.version, current) > 0;
+/// Whether the feed announces a version newer than [current], signed with our
+/// key. Tests give a [publicKey] of their own.
+bool isAdaUpdateAvailable(AdaFeed feed, String current,
+        {String publicKey = kAdaUpdatePublicKey}) =>
+    isAdaVersion(feed.version) &&
+    compareAdaVersions(feed.version, current) > 0 &&
+    isAdaUpdateSigned(
+        version: feed.version,
+        digest: feed.digest,
+        signature: feed.signature,
+        publicKey: publicKey);
 
 List<T> _list<T>(
     Object? value, int max, T? Function(Map<String, dynamic>) convert) {
@@ -206,11 +225,11 @@ AdaDaily? _daily(Map<String, dynamic> m) {
 String? _link(Object? value) =>
     value is String && isAdaFeedLink(value) ? value : null;
 
-String _version(Object? value) => value is String &&
-        value.length <= 16 &&
-        RegExp(r'^\d+(\.\d+)*$').hasMatch(value)
-    ? value
-    : '';
+String _version(Object? value) =>
+    value is String && isAdaVersion(value) ? value : '';
+
+String _short(Object? value, int max) =>
+    value is String && value.length <= max ? value : '';
 
 Uint8List? _thumb(Object? value) {
   if (value is! String || value.isEmpty || value.length > kAdaThumbMaxChars) {
