@@ -6,6 +6,11 @@ pub use setup::{
     setup::{install_update_printer, uninstall_printer},
 };
 
+/// Adadesk: the driver ("RustDesk v4 Printer Driver") is one per computer. Installing replaces and
+/// uninstalling removes the one an installed RustDesk prints with, so neither is done here.
+#[cfg(target_os = "windows")]
+pub const ENABLED: bool = false;
+
 #[cfg(target_os = "windows")]
 const RD_DRIVER_INF_PATH: &str = "drivers/RustDeskPrinterDriver/RustDeskPrinterDriver.inf";
 

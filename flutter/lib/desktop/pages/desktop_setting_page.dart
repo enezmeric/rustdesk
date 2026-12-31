@@ -524,8 +524,9 @@ class _GeneralState extends State<_General> {
   Widget other() {
     final incomingOnly = bind.isIncomingOnly();
     final outgoingOnly = bind.isOutgoingOnly();
-    final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
-    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
+    // Adadesk (always a custom client): official updates are off, see `src/adadesk.rs`.
+    final showAutoUpdate = !bind.isCustomClient() && ((isWindows && bind.mainIsInstalled()) ||
+    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false)));
     final children = <Widget>[
       if (!isWeb && isWindows && !incomingOnly)
         _OptionCheckBox(
@@ -1259,7 +1260,11 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             _OptionCheckBox(
                 context, 'Enable keyboard/mouse', kOptionEnableKeyboard,
                 enabled: enabled, fakeValue: fakeValue),
-            if (isWindows)
+            // Adadesk: hidden with the rest of the remote printer.
+            if (isWindows &&
+                bind.mainGetBuildinOption(
+                        key: kOptionHideRemotePrinterSetting) !=
+                    'Y')
               _OptionCheckBox(
                   context, 'Enable remote printer', kOptionEnableRemotePrinter,
                   enabled: enabled, fakeValue: fakeValue),

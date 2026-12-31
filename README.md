@@ -1,3 +1,6 @@
+> [!Note]
+> This repository is **Adadesk**, a modified fork of [RustDesk](https://github.com/rustdesk/rustdesk) maintained by kktc.co. It is not affiliated with or endorsed by the RustDesk project. The changes made since 31 December 2026 are in the git history. Same license: see [LICENCE](LICENCE).
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#raw-steps-to-build">Build</a> •

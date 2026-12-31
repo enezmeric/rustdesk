@@ -106,7 +106,8 @@ pub fn send_wol(id: String) {
 
 #[inline]
 fn get_broadcast_port() -> u16 {
-    (RENDEZVOUS_PORT + 3) as _
+    // Adadesk: not RustDesk's port (+ 3), both can be listening on the same computer.
+    (RENDEZVOUS_PORT + 13) as _
 }
 
 fn get_mac(_ip: &IpAddr) -> String {

@@ -104,6 +104,10 @@ pub(super) fn verified_update_artifact_from_release_page_url(
     update_url: &str,
     query: &UpdateArtifactQuery<'_>,
 ) -> ResultType<VerifiedUpdateArtifact> {
+    // Adadesk: without a verified artifact nothing is downloaded or installed.
+    if !crate::adadesk::OFFICIAL_UPDATES {
+        bail!("Official updates are disabled");
+    }
     let release_id = release_id_from_update_url(update_url)?;
     let display_version = display_version_from_release_id(&release_id)?;
     let expected_artifact_url_prefix =

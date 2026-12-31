@@ -335,9 +335,11 @@ pub fn core_main() -> Option<CoreMainAction> {
                 return None;
             } else if args[0] == "--uninstall-amyuni-idd" {
                 #[cfg(windows)]
-                hbb_common::allow_err!(
-                    crate::virtual_display_manager::amyuni_idd::uninstall_driver()
-                );
+                if crate::adadesk::VIRTUAL_DISPLAY {
+                    hbb_common::allow_err!(
+                        crate::virtual_display_manager::amyuni_idd::uninstall_driver()
+                    );
+                }
                 return None;
             } else if args[0] == "--install-remote-printer" {
                 #[cfg(windows)]

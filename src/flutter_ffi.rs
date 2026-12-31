@@ -2767,7 +2767,7 @@ pub fn main_get_common(key: String) -> String {
         return false.to_string();
     } else if key == "is-support-printer-driver" {
         #[cfg(target_os = "windows")]
-        return crate::platform::is_win_10_or_greater().to_string();
+        return (remote_printer::ENABLED && crate::platform::is_win_10_or_greater()).to_string(); // Adadesk
         #[cfg(not(target_os = "windows"))]
         return false.to_string();
     } else if key == "is-drm-capture-supported" {

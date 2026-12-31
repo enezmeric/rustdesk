@@ -42,6 +42,9 @@ fn get_driver_inf_abs_path() -> ResultType<PathBuf> {
 //    It's better to uninstall the existing driver and install the driver from the application.
 // 3. Add the printer.
 pub fn install_update_printer(app_name: &str) -> ResultType<()> {
+    if !crate::ENABLED {
+        bail!("Remote printer is disabled"); // Adadesk
+    }
     let printer_name = crate::get_printer_name(app_name);
     let driver_name = crate::get_driver_name();
     let port = crate::get_port_name(app_name);
@@ -79,6 +82,9 @@ pub fn install_update_printer(app_name: &str) -> ResultType<()> {
 }
 
 pub fn uninstall_printer(app_name: &str) {
+    if !crate::ENABLED {
+        return; // Adadesk
+    }
     let printer_name = crate::get_printer_name(app_name);
     let driver_name = crate::get_driver_name();
     let port = crate::get_port_name(app_name);
