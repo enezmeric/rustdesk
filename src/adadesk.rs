@@ -10,6 +10,12 @@ pub mod release;
 #[cfg(windows)]
 pub mod update;
 
+/// The name as people see it: texts, window titles, shortcuts, the list of programs. The same as
+/// `kAdaDisplayName` in flutter/lib/adadesk/strings.dart. `crate::get_app_name()` stays "Adadesk":
+/// the exe, the service, folders, registry keys and the pipe derive from it, and both the running and
+/// the installed copies of earlier versions are found by it.
+pub const DISPLAY_NAME: &str = "AdaDesk";
+
 /// RustDesk's releases must never replace Adadesk. A constant, not an option: an edited config
 /// file cannot turn it on.
 /// Our own updates are in `update.rs`.
@@ -110,9 +116,15 @@ mod tests {
 
     #[test]
     fn test_version() {
-        let version = version();
-        assert!(version.starts_with(crate::VERSION) && version.len() > crate::VERSION.len());
-        assert!(version.split('.').all(|x| x.parse::<u32>().is_ok()));
+        assert!(release::is_version(version()), "{}", version());
+    }
+
+    #[test]
+    fn test_display_name() {
+        assert!(include_str!("../flutter/lib/adadesk/strings.dart")
+            .contains(&format!("const String kAdaDisplayName = '{DISPLAY_NAME}';")));
+        // Windows and its file system take the two for the same name.
+        assert!(DISPLAY_NAME.eq_ignore_ascii_case(&crate::get_app_name()));
     }
 
     #[test]

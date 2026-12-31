@@ -32,7 +32,8 @@ use winapi::{
 
 /// Of the main window, see `flutter/windows/runner`.
 const WINDOW_CLASS: &str = "FLUTTER_RUNNER_WIN32_WINDOW";
-const WINDOW_TITLE: &str = "Adadesk";
+/// The name as people see it. Up to 1.5.5.5 the title was "Adadesk", so its case is not compared.
+const WINDOW_TITLE: &str = "AdaDesk";
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub enum Answer {
@@ -49,8 +50,8 @@ pub fn ask(reader: &BinaryReader, dir: &Path) -> Answer {
         return Answer::Unpack;
     }
     let question = text(
-        "Adadesk'in başka bir sürümü açık. Kapatılıp bu sürüm açılsın mı?",
-        "Another version of Adadesk is open. Close it and open this version?",
+        "AdaDesk'in başka bir sürümü açık. Kapatılıp bu sürüm açılsın mı?",
+        "Another version of AdaDesk is open. Close it and open this version?",
     );
     if message_box(question, MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Answer::KeepOld;
@@ -61,8 +62,8 @@ pub fn ask(reader: &BinaryReader, dir: &Path) -> Answer {
         if start.elapsed() > CLOSE_TIMEOUT {
             message_box(
                 text(
-                    "Kapatılamadı. Adadesk'i kapatıp yeniden dene.",
-                    "It could not be closed. Close Adadesk and try again.",
+                    "Kapatılamadı. AdaDesk'i kapatıp yeniden dene.",
+                    "It could not be closed. Close AdaDesk and try again.",
                 ),
                 MB_OK | MB_ICONWARNING,
             );
@@ -76,8 +77,8 @@ pub fn ask(reader: &BinaryReader, dir: &Path) -> Answer {
 pub fn warn_unpack_failed() {
     message_box(
         text(
-            "Adadesk'in dosyaları yazılamadı. Adadesk'i kapatıp yeniden dene.",
-            "The files of Adadesk could not be written. Close Adadesk and try again.",
+            "AdaDesk'in dosyaları yazılamadı. AdaDesk'i kapatıp yeniden dene.",
+            "The files of AdaDesk could not be written. Close AdaDesk and try again.",
         ),
         MB_OK | MB_ICONWARNING,
     );
@@ -164,7 +165,7 @@ unsafe extern "system" fn close_window(window: HWND, exe: LPARAM) -> BOOL {
         return TRUE;
     }
     let length = GetWindowTextW(window, name.as_mut_ptr(), name.len() as i32);
-    if from_wide(&name, length) != WINDOW_TITLE {
+    if !from_wide(&name, length).eq_ignore_ascii_case(WINDOW_TITLE) {
         return TRUE;
     }
     let mut pid: DWORD = 0;

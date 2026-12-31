@@ -21,6 +21,21 @@ add_executable(${BINARY_NAME} WIN32
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
 
+# Adadesk: the version of the exe is ours, "1.6" and 1.6.0.0. The FLUTTER_VERSION
+# of pubspec.yaml is that of RustDesk.
+set(ADADESK_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/adadesk/version.dart")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ADADESK_VERSION_FILE}")
+file(READ "${ADADESK_VERSION_FILE}" ADADESK_VERSION)
+if(NOT ADADESK_VERSION MATCHES "kAdadeskVersion = '([0-9]+(\\.[0-9]+)+)'")
+  message(FATAL_ERROR "The version of Adadesk was not found")
+endif()
+set(FLUTTER_VERSION "${CMAKE_MATCH_1}")
+string(REPLACE "." ";" ADADESK_VERSION_PARTS "${FLUTTER_VERSION}.0.0")
+list(GET ADADESK_VERSION_PARTS 0 FLUTTER_VERSION_MAJOR)
+list(GET ADADESK_VERSION_PARTS 1 FLUTTER_VERSION_MINOR)
+list(GET ADADESK_VERSION_PARTS 2 FLUTTER_VERSION_PATCH)
+list(GET ADADESK_VERSION_PARTS 3 FLUTTER_VERSION_BUILD)
+
 # Add preprocessor definitions for the build version.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MAJOR=${FLUTTER_VERSION_MAJOR}")

@@ -165,7 +165,7 @@ void main() {
       testWidgets(security ? 'security update' : 'new version', (tester) async {
         // Not installed: as before.
         await show(tester, null, security: security);
-        expect(find.text('Adadesk 1.5.5.4 yayımlandı.'), findsOneWidget);
+        expect(find.text('AdaDesk 1.5.5.4 yayımlandı.'), findsOneWidget);
         await tester.tap(find.text('İndir'));
         expect(taps, ['site']);
         expect(find.byIcon(Icons.close_rounded),
@@ -173,7 +173,7 @@ void main() {
 
         for (final stage in ['idle', 'waiting']) {
           await show(tester, _json(stage), security: security);
-          expect(find.text('Adadesk 1.5.5.4 yayımlandı.'), findsOneWidget);
+          expect(find.text('AdaDesk 1.5.5.4 yayımlandı.'), findsOneWidget);
           expect(find.text('İndir'), findsNothing);
           await tester.tap(find.text('Güncelle'));
           expect(taps, ['update']);
@@ -186,7 +186,7 @@ void main() {
           (_json('verifying'), 'Doğrulanıyor…'),
           (
             _json('installing'),
-            'Kuruluyor… Adadesk birazdan yeniden açılacak.'
+            'Kuruluyor… AdaDesk birazdan yeniden açılacak.'
           ),
         ]) {
           await show(tester, status, security: security);

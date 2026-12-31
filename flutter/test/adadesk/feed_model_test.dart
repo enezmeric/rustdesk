@@ -121,5 +121,15 @@ void main() {
     expect(compareAdaVersions('1.5.5', '1.5.5.0'), 0);
     expect(compareAdaVersions('1.5.5', '1.5.5.1'), lessThan(0));
     expect(compareAdaVersions('1.10', '1.9.9'), greaterThan(0));
+    for (final (newer, older) in [
+      ('1.6', '1.5.5.3'),
+      ('1.6', '1.5.5.2'),
+      ('1.6.1', '1.6'),
+      ('1.10', '1.9'),
+    ]) {
+      expect(compareAdaVersions(newer, older), greaterThan(0));
+      expect(compareAdaVersions(older, newer), lessThan(0));
+    }
+    expect(compareAdaVersions('1.6', '1.6.0'), 0);
   });
 }

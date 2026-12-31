@@ -739,7 +739,7 @@ void main() {
     expect(
         find
             .text(
-                'Alttaki Adadesk simgesine sağ tıkla, "Görev çubuğuna sabitle"yi seç.')
+                'Alttaki AdaDesk simgesine sağ tıkla, "Görev çubuğuna sabitle"yi seç.')
             .hitTestable(),
         findsOneWidget);
     await tester.tap(find.widgetWithText(AdaButton, 'Tamam').hitTestable());
@@ -1053,7 +1053,7 @@ void main() {
       expect(find.textContaining('Purslane Tech Pte. Ltd.'), findsOneWidget);
       expect(find.text('Lisans'), findsOneWidget);
       expect(find.textContaining('ustDesk'), findsNothing);
-      expect(find.text('Adadesk sürümü: $kAdadeskVersion'), findsOneWidget);
+      expect(find.text('AdaDesk sürümü: $kAdadeskVersion'), findsOneWidget);
       expect(find.textContaining('Kaynak'), findsNothing);
       expect(find.text('Gizlilik'), findsOneWidget);
       await _close(tester);
@@ -1372,7 +1372,7 @@ void main() {
       expect(tester.takeException(), isNull);
       // On a Mac the system draws the title bar.
       expect(
-          find.text('Adadesk kurulumu', skipOffstage: false), findsOneWidget);
+          find.text('AdaDesk kurulumu', skipOffstage: false), findsOneWidget);
       expect(find.byTooltip(kAdaLicenseUrl), findsOneWidget);
       expect(find.byTooltip(kAdaPrivacyUrl), findsOneWidget);
       expect(find.text(_tr('Accept and Install')), findsOneWidget);
@@ -1387,7 +1387,7 @@ void main() {
         name: 'gercek-guncelleme', home: const InstallPage());
     expect(tester.takeException(), isNull);
     expect(
-        find.text('Adadesk güncellemesi', skipOffstage: false), findsOneWidget);
+        find.text('AdaDesk güncellemesi', skipOffstage: false), findsOneWidget);
     expect(find.text('Güncelleme'), findsOneWidget);
     expect(find.text('Kabul et ve güncelle'), findsOneWidget);
     expect(find.text(_tr('Accept and Install')), findsNothing);

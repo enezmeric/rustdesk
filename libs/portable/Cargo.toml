@@ -27,11 +27,11 @@ windows = { version = "0.61", features = [
 native-windows-gui = {version = "1.0", default-features = false, features = ["animation-timer", "image-decoder"]}
 
 [package.metadata.winres]
-LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved. Adadesk modifications © 2026 kktc.co"
+LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved. AdaDesk modifications © 2026 kktc.co"
 CompanyName = "kktc.co"
-ProductName = "Adadesk"
+ProductName = "AdaDesk"
 OriginalFilename = "adadesk.exe"
-FileDescription = "Adadesk Remote Desktop"
+FileDescription = "AdaDesk Remote Desktop"
 #ProductVersion = ""
 
 [target.'cfg(target_os="windows")'.build-dependencies]

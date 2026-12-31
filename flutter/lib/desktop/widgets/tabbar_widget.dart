@@ -669,7 +669,7 @@ class _DesktopTabState extends State<DesktopTab>
                                   child: Text(
                                     _isAdaSetup
                                         ? adaSetupTitle()
-                                        : appName, // Adadesk
+                                        : kAdaDisplayName,
                                     style: const TextStyle(fontSize: 13),
                                   ).marginOnly(left: _isAdaSetup ? 8 : 2))
                             ]).marginOnly(

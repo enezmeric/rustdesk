@@ -2880,8 +2880,8 @@ int versionCmp(String v1, String v2) {
 }
 
 String getWindowName({WindowType? overrideType}) {
-  final name = bind.mainGetAppNameSync();
-  // Adadesk: in the language of the app.
+  // Adadesk: in the language of the app, with the name as people see it.
+  const name = kAdaDisplayName;
   switch (overrideType ?? kWindowType) {
     case WindowType.Main:
       return name;
@@ -4062,6 +4062,7 @@ List<String> getPrinterNames() {
   }
 }
 
+/// Adadesk: the name for folders and the printer; texts use [kAdaDisplayName].
 String _appName = '';
 String get appName {
   if (_appName.isEmpty) {

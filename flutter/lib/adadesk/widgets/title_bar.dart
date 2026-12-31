@@ -8,7 +8,7 @@ import 'pressable.dart';
 
 const double kAdaTitleBarHeight = 40;
 
-/// Small icon and "Adadesk", at the left of the title bar.
+/// Small icon and "AdaDesk", at the left of the title bar.
 class AdaTitleBrand extends StatelessWidget {
   const AdaTitleBrand({Key? key}) : super(key: key);
 
@@ -21,8 +21,7 @@ class AdaTitleBrand extends StatelessWidget {
         SvgPicture.asset('assets/adadesk/simge-kucuk.svg',
             width: 20, height: 20, excludeFromSemantics: true),
         const SizedBox(width: 8),
-        // The drawn name of the logo: "AdaDesk" in two colours. In texts, and
-        // for Windows, the name stays "Adadesk".
+        // The drawn name of the logo: [kAdaDisplayName] in two colours.
         Text.rich(
           TextSpan(children: [
             const TextSpan(text: 'Ada'),
@@ -31,7 +30,7 @@ class AdaTitleBrand extends StatelessWidget {
                 style: TextStyle(
                     color: c.isDark ? AdaBrand.turkuaz : AdaBrand.deniz)),
           ]),
-          semanticsLabel: 'Adadesk',
+          semanticsLabel: kAdaDisplayName,
           style: adaText(14, 800, c.brandText),
         ),
       ],

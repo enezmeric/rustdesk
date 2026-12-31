@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,8 +31,20 @@ void main() {
   test('invitation text', () {
     expect(
         tr.invitation('123 456 789'),
-        'Adadesk numaram: 123 456 789\n'
-        "Bilgisayarıma bağlanmak için Adadesk'i aç, bu numarayı yaz ve Bağlan'a bas.\n"
-        "Adadesk'i indir: https://adadesk.kktc.co");
+        'AdaDesk numaram: 123 456 789\n'
+        "Bilgisayarıma bağlanmak için AdaDesk'i aç, bu numarayı yaz ve Bağlan'a bas.\n"
+        "AdaDesk'i indir: https://adadesk.kktc.co");
+  });
+
+  test('the name is spelled "AdaDesk" in every text', () {
+    final source = File('lib/adadesk/strings.dart').readAsStringSync();
+    expect(source, contains("const String kAdaDisplayName = 'AdaDesk';"));
+    // Only a comment names the other spelling.
+    final code = source.split('\n').where((x) => !x.trim().startsWith('//'));
+    expect(code.where((x) => x.contains('Adadesk')), isEmpty);
+    expect(tr.setupTitle, 'AdaDesk kurulumu');
+    expect(tr.installTitle, "AdaDesk'i bu bilgisayara kur");
+    expect(tr.adadeskVersion('1.6'), 'AdaDesk sürümü: 1.6');
+    expect(en.adadeskVersion('1.6'), 'AdaDesk version: 1.6');
   });
 }

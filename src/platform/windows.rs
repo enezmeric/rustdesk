@@ -1496,7 +1496,7 @@ fn get_install_info_with_subkey(subkey: String) -> (String, String, String, Stri
     path = path.trim_end_matches('\\').to_owned();
     let start_menu = format!(
         "%ProgramData%\\Microsoft\\Windows\\Start Menu\\Programs\\{}",
-        crate::get_app_name()
+        crate::adadesk::DISPLAY_NAME // Adadesk: as seen in the menu
     );
     let exe = format!("{}\\{}.exe", path, crate::get_app_name());
     (subkey, path, start_menu, exe)
@@ -1541,6 +1541,30 @@ for /L %%i in (1,1,10) do if defined ADADESK_NOT_COPIED ({copy_or_fail} && set \
 if defined ADADESK_NOT_COPIED {copy}"
     );
     Ok(copy_exe_cmd(src_exe, exe, path)?.replacen(&copy, &copy_again, 1))
+}
+
+/// Adadesk: up to 1.5.5.5 the shortcuts were spelled "Adadesk". To Windows that is the same name, so
+/// they are renamed where they are: never a second one, and none that the user has deleted.
+fn rename_shortcuts_cmd(start_menu: &str) -> String {
+    let old = crate::get_app_name();
+    let new = crate::adadesk::DISPLAY_NAME;
+    [
+        ("%PUBLIC%\\Desktop".to_owned(), ".lnk", ""),
+        (start_menu.to_owned(), ".lnk", ""),
+        (start_menu.to_owned(), ".lnk", "Uninstall "),
+        (
+            "%ProgramData%\\Microsoft\\Windows\\Start Menu\\Programs".to_owned(),
+            "",
+            "",
+        ),
+    ]
+    .iter()
+    .map(|(dir, suffix, prefix)| {
+        format!(
+            "if exist \"{dir}\\{prefix}{old}{suffix}\" ren \"{dir}\\{prefix}{old}{suffix}\" \"{prefix}{new}{suffix}\"\n"
+        )
+    })
+    .collect()
 }
 
 #[inline]
@@ -1690,7 +1714,7 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     let mut version_major = "0";
     let mut version_minor = "0";
     let mut version_build = "0";
-    let versions: Vec<&str> = crate::VERSION.split(".").collect();
+    let versions: Vec<&str> = crate::adadesk::version().split(".").collect(); // Adadesk
     if versions.len() > 0 {
         version_major = versions[0];
     }
@@ -1701,6 +1725,9 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
         version_build = versions[2];
     }
     let app_name = crate::get_app_name();
+    // Adadesk: for the shortcuts and the list of programs. `uninstall_str` has already deleted those
+    // of an earlier version, so the new ones really get this spelling.
+    let display_name = crate::adadesk::DISPLAY_NAME;
 
     let current_exe = std::env::current_exe()?;
     let cur_exe = current_exe
@@ -1725,11 +1752,11 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     let tmp_path = "%RUSTDESK_OUTPUT_DIR%".to_owned();
     let (mk_shortcut_commands, mk_shortcut_file) = staged_shortcut_commands(
         shortcut_bytes(&exe, None, shortcut_icon_location.as_deref())?,
-        &format!("{app_name}.lnk"),
+        &format!("{display_name}.lnk"),
     )?;
     let (uninstall_shortcut_commands, uninstall_shortcut_file) = staged_shortcut_commands(
         shortcut_bytes(&exe, Some("--uninstall"), Some("msiexec.exe"))?,
-        &format!("Uninstall {app_name}.lnk"),
+        &format!("Uninstall {display_name}.lnk"),
     )?;
     let (tray_shortcut_commands, tray_shortcut_file) =
         staged_tray_shortcut_commands(&app_name, &exe, shortcut_icon_location.as_deref())?;
@@ -1740,8 +1767,7 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     if options.contains("desktopicon") {
         shortcuts = format!(
             "copy /Y \"{}\\{}.lnk\" \"%PUBLIC%\\Desktop\\\"",
-            tmp_path,
-            crate::get_app_name()
+            tmp_path, display_name
         );
         reg_value_desktop_shortcuts = "1".to_owned();
     }
@@ -1749,8 +1775,8 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
         shortcuts = format!(
             "{shortcuts}
 md \"{start_menu}\"
-copy /Y \"{tmp_path}\\{app_name}.lnk\" \"{start_menu}\\\"
-copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{start_menu}\\\"
+copy /Y \"{tmp_path}\\{display_name}.lnk\" \"{start_menu}\\\"
+copy /Y \"{tmp_path}\\Uninstall {display_name}.lnk\" \"{start_menu}\\\"
      "
         );
         reg_value_start_menu_shortcuts = "1".to_owned();
@@ -1773,8 +1799,8 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{start_menu}\\\"
     // Note: without if exist, the bat may exit in advance on some Windows7 https://github.com/rustdesk/rustdesk/issues/895
     let dels = format!(
         "
-if exist \"{tmp_path}\\{app_name}.lnk\" del /f /q \"{tmp_path}\\{app_name}.lnk\"
-if exist \"{tmp_path}\\Uninstall {app_name}.lnk\" del /f /q \"{tmp_path}\\Uninstall {app_name}.lnk\"
+if exist \"{tmp_path}\\{display_name}.lnk\" del /f /q \"{tmp_path}\\{display_name}.lnk\"
+if exist \"{tmp_path}\\Uninstall {display_name}.lnk\" del /f /q \"{tmp_path}\\Uninstall {display_name}.lnk\"
 if exist \"{tmp_path}\\{app_name} Tray.lnk\" del /f /q \"{tmp_path}\\{app_name} Tray.lnk\"
         "
     );
@@ -1828,7 +1854,7 @@ md \"{path}\"
 {copy_exe}
 reg add {subkey} /f
 reg add {subkey} /f /v DisplayIcon /t REG_SZ /d \"{display_icon}\"
-reg add {subkey} /f /v DisplayName /t REG_SZ /d \"{app_name}\"
+reg add {subkey} /f /v DisplayName /t REG_SZ /d \"{display_name}\"
 reg add {subkey} /f /v DisplayVersion /t REG_SZ /d \"{display_version}\"
 reg add {subkey} /f /v Version /t REG_SZ /d \"{version}\"
 reg add {subkey} /f /v BuildDate /t REG_SZ /d \"{build_date}\"
@@ -1844,7 +1870,7 @@ reg add {subkey} /f /v WindowsInstaller /t REG_DWORD /d 0
 {uninstall_shortcut_commands}
 {tray_shortcuts}
 {shortcuts}
-copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
+copy /Y \"{tmp_path}\\Uninstall {display_name}.lnk\" \"{path}\\\"
 {dels}
 {import_config}
 {after_install}
@@ -3565,7 +3591,7 @@ fn get_directory_size_kb(path: &str) -> u64 {
 pub fn update_me(debug: bool) -> ResultType<()> {
     let app_name = crate::get_app_name();
     let src_exe = std::env::current_exe()?.to_string_lossy().to_string();
-    let (subkey, path, _, exe) = get_install_info();
+    let (subkey, path, start_menu, exe) = get_install_info();
     let is_installed = std::fs::metadata(&exe).is_ok();
     if !is_installed {
         bail!("{} is not installed.", &app_name);
@@ -3606,7 +3632,7 @@ pub fn update_me(debug: bool) -> ResultType<()> {
     let mut version_major = "0";
     let mut version_minor = "0";
     let mut version_build = "0";
-    let versions: Vec<&str> = crate::VERSION.split(".").collect();
+    let versions: Vec<&str> = crate::adadesk::version().split(".").collect(); // Adadesk
     if versions.len() > 0 {
         version_major = versions[0];
     }
@@ -3638,9 +3664,11 @@ pub fn update_me(debug: bool) -> ResultType<()> {
         let reg_display_icon = if is_msi.unwrap_or(false) {
             "".to_string()
         } else {
+            // Adadesk: an MSI entry is found by its name, so only ours is renamed.
             format!(
-                "reg add {} /f /v DisplayIcon /t REG_SZ /d \"{}\"",
-                subkey, display_icon
+                "reg add {subkey} /f /v DisplayIcon /t REG_SZ /d \"{display_icon}\"
+reg add {subkey} /f /v DisplayName /t REG_SZ /d \"{}\"",
+                crate::adadesk::DISPLAY_NAME
             )
         };
         format!(
@@ -3723,6 +3751,7 @@ taskkill /F /IM {app_name}.exe{filter}
 taskkill /F /IM {broker_exe}
 ping -n 3 127.0.0.1 > nul
 {reg_cmd}
+{rename_shortcuts}
 {copy_exe}
 {rename_exe}
 {remove_meta_toml}
@@ -3735,6 +3764,7 @@ if defined ADADESK_NOT_COPIED exit /b 1
         app_name = app_name,
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
         copy_exe = copy_exe_again_cmd(&src_exe, &exe, &path)?,
+        rename_shortcuts = rename_shortcuts_cmd(&start_menu),
         rename_exe = rename_exe_cmd(&src_exe, &path)?,
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
         sleep = if debug { "timeout 300" } else { "" },
@@ -4275,7 +4305,7 @@ pub fn message_box(text: &str) {
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect::<Vec<u16>>();
-    let caption = "Adadesk Output"
+    let caption = "AdaDesk Output"
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect::<Vec<u16>>();

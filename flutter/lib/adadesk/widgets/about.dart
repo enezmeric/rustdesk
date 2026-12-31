@@ -45,7 +45,7 @@ class AdaAbout extends StatelessWidget {
                 ? 'assets/adadesk/logo-yatay-koyu.svg'
                 : 'assets/adadesk/logo-yatay.svg',
             height: 44,
-            semanticsLabel: 'Adadesk',
+            semanticsLabel: kAdaDisplayName,
           ),
         ),
         const SizedBox(height: 14),

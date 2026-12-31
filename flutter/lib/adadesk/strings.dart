@@ -1,6 +1,11 @@
 // Texts that RustDesk's own language files do not have. Turkish and English;
 // every other language falls back to English.
 
+/// The name as people see it. The same as `DISPLAY_NAME` in src/adadesk.rs. For
+/// files, folders, the service and the like the name stays "Adadesk", which is
+/// what `bind.mainGetAppNameSync()` returns.
+const String kAdaDisplayName = 'AdaDesk';
+
 class AdaStrings {
   const AdaStrings._(this.isTurkish);
 
@@ -37,10 +42,10 @@ class AdaStrings {
 
   // Window titles
   String get remoteDesktop => _t('Uzak masaüstü', 'Remote Desktop');
-  String get setupTitle => _t('Adadesk kurulumu', 'Adadesk setup');
+  String get setupTitle => _t('$kAdaDisplayName kurulumu', '$kAdaDisplayName setup');
 
   /// The same window when it renews an installation.
-  String get upgradeTitle => _t('Adadesk güncellemesi', 'Adadesk update');
+  String get upgradeTitle => _t('$kAdaDisplayName güncellemesi', '$kAdaDisplayName update');
   String get upgradeAccept => _t('Kabul et ve güncelle', 'Accept and update');
 
   // Sea panel
@@ -64,31 +69,31 @@ class AdaStrings {
 
   /// What "Davet metni" copies. [number] is written in groups of three.
   String invitation(String number) => isTurkish
-      ? 'Adadesk numaram: $number\n'
-          "Bilgisayarıma bağlanmak için Adadesk'i aç, bu numarayı yaz ve Bağlan'a bas.\n"
-          "Adadesk'i indir: https://adadesk.kktc.co"
-      : 'My Adadesk number: $number\n'
-          'To connect to my computer, open Adadesk, type this number and press Connect.\n'
-          'Download Adadesk: https://adadesk.kktc.co';
+      ? '$kAdaDisplayName numaram: $number\n'
+          "Bilgisayarıma bağlanmak için $kAdaDisplayName'i aç, bu numarayı yaz ve Bağlan'a bas.\n"
+          "$kAdaDisplayName'i indir: https://adadesk.kktc.co"
+      : 'My $kAdaDisplayName number: $number\n'
+          'To connect to my computer, open $kAdaDisplayName, type this number and press Connect.\n'
+          'Download $kAdaDisplayName: https://adadesk.kktc.co';
 
   // Cards
   String get installTitle =>
-      _t("Adadesk'i bu bilgisayara kur", 'Install Adadesk on this computer');
+      _t("$kAdaDisplayName'i bu bilgisayara kur", 'Install $kAdaDisplayName on this computer');
   String get installText => _t(
       'Açılışta hazır olur, yönetici pencereleri de karşıya görünür.',
       'It is ready at startup, and the other side also sees administrator windows.');
   String get install => _t('Kur', 'Install');
   String get pinTitle => _t('Görev çubuğuna sabitle', 'Pin to taskbar');
   String get pinText => _t(
-      'Alttaki Adadesk simgesine sağ tıkla, "Görev çubuğuna sabitle"yi seç.',
-      'Right-click the Adadesk icon below and choose "Pin to taskbar".');
+      'Alttaki $kAdaDisplayName simgesine sağ tıkla, "Görev çubuğuna sabitle"yi seç.',
+      'Right-click the $kAdaDisplayName icon below and choose "Pin to taskbar".');
   String get ok => _t('Tamam', 'OK');
   String get serviceTitle => _t('Servisi kur', 'Install the service');
   String get securityTitle => _t('Güvenlik güncellemesi', 'Security update');
   String get notice => _t('Duyuru', 'Announcement');
   String get updateTitle => _t('Yeni sürüm var', 'New version available');
   String updateText(String version) =>
-      _t('Adadesk $version yayımlandı.', 'Adadesk $version has been released.');
+      _t('$kAdaDisplayName $version yayımlandı.', '$kAdaDisplayName $version has been released.');
   String get download => _t('İndir', 'Download');
 
   // Update
@@ -102,8 +107,8 @@ class AdaStrings {
       : _t('İndiriliyor… %$percent', 'Downloading… $percent%');
   String get updateVerifying => _t('Doğrulanıyor…', 'Verifying…');
   String get updateInstalling => _t(
-      'Kuruluyor… Adadesk birazdan yeniden açılacak.',
-      'Installing… Adadesk will open again in a moment.');
+      'Kuruluyor… $kAdaDisplayName birazdan yeniden açılacak.',
+      'Installing… $kAdaDisplayName will open again in a moment.');
   String get updateClosesSessions => _t(
       'Açık bağlantıların kapanacak.', 'Your open connections will be closed.');
   String get cancel => _t('Vazgeç', 'Cancel');
@@ -165,8 +170,8 @@ class AdaStrings {
   String get noDiscovered =>
       _t('Yakında bilgisayar bulunamadı', 'No computers found nearby');
   String get noDiscoveredText => _t(
-      'Aynı ağda Adadesk açık olan bilgisayarlar burada görünür.',
-      'Computers on the same network with Adadesk open appear here.');
+      'Aynı ağda $kAdaDisplayName açık olan bilgisayarlar burada görünür.',
+      'Computers on the same network with $kAdaDisplayName open appear here.');
   String get noResults => _t('Sonuç bulunamadı', 'No results');
   String get noResultsText =>
       _t('Aramaya uyan bilgisayar yok.', 'No computer matches the search.');
@@ -174,7 +179,7 @@ class AdaStrings {
   // About
   String get about => _t('Hakkında', 'About');
   String adadeskVersion(String version) =>
-      _t('Adadesk sürümü: $version', 'Adadesk version: $version');
+      _t('$kAdaDisplayName sürümü: $version', '$kAdaDisplayName version: $version');
   String get privacy => _t('Gizlilik', 'Privacy');
   String get license => _t('Lisans', 'License');
   String get licenseNote => _t('AGPL-3.0 ile lisanslıdır; garanti verilmez.',
