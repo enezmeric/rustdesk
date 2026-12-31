@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/adadesk/app_state.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/main.dart';
 import 'package:get/get.dart';
@@ -24,6 +25,8 @@ class RefreshWrapper extends StatefulWidget {
 class RefreshWrapperState extends State<RefreshWrapper> {
   @override
   Widget build(BuildContext context) {
+    // Adadesk: the root is built again when the language changes.
+    updateAdaLanguage();
     return widget.builder(context);
   }
 

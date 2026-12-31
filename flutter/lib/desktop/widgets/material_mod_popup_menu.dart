@@ -5,6 +5,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/desktop/widgets/menu_button.dart';
 
@@ -1511,7 +1512,7 @@ class PopupMenuButtonState<T> extends State<PopupMenuButton<T>> {
       onPressed: widget.enabled ? showButtonMenu : null,
       enableFeedback: enableFeedback,
       color: MyTheme.button,
-      hoverColor: MyTheme.accent,
+      hoverColor: AdaBrand.denizHover,
     );
   }
 }

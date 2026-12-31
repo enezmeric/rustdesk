@@ -297,7 +297,7 @@ class _MyGroupState extends State<MyGroup> {
                   width: 20,
                   height: 20,
                   child: Icon(IconFont.deviceGroupOutline,
-                      color: MyTheme.accent, size: 19),
+                      color: MyTheme.accentOn(context), size: 19),
                 ).marginOnly(right: 4),
                 Expanded(child: Text(name)),
               ],

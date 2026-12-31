@@ -133,6 +133,11 @@ class MenuConfig {
       this.height = kMinInteractiveDimension,
       this.dividerHeight = 16.0,
       this.boxWidth});
+
+  /// Adadesk: the accent of the running theme, readable on its menus.
+  Color colorOn(BuildContext context) => commonColor == MyTheme.accent
+      ? MyTheme.accentOn(context)
+      : commonColor;
 }
 
 typedef DismissCallback = Function();
@@ -275,7 +280,7 @@ class MenuEntryRadios<T> extends MenuEntryBase<T> {
                             icon: Icon(
                               Icons.check,
                               color: (opt.enabled ?? true.obs).isTrue
-                                  ? conf.commonColor
+                                  ? conf.colorOn(context)
                                   : Colors.grey,
                             ))
                         : const SizedBox.shrink()),
@@ -390,7 +395,7 @@ class MenuEntrySubRadios<T> extends MenuEntryBase<T> {
                                 onPressed: () {},
                                 icon: Icon(
                                   Icons.check,
-                                  color: conf.commonColor,
+                                  color: conf.colorOn(context),
                                 ))
                             : const SizedBox.shrink())),
                   )),
@@ -434,7 +439,7 @@ class MenuEntrySubRadios<T> extends MenuEntryBase<T> {
             alignment: Alignment.centerRight,
             child: Icon(
               Icons.keyboard_arrow_right,
-              color: conf.commonColor,
+              color: conf.colorOn(context),
             ),
           ))
         ]),

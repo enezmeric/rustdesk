@@ -16,6 +16,7 @@ class AdaInfoCard extends StatelessWidget {
     this.helpLabel,
     this.onHelp,
     this.onClose,
+    this.compact = false,
   }) : super(key: key);
 
   factory AdaInfoCard.install({Key? key, required VoidCallback onInstall}) {
@@ -57,9 +58,74 @@ class AdaInfoCard extends StatelessWidget {
   final VoidCallback? onHelp;
   final VoidCallback? onClose;
 
+  /// One line, for a low window: the text moves into a tooltip.
+  final bool compact;
+
+  /// The same card in one line.
+  AdaInfoCard asCompact() => AdaInfoCard(
+        icon: icon,
+        title: title,
+        text: text,
+        actionLabel: actionLabel,
+        onAction: onAction,
+        helpLabel: helpLabel,
+        onHelp: onHelp,
+        onClose: onClose,
+        compact: true,
+      );
+
+  Widget _close() => AdaIconButton(
+        icon: Icons.close_rounded,
+        tooltip: AdaStrings.current.close,
+        onTap: onClose,
+        size: 24,
+        iconSize: 16,
+      );
+
+  Widget _buildCompact(AdaColors c) {
+    final title = this.title ?? '';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: c.cardDecoration(AdaRadius.card),
+      child: Row(children: [
+        AdaIconBox(icon: icon, size: 32),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Tooltip(
+            message: text,
+            child: Text(title.isEmpty ? text : title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: adaText(13, title.isEmpty ? 600 : 800, c.text,
+                    height: 1.25)),
+          ),
+        ),
+        if (helpLabel != null)
+          AdaIconButton(
+              icon: Icons.help_outline_rounded,
+              tooltip: helpLabel!,
+              onTap: onHelp,
+              size: 28),
+        if (actionLabel != null) ...[
+          const SizedBox(width: 8),
+          AdaButton(
+            label: actionLabel!,
+            onTap: onAction,
+            kind: AdaButtonKind.secondary,
+            height: 32,
+            fontSize: 12.5,
+            padding: 12,
+          ),
+        ],
+        if (onClose != null) _close(),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AdaColors.of(context);
+    if (compact) return _buildCompact(c);
     final title = this.title ?? '';
     return Container(
       padding: const EdgeInsets.all(16),
@@ -102,14 +168,7 @@ class AdaInfoCard extends StatelessWidget {
               ],
             ),
           ),
-          if (onClose != null)
-            AdaIconButton(
-              icon: Icons.close_rounded,
-              tooltip: AdaStrings.current.close,
-              onTap: onClose,
-              size: 24,
-              iconSize: 16,
-            ),
+          if (onClose != null) _close(),
         ],
       ),
     );

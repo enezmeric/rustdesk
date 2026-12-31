@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/adadesk/widgets/title_bar.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
@@ -93,7 +94,8 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
   Widget build(BuildContext context) {
     final tabWidget = Container(
         child: Scaffold(
-            backgroundColor: Theme.of(context).colorScheme.background,
+            // Adadesk: the title bar and the page share one ground.
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: DesktopTab(
               controller: tabController,
               tail: Offstage(
@@ -101,6 +103,7 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
                 child: ActionIcon(
                   message: 'Settings',
                   icon: IconFont.menu,
+                  boxSize: kAdaTitleBarHeight,
                   onTap: DesktopTabPage.onAddSetting,
                   isClose: false,
                 ),

@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/display.dart';
@@ -326,7 +327,7 @@ class ToolbarState {
 
 class _ToolbarTheme {
   static const Color blueColor = MyTheme.button;
-  static const Color hoverBlueColor = MyTheme.accent;
+  static const Color hoverBlueColor = AdaBrand.denizHover;
   static Color inactiveColor = Colors.grey[800]!;
   static Color hoverInactiveColor = Colors.grey[850]!;
 
@@ -914,7 +915,11 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
         style: ButtonStyle(
           minimumSize: MaterialStatePropertyAll(Size(64, 32)),
           textStyle: MaterialStatePropertyAll(
-            TextStyle(fontWeight: FontWeight.normal),
+            // Adadesk: a style given here replaces the theme's font.
+            TextStyle(
+                fontFamily: kAdaFontFamily,
+                fontFamilyFallback: kAdaFontFallback,
+                fontWeight: FontWeight.normal),
           ),
           shape: MaterialStatePropertyAll(RoundedRectangleBorder(
               borderRadius:
@@ -2205,6 +2210,7 @@ class _RectValueThumbShape extends SliderComponentShape {
       text: '$displayValue$unit',
       style: const TextStyle(
         color: Colors.white,
+        fontFamily: kAdaFontFamily,
         fontSize: 12,
         fontWeight: FontWeight.w600,
       ),

@@ -49,7 +49,7 @@ class ChatPage extends StatelessWidget implements PageShape {
                           key.isOut
                               ? Icons.call_made_rounded
                               : Icons.call_received_rounded,
-                          color: MyTheme.accent)
+                          color: MyTheme.accentOn(context))
                       .marginOnly(right: 6),
                   Text("${user.firstName}   ${user.id}"),
                   if (connected)
@@ -126,7 +126,7 @@ class ChatPage extends StatelessWidget implements PageShape {
                       sendButtonBuilder: (send) => defaultSendButton(
                         padding:
                             EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-                        color: MyTheme.accent,
+                        color: MyTheme.accentOn(context),
                         icon: Icons.send_rounded,
                       )(chatModel.isConnManager
                           ? () => chatModel.checkSend(send)

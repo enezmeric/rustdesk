@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/install_directory_confirmation.dart';
@@ -21,7 +22,9 @@ class InstallPage extends StatefulWidget {
 }
 
 class _InstallPageState extends State<InstallPage> {
-  final tabController = DesktopTabController(tabType: DesktopTabType.main);
+  // Adadesk: its own type, so that it neither gets the main window's title bar
+  // nor saves its size as the main window's.
+  final tabController = DesktopTabController(tabType: DesktopTabType.install);
 
   _InstallPageState() {
     Get.put<DesktopTabController>(tabController);
@@ -76,7 +79,8 @@ class _InstallPageBodyState extends State<_InstallPageBody>
 
   // todo move to theme.
   final buttonStyle = OutlinedButton.styleFrom(
-    textStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.normal),
+    // Adadesk: a style given here replaces the theme's font.
+    textStyle: adaText(14, 700, null),
     padding: EdgeInsets.symmetric(vertical: 15, horizontal: 12),
   );
 
@@ -157,7 +161,6 @@ class _InstallPageBodyState extends State<_InstallPageBody>
   @override
   Widget build(BuildContext context) {
     final double em = 13;
-    final isDarkTheme = MyTheme.currentThemeMode() == ThemeMode.dark;
     return Scaffold(
         backgroundColor: null,
         body: SingleChildScrollView(
@@ -220,11 +223,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
               Container(
                   padding: EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: isDarkTheme
-                        ? Color.fromARGB(135, 87, 87, 90)
-                        : Colors.grey[100],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.grey),
+                    color: AdaColors.of(context).card,
+                    borderRadius: BorderRadius.circular(AdaRadius.control),
+                    border: Border.all(color: AdaColors.of(context).line),
                   ),
                   child: Row(
                     children: [

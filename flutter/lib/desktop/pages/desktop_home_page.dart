@@ -5,6 +5,15 @@ import 'dart:convert';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/adadesk/app_state.dart';
+import 'package:flutter_hbb/adadesk/feed_model.dart';
+import 'package:flutter_hbb/adadesk/home_layout.dart';
+import 'package:flutter_hbb/adadesk/links.dart';
+import 'package:flutter_hbb/adadesk/strings.dart';
+import 'package:flutter_hbb/adadesk/version.dart';
+import 'package:flutter_hbb/adadesk/widgets/info_card.dart';
+import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
+import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
@@ -55,9 +64,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   final GlobalKey _childKey = GlobalKey();
 
+  // Adadesk: the one-way clients keep RustDesk's own page.
+  final bool _isAdaHome = !bind.isIncomingOnly() && !bind.isOutgoingOnly();
+  final _adaStatus = AdaStatusWatcher();
+  bool _isUpdateCardClosed = false;
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (_isAdaHome) return _buildBlock(child: _buildAdaHome(context));
     final isIncomingOnly = bind.isIncomingOnly();
     return _buildBlock(
         child: Row(
@@ -68,6 +83,131 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
       ],
     ));
+  }
+
+  // ---- Adadesk: the main page of lib/adadesk/home_layout.dart.
+
+  Widget _buildAdaHome(BuildContext context) {
+    final kktc = AdaKktc.instance;
+    return ListenableBuilder(
+      listenable: kktc,
+      builder: (context, _) {
+        final feed = kktc.feedController.feed;
+        return AdaHomeLayout(
+          kktcEnabled: kktc.enabled,
+          seaPanel: _buildAdaSeaPanel(),
+          infoCard: _buildAdaInfoCard(feed),
+          center: ConnectionPage(),
+          panel: (_) => KktcPanel(
+            feed: feed,
+            loading: kktc.feedController.loading,
+            tab: kktc.tab,
+            onTabChanged: (tab) => kktc.tab = tab,
+          ),
+          banner: (_) => KktcBanner(announcement: feed.announcement),
+          smallCard: (_, compact) =>
+              KktcSmallCard(feed: feed, compact: compact),
+        );
+      },
+    );
+  }
+
+  Widget _buildAdaSeaPanel() {
+    final model = gFFI.serverModel;
+    return ListenableBuilder(
+      listenable: Listenable.merge([model, model.serverId]),
+      builder: (context, _) => Obx(() {
+        // Until there is a number the field holds a "Generating ..." text.
+        final number = model.serverId.text;
+        final hasNumber =
+            RegExp(r'^[A-Za-z0-9_-]{6,}$').hasMatch(number.replaceAll(' ', ''));
+        return AdaSeaPanel(
+          number: hasNumber ? number : '',
+          status: _adaStatus.status(serviceStopped: svcStopped.value),
+          onStartService: () => start_service(true),
+          menu: AdaSeaIconButton(
+              icon: Icons.more_vert_rounded,
+              tooltip: translate('Settings'),
+              onTap: DesktopTabPage.onAddSetting),
+          password: _buildAdaPassword(model),
+        );
+      }),
+    );
+  }
+
+  /// Null while connections are accepted by a click only.
+  Widget? _buildAdaPassword(ServerModel model) {
+    if (bind.mainGetOptionSync(key: kOptionApproveMode) == 'click') return null;
+    final oneTime = model.verificationMethod != kUsePermanentPassword;
+    final password = model.serverPasswd.text;
+    return AdaPasswordRow(
+      password: password,
+      onCopy: oneTime && password.isNotEmpty && password != '-'
+          ? () {
+              Clipboard.setData(ClipboardData(text: password));
+              showToast(translate('Copied'));
+            }
+          : null,
+      onRefresh: oneTime ? () => bind.mainUpdateTemporaryPassword() : null,
+      onEdit: bind.isDisableSettings()
+          ? null
+          : () => DesktopSettingPage.switch2page(SettingsTabKey.safety),
+    );
+  }
+
+  /// One card at most: new version, then the first of RustDesk's help cards.
+  AdaInfoCard? _buildAdaInfoCard(AdaFeed feed) {
+    if (!_isUpdateCardClosed &&
+        isAdaUpdateAvailable(feed, kAdadeskVersion) &&
+        bind.mainGetBuildinOption(key: kOptionHideHelpCards) != 'Y') {
+      return AdaInfoCard.update(
+        version: feed.version,
+        onDownload: () => openAdaUrl(kAdaHomeUrl),
+        onClose: () => setState(() => _isUpdateCardClosed = true),
+      );
+    }
+    final card = buildHelpCards(stateGlobal.updateUrl.value);
+    if (card is AdaInfoCard) return card;
+    // Linux puts its card into a column.
+    if (card is Column) {
+      return card.children.whereType<AdaInfoCard>().firstOrNull;
+    }
+    return null;
+  }
+
+  AdaInfoCard _adaInstallCard(
+      String title,
+      String content,
+      String btnText,
+      VoidCallback onPressed,
+      String? help,
+      String? link,
+      VoidCallback? onClose) {
+    if (content == 'install_tip') {
+      return AdaInfoCard.install(onInstall: onPressed);
+    }
+    final isDaemon = content == 'install_daemon_tip';
+    return AdaInfoCard(
+      icon: isDaemon
+          ? Icons.power_settings_new_rounded
+          : switch (title) {
+              'Permissions' => Icons.shield_outlined,
+              'Warning' => Icons.warning_amber_rounded,
+              'Status' => Icons.system_update_alt_rounded,
+              _ => Icons.info_outline_rounded,
+            },
+      title: isDaemon
+          ? AdaStrings.current.serviceTitle
+          : title.isEmpty
+              ? null
+              : translate(title),
+      text: translate(content),
+      actionLabel: btnText.isEmpty ? null : translate(btnText),
+      onAction: onPressed,
+      helpLabel: help == null ? null : translate(help),
+      onHelp: link == null ? null : () => launchUrl(Uri.parse(link)),
+      onClose: onClose,
+    );
   }
 
   Widget _buildBlock({required Widget child}) {
@@ -618,6 +758,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     }
 
+    if (_isAdaHome) {
+      return _adaInstallCard(title, content, btnText, onPressed, help, link,
+          closeButton == true ? closeCard : null);
+    }
+
     return Stack(
       children: [
         Container(
@@ -716,7 +861,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    if (_isAdaHome) _adaStatus.start();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
+      if (_isAdaHome) unawaited(AdaKktc.instance.poll());
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
       if (systemError != error) {
@@ -892,6 +1039,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     _uniLinksSubscription?.cancel();
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();
+    _adaStatus.stop();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -979,7 +1127,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
       title: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.key, color: MyTheme.accent),
+          Icon(Icons.key, color: MyTheme.accentOn(context)),
           Text(translate("Set Password")).paddingOnly(left: 10),
         ],
       ),

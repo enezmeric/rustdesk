@@ -2,6 +2,7 @@ import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../adadesk/theme.dart';
 import '../../common.dart';
 
 class Button extends StatefulWidget {
@@ -53,20 +54,22 @@ class _ButtonState extends State<Button> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: pressed.value
-                      ? MyTheme.accent
+                      ? AdaColors.of(context).primaryPressed
                       : (widget.isOutline
                           ? Colors.transparent
-                          : MyTheme.button),
+                          : AdaColors.of(context).primary),
                   border: Border.all(
                     color: pressed.value
-                        ? MyTheme.accent
+                        ? AdaColors.of(context).primaryPressed
                         : hover.value
-                            ? MyTheme.hoverBorder
+                            ? AdaColors.of(context).text3
                             : (widget.isOutline
-                                ? widget.borderColor ?? MyTheme.border
-                                : MyTheme.button),
+                                ? widget.borderColor ??
+                                    AdaColors.of(context).line
+                                : AdaColors.of(context).primary),
                   ),
-                  borderRadius: BorderRadius.circular(widget.radius ?? 5),
+                  borderRadius:
+                      BorderRadius.circular(widget.radius ?? AdaRadius.small),
                 ),
                 child: Text(
                   translate(
@@ -77,7 +80,7 @@ class _ButtonState extends State<Button> {
                       color: widget.isOutline
                           ? widget.textColor ??
                               Theme.of(context).textTheme.titleLarge?.color
-                          : Colors.white),
+                          : AdaColors.of(context).onPrimary),
                 ).marginSymmetric(horizontal: 12),
               )),
         ));
@@ -132,18 +135,21 @@ class _FixedWidthButtonState extends State<FixedWidthButton> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: pressed.value
-                  ? MyTheme.accent
-                  : (widget.isOutline ? Colors.transparent : MyTheme.button),
+                  ? AdaColors.of(context).primaryPressed
+                  : (widget.isOutline
+                      ? Colors.transparent
+                      : AdaColors.of(context).primary),
               border: Border.all(
                 color: pressed.value
-                    ? MyTheme.accent
+                    ? AdaColors.of(context).primaryPressed
                     : hover.value
-                        ? MyTheme.hoverBorder
+                        ? AdaColors.of(context).text3
                         : (widget.isOutline
-                            ? widget.borderColor ?? MyTheme.border
-                            : MyTheme.button),
+                            ? widget.borderColor ?? AdaColors.of(context).line
+                            : AdaColors.of(context).primary),
               ),
-              borderRadius: BorderRadius.circular(widget.radius ?? 5),
+              borderRadius:
+                  BorderRadius.circular(widget.radius ?? AdaRadius.small),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -160,7 +166,7 @@ class _FixedWidthButtonState extends State<FixedWidthButton> {
                         color: widget.isOutline
                             ? widget.textColor ??
                                 Theme.of(context).textTheme.titleLarge?.color
-                            : Colors.white),
+                            : AdaColors.of(context).onPrimary),
                   ).marginSymmetric(horizontal: 12),
                 ),
               ],

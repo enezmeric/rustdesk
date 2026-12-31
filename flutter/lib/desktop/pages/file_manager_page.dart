@@ -804,7 +804,8 @@ class _FileManagerViewState extends State<FileManagerView> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 SvgPicture.asset("assets/folder_new.svg",
-                                    colorFilter: svgColor(MyTheme.accent)),
+                                    colorFilter:
+                                        svgColor(MyTheme.accentOn(context))),
                                 Text(
                                   translate("Create Folder"),
                                 ).paddingOnly(

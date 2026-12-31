@@ -60,6 +60,7 @@ class AdaStrings {
       'Açılışta hazır olur, yönetici pencereleri de karşıya görünür.',
       'It is ready at startup, and the other side also sees administrator windows.');
   String get install => _t('Kur', 'Install');
+  String get serviceTitle => _t('Servisi kur', 'Install the service');
   String get updateTitle => _t('Yeni sürüm var', 'New version available');
   String updateText(String version) =>
       _t('Adadesk $version yayımlandı.', 'Adadesk $version has been released.');

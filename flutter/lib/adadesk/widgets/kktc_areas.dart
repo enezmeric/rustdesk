@@ -237,7 +237,7 @@ class KktcFeedRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: isAd
                             ? adaText(13, 800, c.brandText, tabular: true)
-                            : adaText(12, 600, c.text3)),
+                            : adaText(12, 600, c.text2)),
                   ],
                 ],
               ),
@@ -427,10 +427,16 @@ class _BannerPainter extends CustomPainter {
 /// Titles only: the small card and the tight session end use it.
 class KktcTitleList extends StatelessWidget {
   const KktcTitleList(
-      {Key? key, required this.feed, this.onOpen = _openDefault})
+      {Key? key,
+      required this.feed,
+      this.onOpen = _openDefault,
+      this.short = false})
       : super(key: key);
 
   final AdaFeed feed;
+
+  /// Two titles instead of three, for when there is little height.
+  final bool short;
   final AdaOpenUrl onOpen;
 
   @override
@@ -439,7 +445,7 @@ class KktcTitleList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final item in feed.highlights)
+        for (final item in short ? feed.shortHighlights : feed.highlights)
           AdaPressable(
             onTap: () => onOpen(item.url),
             radius: 6,
@@ -472,10 +478,16 @@ class KktcTitleList extends StatelessWidget {
 /// Takes the place of the banner when the window has no room for the panel.
 class KktcSmallCard extends StatelessWidget {
   const KktcSmallCard(
-      {Key? key, required this.feed, this.onOpen = _openDefault})
+      {Key? key,
+      required this.feed,
+      this.onOpen = _openDefault,
+      this.compact = false})
       : super(key: key);
 
   final AdaFeed feed;
+
+  /// Two titles, for a low window.
+  final bool compact;
   final AdaOpenUrl onOpen;
 
   @override
@@ -483,7 +495,8 @@ class KktcSmallCard extends StatelessWidget {
     final c = AdaColors.of(context);
     final s = AdaStrings.current;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding:
+          EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 10 : 16),
       decoration: c.cardDecoration(AdaRadius.card),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -495,14 +508,14 @@ class KktcSmallCard extends StatelessWidget {
             Text(s.kktcAbout, style: adaText(13, 600, c.text2)),
           ] else ...[
             KktcText.from(fontSize: 14),
-            const SizedBox(height: 6),
-            KktcTitleList(feed: feed, onOpen: onOpen),
+            SizedBox(height: compact ? 2 : 6),
+            KktcTitleList(feed: feed, onOpen: onOpen, short: compact),
           ],
-          const SizedBox(height: 6),
+          SizedBox(height: compact ? 2 : 6),
           AdaTextLink(
             label: feed.isEmpty ? s.goToSite : s.seeAll,
             onTap: () => onOpen(kAdaKktcUrl),
-            color: AdaBrand.turuncu,
+            color: c.kktcText,
             fontSize: 12.5,
             weight: 800,
           ),

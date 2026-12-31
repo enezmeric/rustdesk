@@ -6,6 +6,9 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide TabBarTheme;
+import 'package:flutter_hbb/adadesk/strings.dart';
+import 'package:flutter_hbb/adadesk/theme.dart';
+import 'package:flutter_hbb/adadesk/widgets/title_bar.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
@@ -529,12 +532,11 @@ class _DesktopTabState extends State<DesktopTab>
             !(kUseCompatibleUiMode && isHideSingleItem())) {
           final showBottomDivider = _showTabBarBottomDivider(tabType);
           return SizedBox(
-            height: _kTabBarHeight,
+            height: _barHeight,
             child: Column(
               children: [
                 SizedBox(
-                  height:
-                      showBottomDivider ? _kTabBarHeight - 1 : _kTabBarHeight,
+                  height: showBottomDivider ? _barHeight - 1 : _barHeight,
                   child: _buildBar(),
                 ),
                 if (showBottomDivider)
@@ -554,6 +556,10 @@ class _DesktopTabState extends State<DesktopTab>
               : _buildPageView())
     ]);
   }
+
+  // Adadesk: the main window has its own, higher title bar.
+  bool get _isAdaMain => tabType == DesktopTabType.main;
+  double get _barHeight => _isAdaMain ? kAdaTitleBarHeight : _kTabBarHeight;
 
   List<Widget> _tabWidgets = [];
   Widget _buildPageView() {
@@ -646,21 +652,25 @@ class _DesktopTabState extends State<DesktopTab>
                         )),
                     Offstage(
                       offstage: kUseCompatibleUiMode || isMacOS,
-                      child: Row(children: [
-                        Offstage(
-                          offstage: !showLogo,
-                          child: loadIcon(16),
-                        ),
-                        Offstage(
-                            offstage: !showTitle,
-                            child: Text(
-                              appName, // Adadesk
-                              style: const TextStyle(fontSize: 13),
-                            ).marginOnly(left: 2))
-                      ]).marginOnly(
-                        left: 5,
-                        right: 10,
-                      ),
+                      child: _isAdaMain
+                          ? const Padding(
+                              padding: EdgeInsets.only(left: 16, right: 20),
+                              child: AdaTitleBrand())
+                          : Row(children: [
+                              Offstage(
+                                offstage: !showLogo,
+                                child: loadIcon(16),
+                              ),
+                              Offstage(
+                                  offstage: !showTitle,
+                                  child: Text(
+                                    appName, // Adadesk
+                                    style: const TextStyle(fontSize: 13),
+                                  ).marginOnly(left: 2))
+                            ]).marginOnly(
+                              left: 5,
+                              right: 10,
+                            ),
                     ),
                     Expanded(
                         child: Listener(
@@ -765,6 +775,10 @@ class WindowActionPanelState extends State<WindowActionPanel> {
 
   @override
   Widget build(BuildContext context) {
+    // Adadesk: the buttons fill the higher title bar of the main window.
+    final boxSize = widget.tabController.tabType == DesktopTabType.main
+        ? kAdaTitleBarHeight
+        : _kTabBarHeight - 1;
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
@@ -786,6 +800,7 @@ class WindowActionPanelState extends State<WindowActionPanel> {
                 ActionIcon(
                   message: 'Minimize',
                   icon: IconFont.min,
+                  boxSize: boxSize,
                   onTap: () {
                     if (widget.isMainWindow) {
                       windowManager.minimize();
@@ -803,6 +818,7 @@ class WindowActionPanelState extends State<WindowActionPanel> {
                       icon: stateGlobal.isMaximized.isTrue
                           ? IconFont.restore
                           : IconFont.max,
+                      boxSize: boxSize,
                       onTap: bind.isIncomingOnly() && isInHomePage()
                           ? null
                           : _toggleMaximize,
@@ -812,6 +828,7 @@ class WindowActionPanelState extends State<WindowActionPanel> {
                 ActionIcon(
                   message: 'Close',
                   icon: IconFont.close,
+                  boxSize: boxSize,
                   onTap: () async {
                     final res = await widget.onClose?.call() ?? true;
                     if (res) {
@@ -961,9 +978,16 @@ class _ListView extends StatelessWidget {
   /// Conditions:
   /// - hide single item when only has one item (home) on [DesktopTabPage].
   bool isHideSingleItem() {
-    return state.value.tabs.length == 1 &&
-            controller.tabType == DesktopTabType.main ||
-        controller.tabType == DesktopTabType.install;
+    // Adadesk: the main window always shows its tabs.
+    return controller.tabType == DesktopTabType.install;
+  }
+
+  // Adadesk: "Ana sayfa" as in the design; RustDesk's Turkish says "Ana Sayfa".
+  static String _adaTabLabel(String label) {
+    final s = AdaStrings.current;
+    if (s.isTurkish && label == kTabLabelHomePage) return s.home;
+    if (s.isTurkish && label == kTabLabelSettingPage) return s.settings;
+    return translate(label);
   }
 
   onVisibilityChanged(VisibilityInfo info) {
@@ -994,38 +1018,58 @@ class _ListView extends StatelessWidget {
                 final label = labelGetter == null
                     ? Rx<String>(tab.label)
                     : labelGetter!(tab.label);
+                onClose() {
+                  if (tab.onTabCloseButton != null) {
+                    tab.onTabCloseButton!();
+                  } else {
+                    controller.remove(index);
+                  }
+                }
+
+                onTap() {
+                  controller.jumpTo(index);
+                  tab.onTap?.call();
+                }
+
                 final child = VisibilityDetector(
                   key: ValueKey(tab.key),
                   onVisibilityChanged: onVisibilityChanged,
-                  child: _Tab(
-                    key: ValueKey(tab.key),
-                    index: index,
-                    tabInfoKey: tab.key,
-                    label: label,
-                    tabType: controller.tabType,
-                    selectedIcon: tab.selectedIcon,
-                    unselectedIcon: tab.unselectedIcon,
-                    closable: tab.closable,
-                    selected: state.value.selected,
-                    onClose: () {
-                      if (tab.onTabCloseButton != null) {
-                        tab.onTabCloseButton!();
-                      } else {
-                        controller.remove(index);
-                      }
-                    },
-                    onTap: () {
-                      controller.jumpTo(index);
-                      tab.onTap?.call();
-                    },
-                    tabBuilder: tabBuilder,
-                    tabMenuBuilder: tabMenuBuilder,
-                    maxLabelWidth: maxLabelWidth,
-                    selectedTabBackgroundColor: selectedTabBackgroundColor ??
-                        MyTheme.tabbar(context).selectedTabBackgroundColor,
-                    unSelectedTabBackgroundColor: unSelectedTabBackgroundColor,
-                    selectedBorderColor: selectedBorderColor,
-                  ),
+                  child: controller.tabType == DesktopTabType.main
+                      ? Center(
+                          widthFactor: 1,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: AdaTitleTab(
+                              label: _adaTabLabel(label.value),
+                              selected: index == state.value.selected,
+                              onTap: onTap,
+                              onClose: tab.closable ? onClose : null,
+                            ),
+                          ),
+                        )
+                      : _Tab(
+                          key: ValueKey(tab.key),
+                          index: index,
+                          tabInfoKey: tab.key,
+                          label: label,
+                          tabType: controller.tabType,
+                          selectedIcon: tab.selectedIcon,
+                          unselectedIcon: tab.unselectedIcon,
+                          closable: tab.closable,
+                          selected: state.value.selected,
+                          onClose: onClose,
+                          onTap: onTap,
+                          tabBuilder: tabBuilder,
+                          tabMenuBuilder: tabMenuBuilder,
+                          maxLabelWidth: maxLabelWidth,
+                          selectedTabBackgroundColor:
+                              selectedTabBackgroundColor ??
+                                  MyTheme.tabbar(context)
+                                      .selectedTabBackgroundColor,
+                          unSelectedTabBackgroundColor:
+                              unSelectedTabBackgroundColor,
+                          selectedBorderColor: selectedBorderColor,
+                        ),
                 );
                 return GestureDetector(
                   onPanStart: (e) {},
@@ -1442,7 +1486,8 @@ class _TabDropDownButtonState extends State<_TabDropDownButton> {
 }
 
 bool _showTabBarBottomDivider(DesktopTabType tabType) {
-  return tabType == DesktopTabType.main || tabType == DesktopTabType.install;
+  // Adadesk: no line under the title bar of the main window.
+  return tabType == DesktopTabType.install;
 }
 
 class TabbarTheme extends ThemeExtension<TabbarTheme> {
@@ -1469,29 +1514,30 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
       required this.closeHoverColor,
       required this.selectedTabBackgroundColor});
 
+  // Adadesk: palette of adadesk/theme.dart.
   static const light = TabbarTheme(
-      selectedTabIconColor: MyTheme.accent,
-      unSelectedTabIconColor: Color.fromARGB(255, 162, 203, 241),
-      selectedTextColor: Colors.black,
-      unSelectedTextColor: Color.fromARGB(255, 112, 112, 112),
-      selectedIconColor: Color.fromARGB(255, 26, 26, 26),
-      unSelectedIconColor: Color.fromARGB(255, 96, 96, 96),
-      dividerColor: Color.fromARGB(255, 238, 238, 238),
-      hoverColor: Colors.white54,
-      closeHoverColor: Colors.white,
-      selectedTabBackgroundColor: Colors.white54);
+      selectedTabIconColor: AdaBrand.deniz,
+      unSelectedTabIconColor: Color(0xFF6F7D89),
+      selectedTextColor: Color(0xFF0F2233),
+      unSelectedTextColor: Color(0xFF5B6B79),
+      selectedIconColor: Color(0xFF0F2233),
+      unSelectedIconColor: Color(0xFF5B6B79),
+      dividerColor: Color(0xFFD9E0E4),
+      hoverColor: Color(0xFFF1F5F5),
+      closeHoverColor: Color(0xFFD9E0E4),
+      selectedTabBackgroundColor: Color(0xFFE8F7F5));
 
   static const dark = TabbarTheme(
-      selectedTabIconColor: MyTheme.accent,
-      unSelectedTabIconColor: Color.fromARGB(255, 30, 65, 98),
-      selectedTextColor: Colors.white,
-      unSelectedTextColor: Color.fromARGB(255, 192, 192, 192),
-      selectedIconColor: Color.fromARGB(255, 192, 192, 192),
-      unSelectedIconColor: Color.fromARGB(255, 255, 255, 255),
-      dividerColor: Color.fromARGB(255, 64, 64, 64),
-      hoverColor: Colors.black26,
-      closeHoverColor: Colors.black,
-      selectedTabBackgroundColor: Colors.black26);
+      selectedTabIconColor: AdaBrand.turkuaz,
+      unSelectedTabIconColor: Color(0xFF8FA2B0),
+      selectedTextColor: Color(0xFFEAF2F4),
+      unSelectedTextColor: Color(0xFF9DB0BD),
+      selectedIconColor: Color(0xFFEAF2F4),
+      unSelectedIconColor: Color(0xFF9DB0BD),
+      dividerColor: Color(0xFF21405A),
+      hoverColor: Color(0xFF183349),
+      closeHoverColor: Color(0xFF21405A),
+      selectedTabBackgroundColor: Color(0xFF183349));
 
   @override
   ThemeExtension<TabbarTheme> copyWith({

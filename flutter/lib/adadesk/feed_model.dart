@@ -79,6 +79,11 @@ class AdaFeed {
     final first = news.take(3 - adCount).toList();
     return [...first, ...ads.take(3 - first.length)];
   }
+
+  /// One news and one ad, for when there is only room for two.
+  List<AdaFeedItem> get shortHighlights => news.isEmpty || ads.isEmpty
+      ? highlights.take(2).toList()
+      : [news.first, ads.first];
 }
 
 /// Null when the body is not a schema 2 feed at all.

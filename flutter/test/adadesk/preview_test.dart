@@ -178,38 +178,40 @@ class _Home extends StatelessWidget {
               : showUpdate
                   ? AdaInfoCard.update(version: '1.5.5.2', onDownload: _nothing)
                   : null,
-          connect: AdaConnectCard(
-            field: _Field(text: number),
-            onConnect: number.isEmpty ? null : _nothing,
-            onMore: (_) {},
-          ),
-          peers: AdaPeersSection(
-            actions: [
-              AdaIconButton(
-                  icon: Icons.search_rounded,
-                  tooltip: s.search,
-                  onTap: _nothing),
-              AdaIconButton(
-                  icon: Icons.grid_view_rounded,
-                  tooltip: s.view,
-                  onTap: _nothing),
-            ],
-            tabs: AdaSegmented<int>(
-              expand: false,
-              outlined: true,
-              segments: [
-                AdaSegment(0, s.recent),
-                AdaSegment(1, s.favorites),
-                AdaSegment(2, s.discovered),
-              ],
-              selected: 0,
-              onChanged: (_) {},
+          center: AdaHomeCenter(
+            connect: AdaConnectCard(
+              field: _Field(text: number),
+              onConnect: number.isEmpty ? null : _nothing,
+              onMore: (_) {},
             ),
-            child: bare
-                ? const AdaPeersEmpty()
-                : AdaPeerGrid(children: [
-                    for (final p in previewPeers) _peer(p),
-                  ]),
+            peers: AdaPeersSection(
+              actions: [
+                AdaIconButton(
+                    icon: Icons.search_rounded,
+                    tooltip: s.search,
+                    onTap: _nothing),
+                AdaIconButton(
+                    icon: Icons.grid_view_rounded,
+                    tooltip: s.view,
+                    onTap: _nothing),
+              ],
+              tabs: AdaSegmented<int>(
+                expand: false,
+                outlined: true,
+                segments: [
+                  AdaSegment(0, s.recent),
+                  AdaSegment(1, s.favorites),
+                  AdaSegment(2, s.discovered),
+                ],
+                selected: 0,
+                onChanged: (_) {},
+              ),
+              child: bare
+                  ? const AdaPeersEmpty()
+                  : AdaPeerGrid(children: [
+                      for (final p in previewPeers) _peer(p),
+                    ]),
+            ),
           ),
           panel: (_) => KktcPanel(
               feed: feed,
@@ -220,7 +222,8 @@ class _Home extends StatelessWidget {
               now: previewNow),
           banner: (_) =>
               KktcBanner(announcement: feed.announcement, onOpen: _open),
-          smallCard: (_) => KktcSmallCard(feed: feed, onOpen: _open),
+          smallCard: (_, compact) =>
+              KktcSmallCard(feed: feed, onOpen: _open, compact: compact),
         ),
       ),
     ]);
@@ -547,8 +550,26 @@ void main() {
             matching: find.byType(Scrollable)))
         .position
         .maxScrollExtent;
-    await _shoot(tester, 'ana-kurulum-800x560', const Size(800, 560),
+    const small = Size(800, 560);
+    await _shoot(tester, 'ana-kurulum-800x560', small,
         const _Home(number: '148 302 577', showInstall: true));
+    expect(hidden(), 0);
+    // The smallest window still shows everything, in short.
+    for (final (name, brightness) in const [
+      ('acik', Brightness.light),
+      ('koyu', Brightness.dark)
+    ]) {
+      await _shoot(tester, 'ana-kurulum-parola-$name-800x560', small,
+          const _Home(showInstall: true, showPassword: true),
+          brightness: brightness);
+      expect(hidden(), 0);
+      final card =
+          find.byWidgetPredicate((w) => w is KktcSmallCard && w.compact);
+      expect(tester.getBottomLeft(card).dy, lessThanOrEqualTo(560 - 16));
+    }
+    // Lower than the window may become.
+    await _shoot(tester, 'ek-cok-alcak-800x480', const Size(800, 480),
+        const _Home(showInstall: true, showPassword: true));
     expect(hidden(), greaterThan(0));
     // The sizes of the design have room for the password row and a card.
     await _shoot(tester, 'ana-kurulum-1180x740', normal,
@@ -571,6 +592,9 @@ void main() {
       (tester) async {
     await _shoot(tester, 'ana-kurum-1180x740', normal,
         const _Home(kktcEnabled: false, number: '148 302 577'));
+    await _shoot(tester, 'ana-kurum-koyu-1180x740', normal,
+        const _Home(kktcEnabled: false, number: '148 302 577'),
+        brightness: Brightness.dark);
     expect(find.byType(KktcPanel), findsNothing);
     expect(find.byType(KktcBanner), findsNothing);
     expect(find.byType(KktcSmallCard), findsNothing);
@@ -663,7 +687,11 @@ void main() {
       final wide = width >= 1120;
       expect(find.byType(KktcPanel), wide ? findsOneWidget : findsNothing);
       expect(find.byType(KktcBanner), wide ? findsOneWidget : findsNothing);
-      expect(find.byType(KktcSmallCard), wide ? findsNothing : findsOneWidget);
+      // Both sizes are laid out, one is shown.
+      expect(
+          find.byType(KktcSmallCard), wide ? findsNothing : findsNWidgets(2));
+      expect(find.byType(KktcSmallCard).hitTestable(),
+          wide ? findsNothing : findsOneWidget);
       expect(tester.getSize(find.byType(AdaSeaPanel)).width,
           width < 900 ? 260 : 300);
     }

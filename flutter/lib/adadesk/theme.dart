@@ -22,8 +22,11 @@ class AdaBrand {
   static const seaGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF0B7A75), Color(0xFF0E9088), Color(0xFF17B3A6)],
+    colors: [Color(0xFF086A66), Color(0xFF0B7A75), Color(0xFF0E8A82)],
   );
+
+  /// Dark glass on the sea panel: 38 % at rest, 50 % when hovered.
+  static const seaGlass = Color(0xFF043C39);
 
   static const statusReady = Color(0xFF4ADE80);
   static const statusConnecting = Color(0xFFFACC15);
@@ -57,7 +60,7 @@ const String kAdaFontFamily = 'Manrope';
 const List<String> kAdaFontFallback = ['Segoe UI', 'Arial'];
 
 /// The one place text styles are made. [weight] is 500, 600, 700 or 800.
-TextStyle adaText(double size, int weight, Color color,
+TextStyle adaText(double size, int weight, Color? color,
     {double height = 1.3, bool tabular = false}) {
   return TextStyle(
     fontFamily: kAdaFontFamily,
@@ -94,6 +97,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     required this.onPrimary,
     required this.onPrimaryDisabled,
     required this.link,
+    required this.kktcText,
     required this.iconBox,
     required this.iconBoxIcon,
     required this.adBox,
@@ -135,6 +139,9 @@ class AdaColors extends ThemeExtension<AdaColors> {
   final Color onPrimary;
   final Color onPrimaryDisabled;
   final Color link;
+
+  /// Orange as text on a card ("Tümünü gör" of the small card).
+  final Color kktcText;
   final Color iconBox;
   final Color iconBoxIcon;
 
@@ -157,7 +164,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     line: Color(0xFFD9E0E4),
     text: AdaBrand.gece,
     text2: Color(0xFF5B6B79),
-    text3: Color(0xFF8A97A3),
+    text3: Color(0xFF6F7D89),
     brandText: AdaBrand.lacivert,
     primary: AdaBrand.deniz,
     primaryHover: AdaBrand.denizHover,
@@ -166,6 +173,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     onPrimary: Color(0xFFFFFFFF),
     onPrimaryDisabled: Color(0xFFFFFFFF),
     link: AdaBrand.deniz,
+    kktcText: Color(0xFFC4520F),
     iconBox: AdaBrand.buz,
     iconBoxIcon: AdaBrand.deniz,
     adBox: Color(0xFFFDEEE5),
@@ -187,15 +195,16 @@ class AdaColors extends ThemeExtension<AdaColors> {
     line: Color(0xFF21405A),
     text: Color(0xFFEAF2F4),
     text2: Color(0xFF9DB0BD),
-    text3: Color(0xFF8AA0AE),
+    text3: Color(0xFF8FA2B0),
     brandText: Color(0xFFFFFFFF),
     primary: Color(0xFF14A89C),
     primaryHover: AdaBrand.turkuaz,
-    primaryPressed: Color(0xFF0E9088),
+    primaryPressed: Color(0xFF11998E),
     primaryDisabled: Color(0xFF21405A),
-    onPrimary: Color(0xFFFFFFFF),
+    onPrimary: AdaBrand.gece,
     onPrimaryDisabled: Color(0xFF7C92A1),
     link: AdaBrand.turkuaz,
+    kktcText: AdaBrand.turuncu,
     iconBox: Color(0xFF183349),
     iconBoxIcon: AdaBrand.turkuaz,
     adBox: Color(0xFF3A2E33),
@@ -268,7 +277,9 @@ WidgetStateProperty<Color?> _fill(
       return normal;
     });
 
-const _buttonPadding = EdgeInsets.symmetric(horizontal: 18, vertical: 10);
+// The height comes from the minimum size: RustDesk also puts buttons into
+// boxes of 28.
+const _buttonPadding = EdgeInsets.symmetric(horizontal: 18, vertical: 4);
 
 ButtonStyle _buttonBase(AdaColors c, int weight) => ButtonStyle(
       textStyle: WidgetStatePropertyAll(adaText(14, weight, c.text)),
@@ -336,12 +347,13 @@ InputDecorationTheme adaInputDecorationTheme(AdaColors c) {
     hintStyle: adaText(14, 500, c.text3),
     labelStyle: adaText(14, 600, c.text2),
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-    border: border(Colors.transparent),
-    enabledBorder: border(Colors.transparent),
-    disabledBorder: border(Colors.transparent),
-    focusedBorder: border(AdaBrand.turkuaz),
-    errorBorder: border(c.danger),
-    focusedErrorBorder: border(c.danger),
+    // Only `border`, so that a field that sets its own is left alone.
+    border: MaterialStateOutlineInputBorder.resolveWith(
+        (states) => border(states.contains(WidgetState.error)
+            ? c.danger
+            : states.contains(WidgetState.focused)
+                ? AdaBrand.turkuaz
+                : Colors.transparent)),
   );
 }
 
@@ -388,8 +400,10 @@ ThemeData adaThemeData(Brightness brightness,
     error: c.danger,
     surface: c.card,
     onSurface: c.text,
+    // RustDesk's pages put `background` on top of the scaffold colour, for
+    // cards, side lists and tab bars.
     // ignore: deprecated_member_use
-    background: c.page,
+    background: c.card,
     // ignore: deprecated_member_use
     onBackground: c.text,
   );
@@ -422,6 +436,9 @@ ThemeData adaThemeData(Brightness brightness,
       bodySmall: adaText(12, 500, c.text2),
       labelLarge: adaText(14, 700, c.link),
     ),
+    cardTheme: CardTheme(
+        shape: _rounded(AdaRadius.card),
+        shadowColor: c.shadow.withOpacity(0.35)),
     dialogTheme: adaDialogTheme(c),
     tooltipTheme: adaTooltipTheme(c),
     inputDecorationTheme: adaInputDecorationTheme(c),

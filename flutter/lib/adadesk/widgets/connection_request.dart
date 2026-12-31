@@ -30,7 +30,7 @@ class AdaRequestHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final white80 = Colors.white.withOpacity(0.80);
+    final white92 = Colors.white.withOpacity(0.92);
     final trimmed = name.trim();
     // Only "i" needs care: its capital depends on the language.
     var initial = trimmed.isEmpty ? '?' : trimmed.characters.first;
@@ -66,7 +66,7 @@ class AdaRequestHeader extends StatelessWidget {
               Text(number,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: adaText(13, 600, white80, tabular: true)),
+                  style: adaText(13, 600, white92, tabular: true)),
               if (status != null) ...[
                 const SizedBox(height: 4),
                 DefaultTextStyle(
