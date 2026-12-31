@@ -23,6 +23,20 @@ pub const MAX_REDIRECTS: usize = 3;
 /// Seconds between two automatic attempts to install the same version.
 pub const ATTEMPT_INTERVAL: i64 = 6 * 60 * 60;
 
+/// Hours until the next check after `failures` in a row that may pass by themselves: a broken
+/// download, a site in the middle of a release. Longer each time, since every try may fetch the
+/// whole setup file again.
+pub fn hours_after(failures: u32) -> u64 {
+    match failures {
+        0 | 1 => 1,
+        2 => 2,
+        3 => 4,
+        4 => 8,
+        5 => 16,
+        _ => 24,
+    }
+}
+
 const SETUP_PREFIX: &str = "adadesk-";
 const SETUP_SUFFIX: &str = ".exe";
 
@@ -487,6 +501,13 @@ mod tests {
         assert!(may_attempt(last(now - ATTEMPT_INTERVAL), "1.5.5.4", now));
         assert!(may_attempt(last(now), "1.5.5.5", now));
         assert!(may_attempt(last(now + 60), "1.5.5.4", now));
+    }
+
+    #[test]
+    fn test_pause_after_failures() {
+        let hours: Vec<_> = (0..8).map(hours_after).collect();
+        assert_eq!(hours, [1, 1, 2, 4, 8, 16, 24, 24]);
+        assert_eq!(hours_after(u32::MAX), 24);
     }
 
     #[test]

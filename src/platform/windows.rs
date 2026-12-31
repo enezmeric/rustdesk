@@ -1527,6 +1527,22 @@ pub fn copy_exe_cmd(src_exe: &str, exe: &str, path: &str) -> ResultType<String> 
     ))
 }
 
+/// Adadesk: `copy_exe_cmd` for an update that nobody watches. With /C, XCOPY leaves out a file that is
+/// still locked and yet reports success, and the installation stays half old, half new. Without it
+/// XCOPY stops there and fails, so it is tried again for about 20 seconds. If that does not help,
+/// whatever can be copied is copied, and `ADADESK_NOT_COPIED` stays set for the end of the script.
+/// No `goto`: it can miss its label in a UTF-8 script.
+fn copy_exe_again_cmd(src_exe: &str, exe: &str, path: &str) -> ResultType<String> {
+    let copy = copy_raw_cmd(src_exe, exe, path)?;
+    let copy_or_fail = copy.replace(" /C ", " ");
+    let copy_again = format!(
+        "set \"ADADESK_NOT_COPIED=1\"
+for /L %%i in (1,1,10) do if defined ADADESK_NOT_COPIED ({copy_or_fail} && set \"ADADESK_NOT_COPIED=\" || ping -n 3 127.0.0.1 > nul)
+if defined ADADESK_NOT_COPIED {copy}"
+    );
+    Ok(copy_exe_cmd(src_exe, exe, path)?.replacen(&copy, &copy_again, 1))
+}
+
 #[inline]
 pub fn rename_exe_cmd(src_exe: &str, path: &str) -> ResultType<String> {
     let src_exe_filename = PathBuf::from(src_exe)
@@ -3696,13 +3712,15 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     // There's should be 4 processes running: service, server, tray and main window.
     // But only 2 processes are shown in the tasklist.
     //
-    // Adadesk: `ping` waits two seconds. XCOPY /C goes on after a file that is still locked by a
-    // process just killed, and the installation would be half old, half new.
+    // Adadesk: `ping` waits two seconds for the files of the processes just killed. The broker runs
+    // from the same folder. If a file could not be replaced the service is started all the same, but
+    // the script fails, so that it is in the log.
     let cmds = format!(
         "
 chcp 65001
 sc stop {app_name}
 taskkill /F /IM {app_name}.exe{filter}
+taskkill /F /IM {broker_exe}
 ping -n 3 127.0.0.1 > nul
 {reg_cmd}
 {copy_exe}
@@ -3712,9 +3730,11 @@ ping -n 3 127.0.0.1 > nul
 {uninstall_printer_cmd}
 {install_printer_cmd}
 {sleep}
+if defined ADADESK_NOT_COPIED exit /b 1
     ",
         app_name = app_name,
-        copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
+        broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
+        copy_exe = copy_exe_again_cmd(&src_exe, &exe, &path)?,
         rename_exe = rename_exe_cmd(&src_exe, &path)?,
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
         sleep = if debug { "timeout 300" } else { "" },

@@ -18,6 +18,9 @@ const String kAdaAutoUpdateOption = 'kendiliginden-guncelle';
 /// Key of `mainGetCommon` and `mainSetCommon`.
 const String _kKey = 'adadesk-update';
 
+/// The reason `SESSION` in update.rs.
+const String kAdaUpdateSession = 'session';
+
 /// The names are those of `Stage` in update.rs.
 enum AdaUpdateStage {
   idle,
@@ -48,6 +51,11 @@ class AdaUpdateStatus {
           true,
         _ => false,
       };
+
+  /// The user has opened a session since pressing the button, which the update
+  /// would close. It is ready, so the card offers it again.
+  bool get asksAgain =>
+      stage == AdaUpdateStage.error && error == kAdaUpdateSession;
 
   /// Null when the service has not given a status, so there is nobody who could
   /// install the update.

@@ -103,9 +103,22 @@ struct Failure {
     detail: String,
     /// There was no connection: worth another try before the next day.
     offline: bool,
+    /// It was the site or the way there, which may be over soon: the same, but less often each time.
+    is_passing: bool,
+}
+
+impl Failure {
+    fn passing(self) -> Self {
+        Self {
+            is_passing: true,
+            ..self
+        }
+    }
 }
 
 const CONNECTED: &str = "connected";
+/// The user has opened a session of their own since asking for the update, which would end it.
+const SESSION: &str = "session";
 const NETWORK: &str = "network";
 const SIGNATURE: &str = "signature";
 const NOTHING_NEW: &str = "none";
@@ -120,6 +133,7 @@ fn failure(reason: &'static str, detail: impl std::fmt::Display) -> Failure {
         reason,
         detail: detail.to_string(),
         offline: false,
+        is_passing: false,
     }
 }
 
@@ -131,6 +145,8 @@ struct State {
     error: &'static str,
     /// The user has pressed the button and this has not been dealt with yet.
     wanted: bool,
+    /// There were sessions of the user's own already then, and the main window has asked about them.
+    may_end_sessions: bool,
     last_request: Option<Instant>,
 }
 
@@ -141,6 +157,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     version: String::new(),
     error: "",
     wanted: false,
+    may_end_sessions: false,
     last_request: None,
 });
 static REQUESTS: OnceLock<Sender<()>> = OnceLock::new();
@@ -214,6 +231,7 @@ fn ask(sender: &Sender<()>) {
     if state.stage.is_busy() {
         // The running job goes on and then installs without waiting for a quiet moment.
         state.wanted = true;
+        state.may_end_sessions = has_own_sessions();
         return;
     }
     let refusal = if is_site_off() {
@@ -236,6 +254,7 @@ fn ask(sender: &Sender<()>) {
     log::info!("Adadesk update: requested by the user");
     state.set(Stage::Checking);
     state.wanted = true;
+    state.may_end_sessions = has_own_sessions();
     state.last_request = Some(Instant::now());
     if sender.send(()).is_err() {
         state.set_error(INSTALL);
@@ -255,10 +274,16 @@ fn is_connected() -> bool {
     !crate::Connection::alive_conns().is_empty()
 }
 
+/// The user of this computer is connected to another one.
+fn has_own_sessions() -> bool {
+    !crate::updater::has_no_controlling_conns()
+}
+
 fn work(requests: Receiver<()>) {
     remove_setups(|version| !release::is_newer(version, super::version()));
     let mut next_check = Instant::now() + random(2 * MINUTE, 10 * MINUTE);
     let mut ready: Option<Release> = None;
+    let mut failures = 0;
     loop {
         let mut wait = next_check.saturating_duration_since(Instant::now());
         if ready.is_some() {
@@ -280,11 +305,15 @@ fn work(requests: Receiver<()>) {
             match prepare() {
                 Ok(release) => {
                     ready = release;
+                    failures = 0;
                     next_check = Instant::now() + random(22 * HOUR, 26 * HOUR);
                 }
                 Err(err) => {
                     let pause = if err.offline {
                         HOUR
+                    } else if err.is_passing {
+                        failures += 1;
+                        HOUR * release::hours_after(failures) as u32
                     } else {
                         random(22 * HOUR, 26 * HOUR)
                     };
@@ -298,7 +327,7 @@ fn work(requests: Receiver<()>) {
             end(None);
             continue;
         };
-        let wanted = {
+        let (wanted, may_end_sessions) = {
             let mut state = state();
             let wanted = std::mem::take(&mut state.wanted);
             state.set(if wanted {
@@ -306,15 +335,19 @@ fn work(requests: Receiver<()>) {
             } else {
                 Stage::Waiting
             });
-            wanted
+            (wanted, state.may_end_sessions)
         };
-        if let Err(err) = install(release, wanted) {
+        if let Err(err) = install(release, wanted, may_end_sessions) {
             if err.reason == FILE {
                 ready = None;
                 next_check = next_check.min(Instant::now() + HOUR);
             }
             if wanted {
-                state().wanted = true; // so that the main window gets to see it
+                let mut state = state();
+                state.wanted = true; // so that the main window gets to see it
+                if err.reason == SESSION {
+                    state.last_request = None; // the answer to the question is not a second try
+                }
             }
             end(Some(err));
         }
@@ -349,7 +382,7 @@ fn prepare() -> Result<Option<Release>, Failure> {
     open_url(release::RELEASE_URL)?
         .take(release::MAX_RELEASE_BYTES + 1)
         .read_to_end(&mut body)
-        .map_err(|err| failure(NETWORK, err))?;
+        .map_err(|err| failure(NETWORK, err).passing())?;
     let release =
         Release::parse(&body, release::PUBLIC_KEY).map_err(|err| failure(SIGNATURE, err))?;
     let current = super::version();
@@ -379,7 +412,8 @@ fn prepare() -> Result<Option<Release>, Failure> {
         return Err(err);
     }
     state().set(Stage::Verifying);
-    open_verified(&path, &release)?;
+    // Between two releases the site may for a moment give the file of one and the digest of the other.
+    open_verified(&path, &release).map_err(Failure::passing)?;
     log::info!(
         "Adadesk update: {} is downloaded and verified",
         path.display()
@@ -415,7 +449,7 @@ fn follow(url: &str, tls_type: TlsType) -> Result<Response, Failure> {
             .send()
             .map_err(|err| Failure {
                 offline: err.is_connect() || err.is_timeout(),
-                ..failure(NETWORK, err)
+                ..failure(NETWORK, err).passing()
             })?;
         // Without a usable proxy setting the client is a default one, which follows by itself.
         if !release::is_same_url(&url, response.url()) {
@@ -426,7 +460,12 @@ fn follow(url: &str, tls_type: TlsType) -> Result<Response, Failure> {
             return Ok(response);
         }
         if !status.is_redirection() {
-            return Err(failure(NETWORK, format!("{url} answered {status}")));
+            let err = failure(NETWORK, format!("{url} answered {status}"));
+            return Err(if status.is_server_error() {
+                err.passing()
+            } else {
+                err
+            });
         }
         let location = response
             .headers()
@@ -457,7 +496,7 @@ fn download(path: &Path, release: &Release) -> Result<(), Failure> {
     loop {
         let count = response
             .read(&mut buffer)
-            .map_err(|err| failure(NETWORK, err))?;
+            .map_err(|err| failure(NETWORK, err).passing())?;
         if count == 0 {
             break;
         }
@@ -520,7 +559,7 @@ fn is_reparse_point(metadata: &fs::Metadata) -> bool {
 
 /// Starts the setup with `--update`. Unless the user `wanted` it, only while nobody would notice.
 /// Returns without an error when it is not the time yet; on success this process is ended.
-fn install(release: &Release, wanted: bool) -> Result<(), Failure> {
+fn install(release: &Release, wanted: bool, may_end_sessions: bool) -> Result<(), Failure> {
     let folder = folder().map_err(|err| failure(DISK, err))?;
     if !wanted && !is_quiet_moment(&folder, release) {
         return Ok(());
@@ -531,6 +570,10 @@ fn install(release: &Release, wanted: bool) -> Result<(), Failure> {
     if wanted {
         if is_connected() {
             return Err(failure(CONNECTED, "somebody is connected"));
+        }
+        // The download may have taken half an hour since the button was pressed.
+        if !may_end_sessions && has_own_sessions() {
+            return Err(failure(SESSION, "the user has opened a session meanwhile"));
         }
     } else if !is_quiet_moment(&folder, release) {
         return Ok(());

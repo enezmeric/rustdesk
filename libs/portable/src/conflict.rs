@@ -13,8 +13,12 @@ use winapi::{
         windef::HWND,
     },
     um::{
-        handleapi::CloseHandle,
+        handleapi::{CloseHandle, INVALID_HANDLE_VALUE},
         processthreadsapi::OpenProcess,
+        tlhelp32::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
+        },
         winbase::QueryFullProcessImageNameW,
         winnls::GetUserDefaultUILanguage,
         winnt::PROCESS_QUERY_LIMITED_INFORMATION,
@@ -81,23 +85,64 @@ pub fn warn_unpack_failed() {
 
 /// Whether a program file in `dir` is both in use and another one than ours.
 fn is_in_the_way(reader: &BinaryReader, dir: &Path) -> bool {
+    let mut is_running = None;
     reader.files.iter().any(|file| {
         let name = file.path.to_lowercase();
         (name.ends_with(".exe") || name.ends_with(".dll"))
-            && is_in_use(&dir.join(&file.path))
+            && match access(&dir.join(&file.path)) {
+                Access::Free => false,
+                Access::InUse => true,
+                Access::Denied => *is_running.get_or_insert_with(|| is_program_running(dir)),
+            }
             && !file.is_written(dir)
     })
 }
 
-fn is_in_use(path: &Path) -> bool {
-    // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION, ERROR_USER_MAPPED_FILE
-    const IN_USE: [i32; 4] = [5, 32, 33, 1224];
+enum Access {
+    Free,
+    InUse,
+    /// Read-only or without the rights to it, which says nothing about a program being open.
+    Denied,
+}
+
+fn access(path: &Path) -> Access {
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    // ERROR_SHARING_VIOLATION, which a running program gives, ERROR_LOCK_VIOLATION,
+    // ERROR_USER_MAPPED_FILE
+    const IN_USE: [i32; 3] = [32, 33, 1224];
     // Opened only, neither created nor changed.
     match std::fs::OpenOptions::new().write(true).open(path) {
-        Ok(_) => false,
-        Err(err) => err
-            .raw_os_error()
-            .is_some_and(|code| IN_USE.contains(&code)),
+        Ok(_) => Access::Free,
+        Err(err) => match err.raw_os_error() {
+            Some(ERROR_ACCESS_DENIED) => Access::Denied,
+            Some(code) if IN_USE.contains(&code) => Access::InUse,
+            _ => Access::Free,
+        },
+    }
+}
+
+/// Whether any process runs from `dir`.
+fn is_program_running(dir: &Path) -> bool {
+    let Ok(dir) = dir.canonicalize() else {
+        return false;
+    };
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as DWORD;
+        let mut more = Process32FirstW(snapshot, &mut entry);
+        let mut is_running = false;
+        while more != 0 && !is_running {
+            is_running = program_of(entry.th32ProcessID)
+                .and_then(|path| path.canonicalize().ok())
+                .is_some_and(|path| path.starts_with(&dir));
+            more = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+        is_running
     }
 }
 

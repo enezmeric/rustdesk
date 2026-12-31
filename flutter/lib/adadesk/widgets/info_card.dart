@@ -75,7 +75,8 @@ class AdaInfoCard extends StatelessWidget {
       _ => null,
     };
     final isBusy = status?.isBusy == true;
-    final hasFailed = status?.stage == AdaUpdateStage.error;
+    final hasFailed =
+        status?.stage == AdaUpdateStage.error && !status!.asksAgain;
     final canUpdate = status != null && onUpdate != null && !hasFailed;
     return AdaInfoCard(
       key: key,

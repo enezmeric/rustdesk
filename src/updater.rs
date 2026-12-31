@@ -131,12 +131,12 @@ pub fn has_no_active_conns() -> bool {
 }
 
 #[cfg(any(not(target_os = "windows"), feature = "flutter"))]
-fn has_no_controlling_conns() -> bool {
+pub(crate) fn has_no_controlling_conns() -> bool {
     CONTROLLING_SESSION_COUNT.load(Ordering::SeqCst) == 0
 }
 
 #[cfg(not(any(not(target_os = "windows"), feature = "flutter")))]
-fn has_no_controlling_conns() -> bool {
+pub(crate) fn has_no_controlling_conns() -> bool {
     let app_exe = format!("{}.exe", crate::get_app_name().to_lowercase());
     for arg in [
         "--connect",

@@ -55,7 +55,8 @@ void main() {
             .map((m) => m[1]!)
             .where((name) => name != 'guncelleme')
             .toList();
-    expect(reasons, hasLength(9));
+    expect(reasons, hasLength(10));
+    expect(reasons, contains(kAdaUpdateSession));
     for (final s in [AdaStrings.tr, AdaStrings.en]) {
       final texts = {for (final r in reasons) s.updateError(r)};
       expect(texts, hasLength(reasons.length));
@@ -201,6 +202,15 @@ void main() {
         expect(find.text('Bağlantı sürerken güncellenmez.'), findsOneWidget);
         await tester.tap(find.text('Siteden indir'));
         expect(taps, ['site']);
+
+        // Opened while it was downloading: the same button again, which asks.
+        await show(tester, _json('error', error: 'session'),
+            security: security);
+        expect(find.text('Hazır. Kurulursa açtığın bağlantı kapanacak.'),
+            findsOneWidget);
+        expect(find.text('Siteden indir'), findsNothing);
+        await tester.tap(find.text('Güncelle'));
+        expect(taps, ['update']);
       });
     }
 

@@ -109,6 +109,8 @@ class AdaStrings {
   String updateError(String reason) => switch (reason) {
         'connected' => _t('Bağlantı sürerken güncellenmez.',
             'No update while somebody is connected.'),
+        'session' => _t('Hazır. Kurulursa açtığın bağlantı kapanacak.',
+            'Ready. Installing it will close the connection you opened.'),
         'network' => _t('İndirilemedi. İnternet bağlantını denetle.',
             'The download failed. Check your internet connection.'),
         'signature' => _t('Sürüm bilgisi doğrulanamadı, güncelleme yapılmadı.',
