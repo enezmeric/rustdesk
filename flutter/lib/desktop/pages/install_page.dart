@@ -237,22 +237,29 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                         children: [
                           Text(translate('agreement_tip'))
                               .marginOnly(bottom: em),
-                          InkWell(
-                            hoverColor: Colors.transparent,
-                            onTap: () => openAdaUrl(kAdaPrivacyUrl),
-                            child: Tooltip(
-                              message: kAdaPrivacyUrl,
-                              child: Row(children: [
-                                Icon(Icons.launch_outlined, size: 16)
-                                    .marginOnly(right: 5),
-                                Text(
-                                  AdaStrings.current.privacy,
-                                  style: const TextStyle(
-                                      decoration: TextDecoration.underline),
-                                )
-                              ]),
-                            ),
-                          ),
+                          // Adadesk: the licence named above, and the privacy page.
+                          Row(children: [
+                            for (final (label, url) in [
+                              (AdaStrings.current.licenseText, kAdaLicenseUrl),
+                              (AdaStrings.current.privacy, kAdaPrivacyUrl),
+                            ])
+                              InkWell(
+                                hoverColor: Colors.transparent,
+                                onTap: () => openAdaUrl(url),
+                                child: Tooltip(
+                                  message: url,
+                                  child: Row(children: [
+                                    Icon(Icons.launch_outlined, size: 16)
+                                        .marginOnly(right: 5),
+                                    Text(
+                                      label,
+                                      style: const TextStyle(
+                                          decoration: TextDecoration.underline),
+                                    )
+                                  ]),
+                                ),
+                              ).marginOnly(right: 20),
+                          ]),
                         ],
                       )
                     ],

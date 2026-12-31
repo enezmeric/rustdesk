@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 
 import 'package:flutter_hbb/adadesk/app_state.dart';
 import 'package:flutter_hbb/adadesk/feed_client.dart';
+import 'package:flutter_hbb/adadesk/links.dart';
 import 'package:flutter_hbb/adadesk/session_end.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/version.dart';
@@ -83,8 +84,11 @@ class _Bind implements RustdeskImpl {
       case 'isDisableGroupPanel':
         return true;
       case 'mainGetBuildinOption':
-        return const {'hide-server-settings', 'hide-remote-printer-settings'}
-                .contains(args['key'])
+        return const {
+          'hide-server-settings',
+          'hide-websocket-settings',
+          'hide-remote-printer-settings'
+        }.contains(args['key'])
             ? 'Y'
             : '';
       case 'mainIsUsingPublicServer':
@@ -195,7 +199,8 @@ Future<void> _connection(WidgetTester tester, int id,
     {bool authorized = false,
     bool fromSwitch = false,
     bool file = false,
-    String name = 'İpek Şahin'}) async {
+    String name = 'İpek Şahin',
+    String avatar = ''}) async {
   gFFI.serverModel.addConnection({
     'client': jsonEncode({
       'id': id,
@@ -204,6 +209,7 @@ Future<void> _connection(WidgetTester tester, int id,
       'is_view_camera': false,
       'port_forward': '',
       'name': name,
+      'avatar': avatar,
       'peer_id': '148302577',
       'keyboard': true,
       'clipboard': true,
@@ -649,6 +655,7 @@ void main() {
         if (page == 'Ağ') {
           expect(find.textContaining('Sunucu'), findsNothing);
           expect(find.textContaining('Socks5'), findsOneWidget);
+          expect(find.textContaining('WebSocket'), findsNothing);
           changeSocks5Proxy();
           await _settle(tester);
           await _save(tester, boundary, 'gercek-vekil-$name');
@@ -742,6 +749,7 @@ void main() {
       await _connection(tester, 1);
       expect(tester.takeException(), isNull);
       expect(find.text('148 302 577'), findsOneWidget);
+      expect(find.text('İ'), findsOneWidget);
       await _save(tester, boundary, 'gercek-istek-$name');
       _bind.calls.clear();
       await tester.tap(find.text('Reddet'));
@@ -846,6 +854,29 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('connection window, picture of the other side', (tester) async {
+    desktopType = DesktopType.cm;
+    addTearDown(() => desktopType = null);
+    AdaCmSessionEnd.instance = AdaCmSessionEnd(
+        newFeed: _newFeed, pollInterval: const Duration(milliseconds: 10));
+    await _pump(tester, const Size(300, 490), Brightness.light,
+        home: const DesktopServerPage());
+    // An address is not fetched, a broken picture is not left empty.
+    for (final (id, avatar) in const [
+      (21, 'http://192.0.2.1/a.png'),
+      (22, 'data:image/png;base64,AAAA')
+    ]) {
+      await _connection(tester, id, avatar: avatar);
+      expect(
+          find.byWidgetPredicate((w) => w is Image && w.image is NetworkImage),
+          findsNothing);
+      expect(find.text('İ').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _disconnected(tester, id);
+    }
+    await _close(tester);
+  });
+
   testWidgets('setup window', (tester) async {
     for (final (name, brightness) in const [
       ('acik', Brightness.light),
@@ -854,6 +885,8 @@ void main() {
       await _pump(tester, const Size(800, 600), brightness,
           name: 'gercek-kurulum-$name', home: const InstallPage());
       expect(tester.takeException(), isNull);
+      expect(find.byTooltip(kAdaLicenseUrl), findsOneWidget);
+      expect(find.byTooltip(kAdaPrivacyUrl), findsOneWidget);
       await _close(tester);
     }
   });

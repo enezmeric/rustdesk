@@ -18,8 +18,9 @@ class AdaRequestHeader extends StatelessWidget {
   final String name;
   final String number;
 
-  /// The app's own avatar at 44 px, instead of the first letter.
-  final Widget? avatar;
+  /// The app's own avatar at 44 px. Given the first letter, for when there is no
+  /// picture or it cannot be drawn.
+  final Widget? Function(Widget initial)? avatar;
 
   /// Slot under the number: the app's state line and running time. Its text is
   /// white by default.
@@ -37,6 +38,14 @@ class AdaRequestHeader extends StatelessWidget {
     initial = initial == 'i' && AdaStrings.current.isTurkish
         ? 'İ'
         : initial.toUpperCase();
+    final letter = Container(
+      width: 44,
+      height: 44,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.18), shape: BoxShape.circle),
+      child: Text(initial, style: adaText(18, 800, Colors.white)),
+    );
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -44,16 +53,7 @@ class AdaRequestHeader extends StatelessWidget {
         borderRadius: BorderRadius.circular(AdaRadius.card),
       ),
       child: Row(children: [
-        avatar ??
-            Container(
-              width: 44,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.18),
-                  shape: BoxShape.circle),
-              child: Text(initial, style: adaText(18, 800, Colors.white)),
-            ),
+        avatar?.call(letter) ?? letter,
         const SizedBox(width: 12),
         Expanded(
           child: Column(

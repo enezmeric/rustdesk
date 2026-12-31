@@ -18,6 +18,7 @@ import '../mobile/pages/server_page.dart';
 import '../mobile/widgets/android_file_transfer_setup.dart';
 import '../utils/android_documents.dart';
 import 'model.dart';
+import '../adadesk/links.dart';
 import '../adadesk/session_end.dart';
 
 const kLoginDialogTag = "LOGIN";
@@ -850,7 +851,7 @@ class Client {
     isTerminal = json['is_terminal'] ?? false;
     portForward = json['port_forward'];
     name = json['name'];
-    avatar = json['avatar'] ?? '';
+    avatar = adaPeerAvatar(json['avatar'] ?? ''); // Adadesk: no web address
     peerId = json['peer_id'];
     keyboard = json['keyboard'];
     clipboard = json['clipboard'];

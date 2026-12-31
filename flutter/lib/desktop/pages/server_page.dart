@@ -508,7 +508,8 @@ class _CmHeaderState extends State<_CmHeader>
     return AdaRequestHeader(
       name: client.name,
       number: formatID(client.peerId),
-      avatar: buildAvatarWidget(avatar: client.avatar, size: 44),
+      avatar: (initial) =>
+          buildAvatarWidget(avatar: client.avatar, size: 44, fallback: initial),
       status: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

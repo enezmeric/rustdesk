@@ -13,6 +13,10 @@ pub const OFFICIAL_UPDATES: bool = false;
 /// it here would take the virtual displays of an installed RustDesk with it.
 pub const VIRTUAL_DISPLAY: bool = false;
 
+/// The server is built in. RustDesk also takes one from the exe's file name and saves it when
+/// installing; a renamed copy would then quietly use somebody else's server.
+pub const SERVER_FROM_EXE_NAME: bool = false;
+
 /// Fills the built-in settings. Called instead of reading `custom.txt`, possibly twice in a process.
 pub fn init() {
     // Defaults, the user can change them.
@@ -52,6 +56,8 @@ pub fn init() {
             (keys::OPTION_HIDE_REMOTE_PRINTER_SETTINGS, "Y"),
             // The server is built in.
             (keys::OPTION_HIDE_SERVER_SETTINGS, "Y"),
+            // Our server has no WebSocket ports open.
+            (keys::OPTION_HIDE_WEBSOCKET_SETTINGS, "Y"),
             // The about page names RustDesk; its "powered by" link is not used.
             (keys::OPTION_HIDE_POWERED_BY_ME, "Y"),
         ],

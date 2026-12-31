@@ -158,6 +158,8 @@ flutter:
   assets:
     - assets/
     - assets/adadesk/
+    # Adadesk: the font's licence has to be shipped with it.
+    - assets/fonts/Manrope-OFL.txt
 
   fonts:
     # Adadesk: static weights made from Manrope[wght].ttf (Google Fonts), see assets/fonts/Manrope-OFL.txt

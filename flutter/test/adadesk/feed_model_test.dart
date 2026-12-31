@@ -196,6 +196,14 @@ void main() {
       }
     });
 
+    test('a picture from the other side is never an address', () {
+      const inline = 'data:image/png;base64,AAAA';
+      expect(adaPeerAvatar(inline), inline);
+      for (final bad in ['http://192.0.2.1/a', ' HTTPS://example.com/a', '']) {
+        expect(adaPeerAvatar(bad), '', reason: bad);
+      }
+    });
+
     test('opening checks once more', () async {
       final opened = <String>[];
       Future<bool> launcher(Uri uri) async {

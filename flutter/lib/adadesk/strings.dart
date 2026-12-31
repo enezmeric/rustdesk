@@ -116,6 +116,8 @@ class AdaStrings {
       'RustDesk çekirdek sürümü: $version', 'RustDesk core version: $version');
   String get sourceCode => _t('Kaynak kod', 'Source code');
   String get privacy => _t('Gizlilik', 'Privacy');
+  String get licenseText =>
+      _t('Lisans sözleşmesi (AGPL-3.0)', 'License agreement (AGPL-3.0)');
 
   /// Around the drawn name: "KKTC.co'nun bir ürünüdür".
   String get kktcProductBefore => _t('', 'A product of ');
