@@ -13,6 +13,7 @@ import 'buttons.dart';
 import 'kktc_wordmark.dart';
 import 'pressable.dart';
 import 'segmented.dart';
+import 'still_image.dart';
 
 typedef AdaOpenUrl = void Function(String url);
 
@@ -273,8 +274,8 @@ class _Thumb extends StatelessWidget {
         height: size,
         child: bytes == null
             ? placeholder
-            : Image.memory(
-                bytes!,
+            : Image(
+                image: AdaStillImage(bytes!),
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
                 excludeFromSemantics: true,
@@ -296,7 +297,7 @@ class _Skeleton extends StatelessWidget {
           height: height,
           width: width,
           decoration: BoxDecoration(
-              color: c.field, borderRadius: BorderRadius.circular(radius)),
+              color: c.skeleton, borderRadius: BorderRadius.circular(radius)),
         );
     return ListView(
       padding: EdgeInsets.zero,

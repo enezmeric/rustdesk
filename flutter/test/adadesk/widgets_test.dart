@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
@@ -6,7 +9,9 @@ import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
+import 'package:flutter_hbb/adadesk/widgets/still_image.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 
 import 'preview_data.dart';
 
@@ -141,5 +146,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Masa'), findsOneWidget);
     expect(find.text('Haberler'), findsNothing);
+  });
+
+  testWidgets('feed pictures: first frame only, large ones are refused',
+      (tester) async {
+    Future<ui.Image> load(img.Image picture) async {
+      final done = Completer<ui.Image>();
+      AdaStillImage(img.encodePng(picture))
+          .resolve(ImageConfiguration.empty)
+          .addListener(ImageStreamListener(
+              (info, _) => done.complete(info.image),
+              onError: (e, _) => done.completeError(e)));
+      return done.future;
+    }
+
+    await tester.runAsync(() async {
+      final moving = img.Image(width: 20, height: 10)
+        ..clear(img.ColorRgb8(255, 0, 0))
+        ..addFrame(
+            img.Image(width: 20, height: 10)..clear(img.ColorRgb8(0, 0, 255)));
+      final still = await load(moving);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect((await still.toByteData())!.getUint32(0), 0xFF0000FF);
+
+      final small = await load(img.Image(width: 187, height: 140));
+      expect((small.width, small.height), (187, 140));
+      final shrunk = await load(img.Image(width: 800, height: 400));
+      expect((shrunk.width, shrunk.height), (360, 180));
+      await expectLater(
+          load(img.Image(width: 1025, height: 10)), throwsStateError);
+    });
   });
 }

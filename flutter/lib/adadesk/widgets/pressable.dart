@@ -76,8 +76,11 @@ class _AdaPressableState extends State<AdaPressable> {
     });
     Widget child = CustomPaint(
       foregroundPainter: states.contains(WidgetState.focused)
-          ? _RingPainter(widget.radius, widget.ringGap, widget.ringColor,
-              widget.ringExtendRight)
+          ? AdaFocusRingPainter(
+              radius: widget.radius,
+              gap: widget.ringGap,
+              color: widget.ringColor,
+              extendRight: widget.ringExtendRight)
           : null,
       child: widget.builder(context, states),
     );
@@ -117,8 +120,14 @@ class _AdaPressableState extends State<AdaPressable> {
   }
 }
 
-class _RingPainter extends CustomPainter {
-  const _RingPainter(this.radius, this.gap, this.color, this.extendRight);
+/// The focus ring, also for what brings its own focus handling.
+class AdaFocusRingPainter extends CustomPainter {
+  const AdaFocusRingPainter({
+    required this.radius,
+    this.gap = 2,
+    this.color = AdaBrand.turkuaz,
+    this.extendRight = 0,
+  });
 
   final double radius;
   final double gap;
@@ -144,9 +153,23 @@ class _RingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.radius != radius ||
-      old.gap != gap ||
-      old.color != color ||
-      old.extendRight != extendRight;
+  bool shouldRepaint(AdaFocusRingPainter oldDelegate) =>
+      oldDelegate.radius != radius ||
+      oldDelegate.gap != gap ||
+      oldDelegate.color != color ||
+      oldDelegate.extendRight != extendRight;
+}
+
+/// Clips a scrolling area a little outside its edges, so that focus rings and
+/// shadows at the border stay whole. The area itself takes [Clip.none].
+class AdaScrollClipper extends CustomClipper<Rect> {
+  const AdaScrollClipper(this.margin);
+
+  final EdgeInsets margin;
+
+  @override
+  Rect getClip(Size size) => margin.inflateRect(Offset.zero & size);
+
+  @override
+  bool shouldReclip(AdaScrollClipper oldClipper) => oldClipper.margin != margin;
 }

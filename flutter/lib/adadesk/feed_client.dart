@@ -35,6 +35,7 @@ class AdaFeedController extends ChangeNotifier {
 
   Timer? _timer;
   bool _busy = false;
+  bool _again = false;
   bool _disposed = false;
   AdaFeed _feed = AdaFeed.empty;
   bool _loading = true;
@@ -55,16 +56,39 @@ class AdaFeedController extends ChangeNotifier {
     _timer = null;
   }
 
-  /// A failed refresh keeps what an earlier one brought.
+  /// To be called when the organisation switch changes: off takes everything
+  /// away at once, on asks for the feed without waiting for the next hour.
+  void enabledChanged() {
+    if (_disposed) return;
+    _feed = AdaFeed.empty;
+    _loading = isEnabled();
+    notifyListeners();
+    unawaited(refresh());
+  }
+
+  /// When the server cannot be reached, what an earlier refresh brought stays.
+  /// An answer that is not a valid feed empties it.
   Future<void> refresh() async {
-    if (_busy || _disposed) return;
+    if (_disposed) return;
+    if (_busy) {
+      _again = true;
+      return;
+    }
     _busy = true;
     try {
-      final next = isEnabled() ? await _get() : AdaFeed.empty;
-      if (_disposed) return;
-      if (next != null) _feed = next;
-      _loading = false;
-      notifyListeners();
+      do {
+        _again = false;
+        final next = isEnabled() ? await _get() : AdaFeed.empty;
+        if (_disposed) return;
+        // The switch may have been turned off in the meantime.
+        if (!isEnabled()) {
+          _feed = AdaFeed.empty;
+        } else if (next != null) {
+          _feed = next;
+        }
+        _loading = false;
+        notifyListeners();
+      } while (_again);
     } finally {
       _busy = false;
     }
@@ -85,6 +109,7 @@ class AdaFeedController extends ChangeNotifier {
     }
   }
 
+  /// Null when there was no complete answer.
   Future<AdaFeed?> _get() async {
     final client = _newClient();
     try {
@@ -105,9 +130,13 @@ class AdaFeedController extends ChangeNotifier {
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
       bytes.add(chunk);
-      if (bytes.length > kAdaFeedMaxBytes) return null;
+      if (bytes.length > kAdaFeedMaxBytes) return AdaFeed.empty;
     }
-    return parseAdaFeed(utf8.decode(bytes.takeBytes()));
+    try {
+      return parseAdaFeed(utf8.decode(bytes.takeBytes())) ?? AdaFeed.empty;
+    } on FormatException {
+      return AdaFeed.empty;
+    }
   }
 
   @override

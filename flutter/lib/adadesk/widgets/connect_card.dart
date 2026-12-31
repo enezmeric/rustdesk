@@ -95,7 +95,7 @@ class AdaConnectButton extends StatelessWidget {
             Container(
               width: 1,
               color:
-                  Color.alphaBlend(Colors.white.withOpacity(0.28), fill(state)),
+                  Color.alphaBlend(c.onPrimary.withOpacity(0.28), fill(state)),
             ),
             Builder(
               builder: (anchor) => AdaPressable(
@@ -108,7 +108,7 @@ class AdaConnectButton extends StatelessWidget {
                     : null,
                 radius: AdaRadius.small,
                 ringGap: -6,
-                ringColor: Colors.white,
+                ringColor: c.onPrimary,
                 tooltip: s.otherConnections,
                 previewStates: previewStates
                     ?.where((e) => e != WidgetState.focused)

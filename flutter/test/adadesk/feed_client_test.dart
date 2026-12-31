@@ -46,7 +46,7 @@ void main() {
     expect(controller.feed.news.single.title, 'Işık');
   });
 
-  test('errors stay silent and keep what was there', () async {
+  test('errors stay silent', () async {
     final failures = <Future<http.StreamedResponse> Function()>[
       () async => throw Exception('offline'),
       () async => ok([_good], status: 500),
@@ -66,9 +66,19 @@ void main() {
     }
     answer = () async => ok([_good]);
     await controller.refresh();
-    answer = failures.first;
-    await controller.refresh();
-    expect(controller.feed.isEmpty, isFalse);
+    // No complete answer: the old feed stays. A wrong one empties it.
+    for (final i in [0, 1, 2, 5]) {
+      answer = failures[i];
+      await controller.refresh();
+      expect(controller.feed.isEmpty, isFalse, reason: 'failure $i');
+    }
+    for (final i in [3, 4]) {
+      answer = () async => ok([_good]);
+      await controller.refresh();
+      answer = failures[i];
+      await controller.refresh();
+      expect(controller.feed.isEmpty, isTrue, reason: 'failure $i');
+    }
   });
 
   test('stops reading past 300 KB', () async {
@@ -125,6 +135,34 @@ void main() {
     await controller.refresh();
     expect(controller.feed.isEmpty, isTrue);
     expect(requests.length, 1);
+  });
+
+  test('the switch acts at once, also while a request is on its way', () async {
+    await controller.refresh();
+    enabled = false;
+    controller.enabledChanged();
+    expect(controller.feed.isEmpty, isTrue);
+    expect(controller.loading, isFalse);
+    await pumpEventQueue();
+    expect(requests.length, 1);
+
+    enabled = true;
+    controller.enabledChanged();
+    expect(controller.loading, isTrue);
+    await pumpEventQueue();
+    expect(requests.length, 2);
+    expect(controller.feed.isEmpty, isFalse);
+
+    final late = Completer<http.StreamedResponse>();
+    answer = () => late.future;
+    final pending = controller.refresh();
+    await pumpEventQueue();
+    enabled = false;
+    controller.enabledChanged();
+    late.complete(ok([_good]));
+    await pending;
+    expect(controller.feed.isEmpty, isTrue);
+    expect(requests.length, 3);
   });
 
   test('counts without a body and swallows errors', () async {

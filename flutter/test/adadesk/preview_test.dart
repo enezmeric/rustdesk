@@ -134,6 +134,8 @@ class _Home extends StatelessWidget {
     this.tab = KktcTab.news,
     this.showPassword = false,
     this.bare = false,
+    this.showInstall = false,
+    this.showUpdate = false,
     this.loading = false,
     this.number = '',
   });
@@ -143,8 +145,10 @@ class _Home extends StatelessWidget {
   final KktcTab tab;
   final bool showPassword;
 
-  /// First start: no feed, no connections, setup cards on show.
+  /// First start: no feed, no connections, the setup card on show.
   final bool bare;
+  final bool showInstall;
+  final bool showUpdate;
   final bool loading;
   final String number;
 
@@ -157,24 +161,23 @@ class _Home extends StatelessWidget {
       Expanded(
         child: AdaHomeLayout(
           kktcEnabled: kktcEnabled,
-          left: [
-            AdaSeaPanel(
-              number: '123 456 789',
-              status: bare ? AdaStatus.offline : AdaStatus.ready,
-              menu: AdaSeaIconButton(
-                  icon: Icons.more_vert_rounded,
-                  tooltip: s.more,
-                  onTap: _nothing),
-              password: showPassword
-                  ? const AdaPasswordRow(
-                      password: 'k7m2qx', onRefresh: _nothing, onEdit: _nothing)
+          seaPanel: AdaSeaPanel(
+            number: '123 456 789',
+            status: bare ? AdaStatus.offline : AdaStatus.ready,
+            menu: AdaSeaIconButton(
+                icon: Icons.more_vert_rounded,
+                tooltip: s.more,
+                onTap: _nothing),
+            password: showPassword
+                ? const AdaPasswordRow(
+                    password: 'k7m2qx', onRefresh: _nothing, onEdit: _nothing)
+                : null,
+          ),
+          infoCard: bare || showInstall
+              ? AdaInfoCard.install(onInstall: _nothing)
+              : showUpdate
+                  ? AdaInfoCard.update(version: '1.5.5.2', onDownload: _nothing)
                   : null,
-            ),
-            if (bare) ...[
-              AdaInfoCard.install(onInstall: _nothing),
-              AdaInfoCard.update(version: '1.5.5.2', onDownload: _nothing),
-            ],
-          ],
           connect: AdaConnectCard(
             field: _Field(text: number),
             onConnect: number.isEmpty ? null : _nothing,
@@ -224,13 +227,15 @@ class _Home extends StatelessWidget {
   }
 }
 
-Widget _peer(PreviewPeer p, {bool hover = false, bool selected = false}) =>
+Widget _peer(PreviewPeer p,
+        {bool hover = false, bool selected = false, bool focused = false}) =>
     AdaPeerCard(
       name: p.name,
       number: p.number,
       platformAsset: 'assets/${p.platform}.svg',
       online: p.online,
       selected: selected,
+      focused: focused,
       previewHover: hover,
       trailing: AdaIconButton(
           icon: Icons.more_vert_rounded,
@@ -425,12 +430,12 @@ class _Gallery extends StatelessWidget {
             ),
           ]),
           row('Bilgisayar kartı', [
-            for (var i = 0; i < 3; i++) ...[
+            for (var i = 1; i < 4; i++) ...[
               SizedBox(
                   width: 245,
                   height: AdaPeerGrid.cardHeight,
-                  child:
-                      _peer(previewPeers[i], hover: i == 1, selected: i == 2)),
+                  child: _peer(previewPeers[i],
+                      hover: i == 1, selected: i == 2, focused: i == 3)),
               const SizedBox(width: 14),
             ],
           ]),
@@ -517,16 +522,49 @@ void main() {
     await _shoot(
         tester, 'ana-koyu-1180x740', normal, const _Home(number: '148 302 577'),
         brightness: Brightness.dark);
+    await _shoot(tester, 'ana-koyu-960x640', const Size(960, 640),
+        const _Home(number: '148 302 577', showUpdate: true),
+        brightness: Brightness.dark);
+    await _shoot(tester, 'ana-ilanlar-koyu-1180x740', normal,
+        const _Home(tab: KktcTab.ads),
+        brightness: Brightness.dark);
   });
 
   testWidgets('main window without feed and connections', (tester) async {
     await _shoot(tester, 'ana-bos-1180x740', normal,
         const _Home(feed: AdaFeed.empty, bare: true));
+    await _shoot(tester, 'ana-bos-koyu-1180x740', normal,
+        const _Home(feed: AdaFeed.empty, bare: true),
+        brightness: Brightness.dark);
+  });
+
+  testWidgets('left column: a scroll bar only when it does not fit',
+      (tester) async {
+    double hidden() => tester
+        .state<ScrollableState>(find.descendant(
+            of: find.byWidgetPredicate(
+                (w) => w is Scrollbar && w.thumbVisibility == true),
+            matching: find.byType(Scrollable)))
+        .position
+        .maxScrollExtent;
+    await _shoot(tester, 'ana-kurulum-800x560', const Size(800, 560),
+        const _Home(number: '148 302 577', showInstall: true));
+    expect(hidden(), greaterThan(0));
+    // The sizes of the design have room for the password row and a card.
+    await _shoot(tester, 'ana-kurulum-1180x740', normal,
+        const _Home(showPassword: true, showInstall: true));
+    expect(hidden(), 0);
+    await _shoot(tester, 'ana-kurulum-960x640', const Size(960, 640),
+        const _Home(showInstall: true));
+    expect(hidden(), 0);
   });
 
   testWidgets('main window while the first feed is on its way', (tester) async {
     await _shoot(tester, 'ek-yukleniyor-1180x740', normal,
         const _Home(feed: AdaFeed.empty, loading: true));
+    await _shoot(tester, 'ek-yukleniyor-koyu-1180x740', normal,
+        const _Home(feed: AdaFeed.empty, loading: true),
+        brightness: Brightness.dark);
   });
 
   testWidgets('organisation switch off shows nothing of KKTC.co',
@@ -564,27 +602,33 @@ void main() {
   });
 
   testWidgets('connection window', (tester) async {
-    await _shoot(
-      tester,
-      'baglanti-penceresi',
-      const Size(664, 530),
-      Padding(
-        padding: const EdgeInsets.all(20),
-        child: Row(children: [
-          const _ConnectionWindow(child: Builder(builder: _request)),
-          const SizedBox(width: 24),
-          _ConnectionWindow(
-            child: AdaSessionEnd(
-                duration: const Duration(seconds: 40),
-                feed: _feed,
-                onClose: _nothing,
-                onOpen: _open,
-                compact: true,
-                now: previewNow),
-          ),
-        ]),
-      ),
-    );
+    for (final (name, brightness) in const [
+      ('baglanti-penceresi', Brightness.light),
+      ('baglanti-penceresi-koyu', Brightness.dark)
+    ]) {
+      await _shoot(
+        tester,
+        name,
+        const Size(664, 530),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(children: [
+            const _ConnectionWindow(child: Builder(builder: _request)),
+            const SizedBox(width: 24),
+            _ConnectionWindow(
+              child: AdaSessionEnd(
+                  duration: const Duration(seconds: 40),
+                  feed: _feed,
+                  onClose: _nothing,
+                  onOpen: _open,
+                  compact: true,
+                  now: previewNow),
+            ),
+          ]),
+        ),
+        brightness: brightness,
+      );
+    }
   });
 
   testWidgets('components', (tester) async {

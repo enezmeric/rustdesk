@@ -131,12 +131,17 @@ class _AdaSeaPanelState extends State<AdaSeaPanel> {
                       hasNumber ? '${s.thisComputer}: $number' : null,
                   builder: (context, states) => SizedBox(
                     height: 46,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(hasNumber ? number : '–',
-                          style: adaText(36, 800, Colors.white,
-                              height: 1.2, tabular: true)),
+                    // Fixed-width digits have air at the left; without it the
+                    // number starts where the lines around it start.
+                    child: Transform.translate(
+                      offset: const Offset(-3, 0),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(hasNumber ? number : '–',
+                            style: adaText(36, 800, Colors.white,
+                                height: 1.2, tabular: true)),
+                      ),
                     ),
                   ),
                 ),

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'widgets/pressable.dart';
 
 /// Sizes that depend on the width of the window and the organisation switch.
 @immutable
@@ -32,7 +33,8 @@ class AdaHomeLayout extends StatelessWidget {
   const AdaHomeLayout({
     Key? key,
     required this.kktcEnabled,
-    required this.left,
+    required this.seaPanel,
+    this.infoCard,
     required this.connect,
     required this.peers,
     required this.panel,
@@ -43,8 +45,10 @@ class AdaHomeLayout extends StatelessWidget {
   /// False when `kktc-kutu` is `N`: the KKTC.co slots are then never built.
   final bool kktcEnabled;
 
-  /// From the top: the sea panel, then any setup and help cards.
-  final List<Widget> left;
+  final Widget seaPanel;
+
+  /// Setup, update or help: one at a time, the most important first.
+  final Widget? infoCard;
   final Widget connect;
 
   /// Fills the height under [connect].
@@ -66,8 +70,19 @@ class AdaHomeLayout extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(width: m.leftWidth, child: _leftColumn(context, m)),
-              const SizedBox(width: AdaSpace.column),
+              // With the gap, where its scroll bar has its place.
+              SizedBox(
+                width: m.leftWidth + AdaSpace.column,
+                child: _LeftColumn(
+                  seaPanel: seaPanel,
+                  infoCard: infoCard,
+                  bottom: m.showBanner
+                      ? banner(context)
+                      : m.showSmallCard
+                          ? smallCard(context)
+                          : null,
+                ),
+              ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -89,41 +104,66 @@ class AdaHomeLayout extends StatelessWidget {
       }),
     );
   }
+}
 
-  /// The KKTC.co card stays at the bottom; when the window is too low for
-  /// everything, the column scrolls.
-  Widget _leftColumn(BuildContext context, AdaHomeMetrics m) {
-    final bottom = m.showBanner
-        ? banner(context)
-        : m.showSmallCard
-            ? smallCard(context)
-            : null;
+/// [bottom] stays at the bottom; when the window is too low for everything, the
+/// column scrolls and shows a scroll bar.
+class _LeftColumn extends StatefulWidget {
+  const _LeftColumn({required this.seaPanel, this.infoCard, this.bottom});
+
+  final Widget seaPanel;
+  final Widget? infoCard;
+  final Widget? bottom;
+
+  @override
+  State<_LeftColumn> createState() => _LeftColumnState();
+}
+
+class _LeftColumnState extends State<_LeftColumn> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, box) => ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: ClipRect(
-          clipper: const _ColumnClipper(),
-          child: SingleChildScrollView(
-            clipBehavior: Clip.none,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: box.maxHeight),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < left.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 12),
-                        left[i],
+      builder: (context, box) => Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: ClipRect(
+            clipper: const AdaScrollClipper(EdgeInsets.fromLTRB(16, 8, 0, 16)),
+            child: SingleChildScrollView(
+              controller: _scroll,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.only(right: AdaSpace.column),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: box.maxHeight),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        widget.seaPanel,
+                        if (widget.infoCard != null) ...[
+                          const SizedBox(height: 12),
+                          widget.infoCard!,
+                        ],
                       ],
-                    ],
-                  ),
-                  if (bottom != null)
-                    Padding(
-                        padding: const EdgeInsets.only(top: 12), child: bottom),
-                ],
+                    ),
+                    if (widget.bottom != null)
+                      Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: widget.bottom),
+                  ],
+                ),
               ),
             ),
           ),
@@ -131,17 +171,4 @@ class AdaHomeLayout extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Leaves room at the sides and below for shadows and focus rings, but cuts
-/// what scrolls up under the title bar.
-class _ColumnClipper extends CustomClipper<Rect> {
-  const _ColumnClipper();
-
-  @override
-  Rect getClip(Size size) =>
-      Rect.fromLTRB(-16, -8, size.width + 16, size.height + 16);
-
-  @override
-  bool shouldReclip(_ColumnClipper old) => false;
 }

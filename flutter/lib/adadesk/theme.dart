@@ -80,6 +80,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     required this.page,
     required this.card,
     required this.field,
+    required this.skeleton,
     required this.segment,
     required this.line,
     required this.text,
@@ -90,6 +91,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     required this.primaryHover,
     required this.primaryPressed,
     required this.primaryDisabled,
+    required this.onPrimary,
     required this.onPrimaryDisabled,
     required this.link,
     required this.iconBox,
@@ -112,6 +114,9 @@ class AdaColors extends ThemeExtension<AdaColors> {
   /// Inputs, the track of the segmented control, hovered secondary buttons.
   final Color field;
 
+  /// Grey shapes that stand for rows still on their way.
+  final Color skeleton;
+
   /// Selected part of the segmented control and the selected title tab.
   final Color segment;
   final Color line;
@@ -125,6 +130,9 @@ class AdaColors extends ThemeExtension<AdaColors> {
   final Color primaryHover;
   final Color primaryPressed;
   final Color primaryDisabled;
+
+  /// Label, icon and check mark on [primary].
+  final Color onPrimary;
   final Color onPrimaryDisabled;
   final Color link;
   final Color iconBox;
@@ -144,6 +152,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     page: Color(0xFFF7F4EC),
     card: Color(0xFFFFFFFF),
     field: Color(0xFFF1F5F5),
+    skeleton: Color(0xFFE3E9EC),
     segment: Color(0xFFFFFFFF),
     line: Color(0xFFD9E0E4),
     text: AdaBrand.gece,
@@ -154,6 +163,7 @@ class AdaColors extends ThemeExtension<AdaColors> {
     primaryHover: AdaBrand.denizHover,
     primaryPressed: AdaBrand.denizPressed,
     primaryDisabled: Color(0xFFC9D6D6),
+    onPrimary: Color(0xFFFFFFFF),
     onPrimaryDisabled: Color(0xFFFFFFFF),
     link: AdaBrand.deniz,
     iconBox: AdaBrand.buz,
@@ -172,16 +182,18 @@ class AdaColors extends ThemeExtension<AdaColors> {
     page: Color(0xFF0B1824),
     card: Color(0xFF11263A),
     field: Color(0xFF183349),
+    skeleton: Color(0xFF1F3D56),
     segment: Color(0xFF2A4E6B),
     line: Color(0xFF21405A),
     text: Color(0xFFEAF2F4),
     text2: Color(0xFF9DB0BD),
-    text3: Color(0xFF7C92A1),
+    text3: Color(0xFF8AA0AE),
     brandText: Color(0xFFFFFFFF),
     primary: Color(0xFF14A89C),
     primaryHover: AdaBrand.turkuaz,
     primaryPressed: Color(0xFF0E9088),
     primaryDisabled: Color(0xFF21405A),
+    onPrimary: Color(0xFFFFFFFF),
     onPrimaryDisabled: Color(0xFF7C92A1),
     link: AdaBrand.turkuaz,
     iconBox: Color(0xFF183349),
@@ -274,7 +286,7 @@ ButtonStyle adaPrimaryButtonStyle(AdaColors c) => _buttonBase(c, 700).copyWith(
       backgroundColor:
           _fill(c.primary, c.primaryHover, c.primaryPressed, c.primaryDisabled),
       foregroundColor:
-          _fill(Colors.white, Colors.white, Colors.white, c.onPrimaryDisabled),
+          _fill(c.onPrimary, c.onPrimary, c.onPrimary, c.onPrimaryDisabled),
       side: WidgetStateProperty.resolveWith((states) =>
           states.contains(WidgetState.focused) ? kAdaFocusSide : null),
     );
@@ -370,9 +382,9 @@ ThemeData adaThemeData(Brightness brightness,
       (c.isDark ? const ColorScheme.dark() : const ColorScheme.light())
           .copyWith(
     primary: c.primary,
-    onPrimary: Colors.white,
+    onPrimary: c.onPrimary,
     secondary: c.primary,
-    onSecondary: Colors.white,
+    onSecondary: c.onPrimary,
     error: c.danger,
     surface: c.card,
     onSurface: c.text,
@@ -426,7 +438,7 @@ ThemeData adaThemeData(Brightness brightness,
     checkboxTheme: CheckboxThemeData(
       splashRadius: 0,
       fillColor: selected,
-      checkColor: const WidgetStatePropertyAll(Colors.white),
+      checkColor: WidgetStatePropertyAll(c.onPrimary),
       side: BorderSide(color: c.text3, width: 1.5),
       shape: _rounded(5),
     ),

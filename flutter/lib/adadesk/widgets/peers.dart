@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../strings.dart';
 import '../theme.dart';
 import 'info_card.dart';
+import 'pressable.dart';
 
 /// Header of "Bağlantılarım": title, actions at the right, tabs below.
 class AdaPeersSection extends StatelessWidget {
@@ -59,21 +60,25 @@ class AdaPeerGrid extends StatelessWidget {
   final ScrollController? controller;
 
   @override
-  Widget build(BuildContext context) => GridView(
-        controller: controller,
-        padding: const EdgeInsets.only(bottom: 4),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 310,
-          mainAxisExtent: cardHeight,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
+  Widget build(BuildContext context) => ClipRect(
+        clipper: const AdaScrollClipper(EdgeInsets.all(6)),
+        child: GridView(
+          controller: controller,
+          clipBehavior: Clip.none,
+          padding: const EdgeInsets.only(bottom: 4),
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 310,
+            mainAxisExtent: cardHeight,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+          ),
+          children: children,
         ),
-        children: children,
       );
 }
 
-/// One computer. Clicks, the context menu and selection stay with the app: it
-/// wraps this card in its own gesture detector.
+/// One computer. Clicks, keyboard focus, the context menu and selection stay
+/// with the app: it wraps this card in its own detectors and passes the state.
 class AdaPeerCard extends StatefulWidget {
   const AdaPeerCard({
     Key? key,
@@ -82,6 +87,7 @@ class AdaPeerCard extends StatefulWidget {
     required this.platformAsset,
     this.online = false,
     this.selected = false,
+    this.focused = false,
     this.trailing,
     this.previewHover = false,
   }) : super(key: key);
@@ -94,6 +100,9 @@ class AdaPeerCard extends StatefulWidget {
   final String platformAsset;
   final bool online;
   final bool selected;
+
+  /// Draws the keyboard focus ring.
+  final bool focused;
 
   /// The three-dot menu, or the check box while selecting several.
   final Widget? trailing;
@@ -114,61 +123,66 @@ class _AdaPeerCardState extends State<AdaPeerCard> {
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: AnimatedContainer(
-        duration: kAdaFast,
-        padding: const EdgeInsets.only(left: 13, right: 7),
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(AdaRadius.card),
-          border: Border.all(color: widget.selected ? c.primary : c.line),
-          boxShadow: raised ? c.cardShadow : null,
-        ),
-        child: Row(children: [
-          AdaIconBox(
-            child: SvgPicture.asset(
-              widget.platformAsset,
-              width: 22,
-              height: 22,
-              colorFilter: ColorFilter.mode(c.iconBoxIcon, BlendMode.srcIn),
-              excludeFromSemantics: true,
-            ),
+      child: CustomPaint(
+        foregroundPainter: widget.focused
+            ? const AdaFocusRingPainter(radius: AdaRadius.card)
+            : null,
+        child: AnimatedContainer(
+          duration: kAdaFast,
+          padding: const EdgeInsets.only(left: 13, right: 7),
+          decoration: BoxDecoration(
+            color: c.card,
+            borderRadius: BorderRadius.circular(AdaRadius.card),
+            border: Border.all(color: widget.selected ? c.primary : c.line),
+            boxShadow: raised ? c.cardShadow : null,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: adaText(14, 700, c.text)),
-                const SizedBox(height: 1),
-                Row(children: [
-                  if (widget.online) ...[
-                    Tooltip(
-                      message: AdaStrings.current.online,
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                            color: c.success, shape: BoxShape.circle),
+          child: Row(children: [
+            AdaIconBox(
+              child: SvgPicture.asset(
+                widget.platformAsset,
+                width: 22,
+                height: 22,
+                colorFilter: ColorFilter.mode(c.iconBoxIcon, BlendMode.srcIn),
+                excludeFromSemantics: true,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: adaText(14, 700, c.text)),
+                  const SizedBox(height: 1),
+                  Row(children: [
+                    if (widget.online) ...[
+                      Tooltip(
+                        message: AdaStrings.current.online,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                              color: c.success, shape: BoxShape.circle),
+                        ),
                       ),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(widget.number,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: adaText(12.5, 600, c.text2, tabular: true)),
                     ),
-                    const SizedBox(width: 6),
-                  ],
-                  Flexible(
-                    child: Text(widget.number,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: adaText(12.5, 600, c.text2, tabular: true)),
-                  ),
-                ]),
-              ],
+                  ]),
+                ],
+              ),
             ),
-          ),
-          if (widget.trailing != null) widget.trailing!,
-        ]),
+            if (widget.trailing != null) widget.trailing!,
+          ]),
+        ),
       ),
     );
   }
