@@ -27,7 +27,7 @@ pub const VIRTUAL_DISPLAY: bool = false;
 /// installing; a renamed copy would then quietly use somebody else's server.
 pub const SERVER_FROM_EXE_NAME: bool = false;
 
-/// The version of Adadesk, e.g. "1.5.5.3". `crate::VERSION` is that of RustDesk. It is written once,
+/// The version of Adadesk, e.g. "1.5.5.4". `crate::VERSION` is that of RustDesk. It is written once,
 /// in version.dart.
 pub fn version() -> &'static str {
     include_str!("../flutter/lib/adadesk/version.dart")

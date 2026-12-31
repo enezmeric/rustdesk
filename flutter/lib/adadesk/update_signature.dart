@@ -14,7 +14,7 @@ const String kAdaUpdatePublicKey =
 final _version = RegExp(r'^[0-9]{1,3}(\.[0-9]{1,3}){1,3}$');
 final _digest = RegExp(r'^[0-9a-f]{64}$');
 
-/// Two to four numbers of up to three digits: "1.5.5.3".
+/// Two to four numbers of up to three digits: "1.5.5.4".
 bool isAdaVersion(String version) => _version.hasMatch(version);
 
 /// Asked with every rebuild of the page, and an answer takes milliseconds.
