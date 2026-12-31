@@ -252,7 +252,7 @@ class _Home extends StatelessWidget {
               ? (_) => VitrinBannerCard(
                   banner: banner!, brand: brand, images: _images, onOpen: _open)
               : null,
-          smallCard: panel == null
+          smallCard: panel == null || !panel.hasSummary
               ? null
               : (_, compact) => VitrinSmallCard(
                   panel: panel,
@@ -702,6 +702,8 @@ void main() {
   testWidgets('kinds of vitrin', (tester) async {
     expect(_images[previewBannerPath], isNotNull);
     expect(_images[previewLogoPath], isNotNull);
+    expect(_images[previewTabPath], isNotNull);
+    expect(_images[previewPosterPath], isNotNull);
     final other = _parse(otherVitrin);
     final banner = _parse(bannerVitrin);
     final notice = _parse(noticeVitrin);
@@ -758,12 +760,100 @@ void main() {
     }
   });
 
+  testWidgets('pictures and labels', (tester) async {
+    vitrinNow = () => previewNow;
+    addTearDown(() => vitrinNow = DateTime.now);
+    final tab = _parse(pictureTabVitrin);
+    final poster = _parse(posterVitrin);
+    final label = _parse(labelVitrin);
+    for (final (name, v) in [
+      ('resim-sekmesi', tab),
+      ('resimli-afis-metinsiz', poster),
+      ('etiket', label),
+    ]) {
+      final home = _Home(vitrin: v);
+      await _shoot(tester, 'vitrin-$name', normal, home);
+      await _shoot(tester, 'ek-vitrin-$name-koyu', normal, home,
+          brightness: Brightness.dark);
+      await _shoot(
+          tester, 'ek-vitrin-$name-960x640', const Size(960, 640), home);
+      await _shoot(
+          tester, 'ek-vitrin-$name-1120x560', const Size(1120, 560), home);
+      await _shoot(
+        tester,
+        'ek-vitrin-$name-sonu',
+        const Size(900, 640),
+        Row(children: [
+          Expanded(
+            child: AdaSessionEnd(
+                duration: const Duration(minutes: 12),
+                vitrin: v,
+                images: _images,
+                onClose: _nothing,
+                onOpen: _open),
+          ),
+          _ConnectionWindow(
+            child: AdaSessionEnd(
+                duration: const Duration(seconds: 40),
+                vitrin: v,
+                images: _images,
+                onClose: _nothing,
+                onOpen: _open,
+                compact: true),
+          ),
+        ]),
+      );
+    }
+    await _shoot(tester, 'ek-vitrin-etiket-ilanlar', normal,
+        _Home(vitrin: label, tab: 'İlanlar'));
+    // Only pictures: nothing for the small card but the button.
+    final alone = _parse({
+      'panel': {
+        'sekmeler': [
+          {'ad': 'x', 'resim': previewTabPath, 'u': kAdaKktcUrl}
+        ],
+      },
+      'bitis': {'acik': true}
+    });
+    await _shoot(tester, 'ek-vitrin-yalniz-resim-800', const Size(800, 560),
+        _Home(vitrin: alone));
+    expect(find.byType(VitrinSmallCard), findsNothing);
+    await _shoot(
+        tester,
+        'ek-vitrin-yalniz-resim-sonu',
+        const Size(600, 400),
+        AdaSessionEnd(
+            duration: const Duration(minutes: 12),
+            vitrin: alone,
+            images: _images,
+            onClose: _nothing,
+            onOpen: _open));
+    expect(find.byType(VitrinBrandLine), findsNothing);
+  });
+
+  // The lowest wide window has room for a banner with a picture and text.
+  testWidgets('a banner with a picture in a low window', (tester) async {
+    await _shoot(tester, 'ek-vitrin-baska-marka-1120x560',
+        const Size(1120, 560), _Home(vitrin: _parse(otherVitrin)));
+    final scroll = tester.state<ScrollableState>(find.descendant(
+        of: find.byWidgetPredicate(
+            (w) => w is Scrollbar && w.thumbVisibility == true),
+        matching: find.byType(Scrollable)));
+    expect(scroll.position.maxScrollExtent, 0);
+  });
+
   // Every text as long as the server may make it.
   testWidgets('longest texts at every width', (tester) async {
     String t(int n) => List.filled(n, 'Wğ şı').join().substring(0, n - 1) + 'n';
     const url = kAdaKktcUrl;
     final button = {'ad': t(24), 'u': url, 'renk': '#FFFF00'};
-    final banner = {'b': t(40), 'a': t(110), 'dugme': button};
+    final banner = {
+      'b': t(40),
+      'a': t(110),
+      'dugme': button,
+      'etiket': 'W' * 12
+    };
+    final full = {...banner, 'resim': previewBannerPath};
     final longest = _parse({
       'marka': {'ad': t(24), 'ek': t(12)},
       'panel': {
@@ -784,7 +874,8 @@ void main() {
               'ad': '$i${t(15)}',
               'vurgu': i == 1,
               'ogeler': [
-                for (var j = 0; j < 6; j++) {'b': t(120), 'a': t(40), 'u': url}
+                for (var j = 0; j < 6; j++)
+                  {'b': t(120), 'a': t(40), 'u': url, 'etiket': 'W' * 12}
               ]
             }
         ],
@@ -794,14 +885,22 @@ void main() {
       'bitis': {'acik': true},
       'bildirim': {'id': 'x', 'b': t(60), 'a': t(160), 'dugme': button},
     });
-    final withBanner = _parse({
-      'bitis': {'acik': true, 'afis': banner}
-    });
+    Vitrin withBanner(Map<String, Object?> banner) => _parse({
+          'marka': {'ad': t(24)},
+          'afis': banner,
+          'bitis': {'acik': true, 'afis': banner}
+        });
     for (final width in const [800.0, 960.0, 1180.0]) {
       await _shoot(tester, 'ek-vitrin-uzun-${width.round()}',
           Size(width, width < 900 ? 560 : 640), _Home(vitrin: longest));
     }
-    for (final (name, v) in [('', longest), ('-afis', withBanner)]) {
+    await _shoot(tester, 'ek-vitrin-uzun-resimli', normal,
+        _Home(vitrin: withBanner(full)));
+    for (final (name, v) in [
+      ('', longest),
+      ('-afis', withBanner(banner)),
+      ('-resimli', withBanner(full))
+    ]) {
       await _shoot(
           tester,
           'ek-vitrin-uzun-sonu$name',

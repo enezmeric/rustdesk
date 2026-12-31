@@ -478,7 +478,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("resolution_custom_tip", "Özel çözünürlük"),
         ("Collapse toolbar", "Araç çubuğunu daralt"),
         ("Accept and Elevate", "Kabul et ve yönetici izni ver"),
-        ("accept_and_elevate_btn_tooltip", "Bağlantıyı kabul et ve UAC ile yönetici izni ver."),
+        ("accept_and_elevate_btn_tooltip", "Bağlantıyı kabul et, sonra Windows'un yönetici izni sorusunu onayla."),
         ("clipboard_wait_response_timeout_tip", "Kopyalama yanıtı beklenirken zaman aşımı oldu."),
         ("Incoming connection", "Gelen bağlantı"),
         ("Outgoing connection", "Giden bağlantı"),

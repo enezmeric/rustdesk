@@ -90,6 +90,16 @@ Color? adaInkOn(Color background) => [Colors.white, AdaBrand.gece]
     .where((ink) => adaContrast(ink, background) >= kAdaMinContrast)
     .firstOrNull;
 
+/// The label of a button is large and bold, so less is enough.
+const double kAdaMinButtonContrast = 3;
+
+/// White as long as it can be read on [background], else Gece, which then has
+/// more than 5.
+Color adaButtonInkOn(Color background) =>
+    adaContrast(Colors.white, background) >= kAdaMinButtonContrast
+        ? Colors.white
+        : AdaBrand.gece;
+
 /// Colours that differ between the light and the dark theme.
 @immutable
 class AdaColors extends ThemeExtension<AdaColors> {
@@ -176,6 +186,9 @@ class AdaColors extends ThemeExtension<AdaColors> {
   /// Label and icon on [danger].
   final Color onDanger;
   final Color shadow;
+
+  /// Behind the pale text of a small label ("Reklam"), on a card and on a row.
+  Color get label => isDark ? const Color(0xFF1F3D56) : const Color(0xFFEAF0F1);
 
   static const light = AdaColors(
     isDark: false,
@@ -356,13 +369,12 @@ ButtonStyle adaSecondaryButtonStyle(AdaColors c, {bool danger = false}) {
 }
 
 /// Only for what the vitrin shows. [color] is the wish of the server; without
-/// one, or when no text can be read on it, the orange of KKTC.co is taken.
+/// one the orange of KKTC.co is taken.
 ButtonStyle adaVitrinButtonStyle(AdaColors c, {Color? color}) {
-  final custom = color == null ? null : adaInkOn(color);
-  final fill = custom == null ? AdaBrand.turuncu : color!;
-  final ink = custom ?? Colors.white;
+  final fill = color ?? AdaBrand.turuncu;
+  final ink = color == null ? Colors.white : adaButtonInkOn(color);
   // Away from the ink, so that the text stays as clear.
-  final hover = custom == null
+  final hover = color == null
       ? AdaBrand.turuncuHover
       : Color.lerp(
           fill, ink == Colors.white ? Colors.black : Colors.white, 0.12)!;

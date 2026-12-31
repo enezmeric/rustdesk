@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' show Size;
 
+import 'package:flutter_hbb/adadesk/version.dart';
 import 'package:flutter_hbb/adadesk/vitrin_images.dart';
 import 'package:flutter_hbb/adadesk/vitrin_model.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,7 +33,8 @@ void main() {
       isEnabled: () => enabled,
       newClient: () => MockClient.streaming((request, body) async {
         requests.add('${request.method} ${request.url}');
-        expect(request.headers, isEmpty);
+        expect(
+            request.headers, {'User-Agent': 'Adadesk/$kAdadeskVersion (tr)'});
         expect(request.followRedirects, isFalse);
         return answer();
       }),
@@ -44,9 +47,12 @@ void main() {
     expect(requests, ['GET https://adadesk.kktc.co$_path']);
     expect(images[_path], isNotNull);
     expect(images[null], isNull);
+    expect(images.sizeOf(_path), const Size(40, 20));
+    expect(images.hasFailed(null), isFalse);
     expect(changes, 1);
     await images.want({});
     expect(images[_path], isNull);
+    expect(images.sizeOf(_path), isNull);
   });
 
   test('nothing is asked while the switch is off', () async {
@@ -62,6 +68,7 @@ void main() {
     late.complete(ok(good));
     await pending;
     expect(images[_path], isNull);
+    expect(images.hasFailed(_path), isFalse);
     expect(changes, 0);
   });
 
@@ -81,13 +88,15 @@ void main() {
       answer = failure;
       await images.want({_path});
       expect(images[_path], isNull);
+      expect(images.hasFailed(_path), isTrue);
     }
-    expect(changes, 0);
+    expect(changes, 1);
     // Both limits themselves are fine.
     answer =
         () async => ok(img.encodePng(img.Image(width: 1600, height: 1600)));
     await images.want({_path});
     expect(images[_path], isNotNull);
+    expect(images.hasFailed(_path), isFalse);
     answer = () async =>
         ok([...good, ...Uint8List(kVitrinImageMaxBytes - good.length)]);
     await images.want({'/vitrin/r/b.png'});

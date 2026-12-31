@@ -11,6 +11,11 @@ export 'vitrin_model.dart';
 const int kAdaFeedSchema = 2;
 const int kAdaFeedMaxBytes = 300 * 1024;
 
+/// How long to wait between two requests: what the server says, within limits.
+const Duration kAdaRefreshDefault = Duration(minutes: 15);
+const Duration kAdaRefreshMin = Duration(minutes: 5);
+const Duration kAdaRefreshMax = Duration(hours: 12);
+
 const String kAdaHomeUrl = 'https://adadesk.kktc.co/';
 const String kAdaKktcUrl = 'https://adadesk.kktc.co/git/k?k=uygulama';
 
@@ -22,6 +27,7 @@ class AdaFeed {
     this.minVersion = '',
     this.minSignature = '',
     this.vitrin,
+    this.refresh = kAdaRefreshDefault,
   });
 
   static const empty = AdaFeed();
@@ -41,6 +47,9 @@ class AdaFeed {
 
   /// Null when the server shows nothing.
   final Vitrin? vitrin;
+
+  /// From [kAdaRefreshMin] to [kAdaRefreshMax].
+  final Duration refresh;
 }
 
 /// Null when the body is not a schema 2 feed at all.
@@ -61,6 +70,7 @@ AdaFeed? parseAdaFeed(String body) {
     minVersion: _version(root['enAz']),
     minSignature: _short(root['enAzImza'], 88),
     vitrin: parseVitrin(root['vitrin']),
+    refresh: _refresh(root['yenile']),
   );
 }
 
@@ -98,6 +108,13 @@ bool isAdaSecurityUpdate(AdaFeed feed, String current,
         version: feed.minVersion,
         signature: feed.minSignature,
         publicKey: publicKey);
+
+Duration _refresh(Object? value) => value is num
+    ? Duration(
+        seconds: value
+            .clamp(kAdaRefreshMin.inSeconds, kAdaRefreshMax.inSeconds)
+            .round())
+    : kAdaRefreshDefault;
 
 String _version(Object? value) =>
     value is String && isAdaVersion(value) ? value : '';

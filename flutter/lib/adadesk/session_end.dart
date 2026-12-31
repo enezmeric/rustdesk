@@ -132,8 +132,7 @@ Future<bool> _mainWindowInSight() async {
   return AdaVitrinState.instance.enabled &&
       stateGlobal.videoConnCount.value == 0 &&
       isInHomePage() &&
-      await windowManager.isVisible() &&
-      !await windowManager.isMinimized();
+      await adaMainWindowInSight();
 }
 
 // ---- In the connection manager
@@ -207,16 +206,17 @@ class AdaCmSessionEnd extends ChangeNotifier {
     return false;
   }
 
-  /// Once, when a connection is accepted; silent when it fails.
+  /// When a connection is accepted, but no sooner than the feed allows; silent
+  /// when it fails.
   Future<void> _load() async {
-    if (_loading || vitrin != null) return;
+    if (_loading) return;
     _loading = true;
     try {
       // The switch is known a moment after the start of the process.
       for (var i = 0; i < 6 && !_stopped; i++) {
         await _switch.poll();
         if (_switch.mayRequest) {
-          await _feedController.refresh();
+          await _feedController.refreshIfDue();
           return;
         }
         await Future<void>.delayed(pollInterval);

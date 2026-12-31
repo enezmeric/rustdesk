@@ -211,6 +211,8 @@ final Map<String, Object?> kktcVitrin = _kktc([
 final String previewFeedJson = _feed(kktcVitrin);
 
 const previewBannerPath = '/vitrin/r/ornek-afis.jpg';
+const previewTabPath = '/vitrin/r/ornek-sekme.png';
+const previewPosterPath = '/vitrin/r/ornek-pano.png';
 const previewLogoPath = '/vitrin/r/ornek-logo.png';
 
 /// Another brand: its name in letters, a banner with a picture, one tab with
@@ -306,10 +308,94 @@ final Map<String, Object?> noticeVitrin = {
   },
 };
 
+/// A tab that is one picture, next to a list.
+final Map<String, Object?> pictureTabVitrin = {
+  ...kktcVitrin,
+  'panel': {
+    'kutular': _boxes,
+    'sekmeler': [
+      {'ad': 'Kampanya', 'resim': previewTabPath, 'u': '${kAdaLinkPrefix}v/k'},
+      {'ad': 'İlanlar', 'vurgu': true, 'ogeler': _ads},
+    ],
+    'dugme': {'ad': 'Tümünü gör', 'u': kAdaKktcUrl},
+  },
+};
+
+/// A banner that is only a picture.
+final Map<String, Object?> posterVitrin = {
+  ...kktcVitrin,
+  'afis': {
+    'resim': previewPosterPath,
+    'u': '${kAdaLinkPrefix}v/pano',
+    'etiket': 'Reklam'
+  },
+  'bitis': {
+    'acik': true,
+    'afis': {'resim': previewPosterPath, 'u': '${kAdaLinkPrefix}v/pano'}
+  },
+};
+
+/// The time [labelVitrin] is seen at.
+final previewNow = DateTime(2026, 12, 31, 18, 20);
+
+/// Labels, and times that the app counts itself.
+final Map<String, Object?> labelVitrin = () {
+  int before(Duration passed) =>
+      previewNow.subtract(passed).millisecondsSinceEpoch ~/ 1000;
+  Map<String, Object?> entry(int i, String title, Duration passed,
+          {_Scene? scene, String? label}) =>
+      {
+        ..._entry('h', i, title, 'eski yazı', scene: scene),
+        'z': before(passed),
+        if (label != null) 'etiket': label,
+      };
+  return {
+    ...kktcVitrin,
+    'panel': {
+      'kutular': _boxes,
+      'sekmeler': [
+        {
+          'ad': 'Haberler',
+          'ogeler': [
+            entry(1, 'Kış indirimi bütün mağazalarda başladı',
+                const Duration(seconds: 20),
+                scene: _Scene.room, label: 'Reklam'),
+            entry(2, 'Akaryakıtta güncel fiyatlar', const Duration(minutes: 21),
+                scene: _Scene.car, label: 'Yeni'),
+            entry(3, 'İskele sahilinde kış temizliği başladı',
+                const Duration(hours: 2),
+                scene: _Scene.sea),
+            entry(4, 'Işık festivali dün akşam yapıldı',
+                const Duration(hours: 22)),
+            entry(5, 'Karpaz’da gün batımı fotoğraf yarışması',
+                const Duration(days: 2),
+                scene: _Scene.sunset),
+          ]
+        },
+        {
+          'ad': 'İlanlar',
+          'vurgu': true,
+          'ogeler': [
+            {..._ads.first, 'etiket': 'Öne çıkan'},
+            ..._ads.skip(1)
+          ]
+        },
+      ],
+      'dugme': {'ad': 'Tümünü gör', 'u': kAdaKktcUrl},
+    },
+    'afis': {
+      ...kktcVitrin['afis']! as Map<String, Object?>,
+      'etiket': 'Reklam',
+    },
+  };
+}();
+
 /// The pictures of the server by their paths.
 final Map<String, Uint8List> previewImages = {
   previewBannerPath: _bannerPicture(),
   previewLogoPath: _logoPicture(),
+  previewTabPath: _poster(560, 720),
+  previewPosterPath: _poster(600, 320),
 };
 
 Uint8List _bannerPicture() {
@@ -331,6 +417,30 @@ Uint8List _bannerPicture() {
     }
   }
   return img.encodeJpg(p, quality: 85);
+}
+
+/// Plain shapes up to a grey frame, so that a cut edge would be seen.
+Uint8List _poster(int width, int height) {
+  final p = img.Image(width: width, height: height)
+    ..clear(img.ColorRgb8(150, 170, 184));
+  void rect(double x, double y, double w, double h, int r, int g, int b) =>
+      img.fillRect(p,
+          x1: (x * width).round(),
+          y1: (y * height).round(),
+          x2: ((x + w) * width).round(),
+          y2: ((y + h) * height).round(),
+          color: img.ColorRgb8(r, g, b));
+  rect(0.03, 0.03, 0.94, 0.94, 242, 196, 92);
+  rect(0.03, 0.62, 0.94, 0.35, 32, 122, 130);
+  img.fillCircle(p,
+      x: width ~/ 2,
+      y: (height * 0.4).round(),
+      radius: height ~/ 5,
+      color: img.ColorRgb8(214, 84, 58),
+      antialias: true);
+  rect(0.12, 0.72, 0.5, 0.06, 255, 255, 255);
+  rect(0.12, 0.83, 0.34, 0.06, 255, 255, 255);
+  return img.encodePng(p);
 }
 
 /// A sun and a bar, 300 by 60, on nothing.

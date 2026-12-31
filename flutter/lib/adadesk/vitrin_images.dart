@@ -3,10 +3,12 @@
 
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'user_agent.dart';
 import 'vitrin_model.dart';
 import 'widgets/still_image.dart';
 
@@ -20,6 +22,8 @@ class VitrinImages extends ChangeNotifier {
   final http.Client Function() newClient;
 
   final _images = <String, AdaStillImage>{};
+  final _sizes = <String, Size>{};
+  final _failed = <String>{};
   final _running = <String>{};
   var _wanted = const <String>{};
   bool _disposed = false;
@@ -27,12 +31,21 @@ class VitrinImages extends ChangeNotifier {
   /// The picture at [path], null while there is none.
   AdaStillImage? operator [](String? path) => _images[path];
 
+  /// Its size in its own pixels.
+  Size? sizeOf(String? path) => _sizes[path];
+
+  /// Whether the last try brought nothing that can be drawn. False while the
+  /// first one is on its way.
+  bool hasFailed(String? path) => _failed.contains(path);
+
   /// From now on only [paths] are kept, and the missing ones are asked for. The
   /// name of a picture stands for its content, so none is asked for twice.
   Future<void> want(Set<String> paths) async {
     if (_disposed) return;
     _wanted = paths;
     _images.removeWhere((path, _) => !paths.contains(path));
+    _sizes.removeWhere((path, _) => !paths.contains(path));
+    _failed.removeWhere((path) => !paths.contains(path));
     await Future.wait([
       for (final path in paths)
         if (!_images.containsKey(path) && _running.add(path)) _load(path)
@@ -41,13 +54,19 @@ class VitrinImages extends ChangeNotifier {
 
   Future<void> _load(String path) async {
     try {
-      final bytes = isEnabled() ? await _get(path) : null;
-      if (bytes == null) return;
-      final image = AdaStillImage.large(bytes);
-      if (!await image.check()) return;
+      if (!isEnabled()) return;
+      final bytes = await _get(path);
+      final image = bytes == null ? null : AdaStillImage.large(bytes);
+      final size = await image?.measure();
       // Things may have changed in the meantime.
       if (_disposed || !isEnabled() || !_wanted.contains(path)) return;
-      _images[path] = image;
+      if (size == null) {
+        if (_failed.add(path)) notifyListeners();
+        return;
+      }
+      _images[path] = image!;
+      _sizes[path] = size;
+      _failed.remove(path);
       notifyListeners();
     } finally {
       _running.remove(path);
@@ -67,7 +86,8 @@ class VitrinImages extends ChangeNotifier {
 
   static Future<Uint8List?> _read(http.Client client, String path) async {
     final request = http.Request('GET', Uri.parse('$kVitrinImageOrigin$path'))
-      ..followRedirects = false;
+      ..followRedirects = false
+      ..headers.addAll(adaRequestHeaders());
     final response = await client.send(request);
     if (response.statusCode != 200) return null;
     final bytes = BytesBuilder(copy: false);

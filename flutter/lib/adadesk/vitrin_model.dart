@@ -44,7 +44,10 @@ class Vitrin {
         for (final path in [
           brand?.logo,
           brand?.logoDark,
-          if (!sessionEndOnly) banner?.image,
+          if (!sessionEndOnly) ...[
+            banner?.image,
+            for (final tab in panel?.tabs ?? const <VitrinTab>[]) tab.image,
+          ],
           if (end?.open ?? false) end!.banner?.image,
         ])
           if (path != null && path != kVitrinKktcLogo) path
@@ -73,13 +76,16 @@ class VitrinPanel {
 
   final List<VitrinBox> boxes;
 
-  /// Never empty, and neither is any of them.
+  /// Never empty; each has either entries or a picture.
   final List<VitrinTab> tabs;
   final VitrinButton? button;
 
   /// For the small card and the end of a session: two of the first tab and one
-  /// of the second; when one is short the other fills in.
+  /// of the second; when one is short the other fills in. Tabs with a picture
+  /// have none, so there may be nothing at all.
   List<VitrinHighlight> get highlights {
+    final tabs = _listTabs;
+    if (tabs.isEmpty) return const [];
     final first = tabs.first.items.take(tabs.length > 1 ? 2 : 3).toList();
     return [
       for (final item in first) (item: item, strong: tabs.first.strong),
@@ -89,13 +95,21 @@ class VitrinPanel {
     ];
   }
 
+  /// Whether the small card would have anything but the brand in it.
+  bool get hasSummary => _listTabs.isNotEmpty || button != null;
+
+  List<VitrinTab> get _listTabs => tabs.where((t) => t.image == null).toList();
+
   /// One of each, for when there is only room for two.
-  List<VitrinHighlight> get shortHighlights => tabs.length > 1
-      ? [
-          for (final tab in tabs.take(2))
-            (item: tab.items.first, strong: tab.strong)
-        ]
-      : highlights.take(2).toList();
+  List<VitrinHighlight> get shortHighlights {
+    final tabs = _listTabs;
+    return tabs.length > 1
+        ? [
+            for (final tab in tabs.take(2))
+              (item: tab.items.first, strong: tab.strong)
+          ]
+        : highlights.take(2).toList();
+  }
 }
 
 typedef VitrinHighlight = ({VitrinItem item, bool strong});
@@ -141,13 +155,27 @@ class VitrinOption {
 
 class VitrinTab {
   const VitrinTab(
-      {required this.name, this.strong = false, required this.items});
+      {required this.name, this.strong = false, required this.items})
+      : image = null,
+        url = null;
+
+  /// One picture in place of the entries.
+  const VitrinTab.picture(
+      {required this.name,
+      required String this.image,
+      required String this.url})
+      : strong = false,
+        items = const [];
 
   final String name;
 
   /// The line under the titles is bold (a price), not pale (a time).
   final bool strong;
   final List<VitrinItem> items;
+
+  /// Path of a picture, and what it opens.
+  final String? image;
+  final String? url;
 }
 
 class VitrinItem {
@@ -155,12 +183,20 @@ class VitrinItem {
       {required this.title,
       required this.url,
       this.info = '',
+      this.time,
+      this.label = '',
       this.thumb,
       this.play = false});
 
   final String title;
   final String url;
   final String info;
+
+  /// Seconds since 1970; [info] stands when there is none, or a wrong one.
+  final int? time;
+
+  /// "Reklam", "Yeni".
+  final String label;
 
   /// JPEG, PNG or WebP bytes.
   final Uint8List? thumb;
@@ -185,7 +221,9 @@ class VitrinBanner {
       this.text = '',
       this.button,
       this.background,
-      this.image});
+      this.image,
+      this.url,
+      this.label = ''});
 
   final String title;
   final String text;
@@ -196,6 +234,15 @@ class VitrinBanner {
 
   /// Path of a picture.
   final String? image;
+
+  /// "Reklam", "Yeni".
+  final String label;
+
+  /// Its own target, see [target].
+  final String? url;
+
+  /// What a click anywhere on it opens.
+  String? get target => url ?? button?.url;
 
   bool get hasText => title.isNotEmpty || text.isNotEmpty;
 }
@@ -309,8 +356,15 @@ VitrinOption? _option(Map<String, dynamic> m) {
 VitrinTab? _tab(Map<String, dynamic> m) {
   final name = _text(m['ad'], 16);
   final items = _list(m['ogeler'], _maxItems, _item);
-  if (name.isEmpty || items.isEmpty) return null;
-  return VitrinTab(name: name, strong: m['vurgu'] == true, items: items);
+  if (name.isEmpty) return null;
+  if (items.isNotEmpty) {
+    return VitrinTab(name: name, strong: m['vurgu'] == true, items: items);
+  }
+  final image = vitrinImagePath(m['resim']);
+  final url = _link(m['u']);
+  return image == null || url == null
+      ? null
+      : VitrinTab.picture(name: name, image: image, url: url);
 }
 
 VitrinItem? _item(Map<String, dynamic> m) {
@@ -321,6 +375,8 @@ VitrinItem? _item(Map<String, dynamic> m) {
     title: title,
     url: url,
     info: _text(m['a'], 40),
+    time: _time(m['z']),
+    label: _label(m['etiket']),
     thumb: _thumb(m['g']),
     play: m['rozet'] == 'oynat',
   );
@@ -342,6 +398,8 @@ VitrinBanner? _banner(Object? value) {
     button: _button(value['dugme']),
     background: _color(value['zemin']),
     image: vitrinImagePath(value['resim']),
+    url: _link(value['u']),
+    label: _label(value['etiket']),
   );
   return banner.hasText || banner.image != null ? banner : null;
 }
@@ -457,6 +515,13 @@ String? _id(Object? value, int max) =>
 int? _color(Object? value) => value is String && _colorForm.hasMatch(value)
     ? 0xFF000000 | int.parse(value.substring(1), radix: 16)
     : null;
+
+/// Whether it is a sensible one is seen when it is drawn: that changes with the
+/// clock. The limit, in the year 5138, keeps out milliseconds.
+int? _time(Object? value) =>
+    value is num && value > 0 && value < 1e11 ? value.toInt() : null;
+
+String _label(Object? value) => _text(value, 12);
 
 // Control characters, zero width and text direction marks, and halves of
 // surrogate pairs, which cannot be drawn.

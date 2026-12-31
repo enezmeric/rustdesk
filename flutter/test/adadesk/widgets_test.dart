@@ -12,6 +12,8 @@ import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
 import 'package:flutter_hbb/adadesk/widgets/still_image.dart';
 import 'package:flutter_hbb/adadesk/widgets/vitrin.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 
 import 'preview_data.dart';
@@ -239,18 +241,309 @@ void main() {
       ]) {
         final fill = style.backgroundColor!.resolve(states)!;
         final ink = style.foregroundColor!.resolve(states)!;
-        if (adaInkOn(color) == null) {
-          expect(ink, Colors.white);
-        } else {
-          expect(adaContrast(ink, fill), greaterThanOrEqualTo(4.5),
-              reason: '$color $states');
-        }
+        expect(adaContrast(ink, fill), greaterThanOrEqualTo(3),
+            reason: '$color $states');
+        expect(ink == Colors.white, adaContrast(Colors.white, color) >= 3,
+            reason: '$color $states');
+        if (states.isEmpty) expect(fill, color);
       }
     }
     expect(adaVitrinButtonStyle(AdaColors.light).backgroundColor!.resolve({}),
         AdaBrand.turuncu);
+    // The same orange when the server asks for it.
+    expect(adaButtonInkOn(AdaBrand.turuncu), Colors.white);
+    // Just on both sides of 3.
+    expect(adaButtonInkOn(const Color(0xFF949494)), Colors.white);
+    expect(adaButtonInkOn(const Color(0xFF959595)), AdaBrand.gece);
+    // The ground of a banner keeps 4,5.
+    expect(adaInkOn(AdaBrand.turuncu), AdaBrand.gece);
     expect(adaInkOn(const Color(0xFFFFFF00)), AdaBrand.gece);
     expect(adaInkOn(const Color(0xFF000080)), Colors.white);
+  });
+
+  test('how long ago', () {
+    final now = DateTime(2026, 12, 31, 14, 30);
+    String ago(Duration passed, {DateTime? at, AdaStrings s = AdaStrings.tr}) =>
+        s.timeAgo((at ?? now).subtract(passed).millisecondsSinceEpoch ~/ 1000,
+            at ?? now);
+    for (final (passed, tr, en) in const [
+      (Duration(minutes: -6), '', ''),
+      (Duration(minutes: -5), 'az önce', 'just now'),
+      (Duration.zero, 'az önce', 'just now'),
+      (Duration(seconds: 59), 'az önce', 'just now'),
+      (Duration(seconds: 60), '1 dk önce', '1 min ago'),
+      (Duration(minutes: 59, seconds: 59), '59 dk önce', '59 min ago'),
+      (Duration(hours: 1), '1 saat önce', '1 hour ago'),
+      (Duration(hours: 14, minutes: 30), '14 saat önce', '14 hours ago'),
+      (Duration(hours: 14, minutes: 31), 'dün', 'yesterday'),
+      (Duration(hours: 38, minutes: 30), 'dün', 'yesterday'),
+      (Duration(hours: 38, minutes: 31), '29 Aralık', '29 December'),
+      (Duration(days: 300), '6 Mart', '6 March'),
+      (Duration(days: 3653), '30 Aralık', '30 December'),
+      (Duration(days: 3654), '', ''),
+    ]) {
+      expect(ago(passed), tr, reason: '$passed');
+      expect(ago(passed, s: AdaStrings.en), en, reason: '$passed');
+    }
+    // Minutes go on over midnight, hours do not.
+    final early = DateTime(2027, 1, 1, 0, 20);
+    expect(ago(const Duration(minutes: 40), at: early), '40 dk önce');
+    expect(ago(const Duration(minutes: 90), at: early), 'dün');
+  });
+
+  testWidgets('the time under a title goes on by itself', (tester) async {
+    var now = DateTime(2026, 12, 31, 14, 30);
+    vitrinNow = () => now;
+    addTearDown(() => vitrinNow = DateTime.now);
+    final z = now.millisecondsSinceEpoch ~/ 1000;
+    VitrinItem item({int? time}) =>
+        VitrinItem(title: 'x', url: kAdaKktcUrl, info: 'yazı', time: time);
+    Future<void> show(int? time) => tester.pumpWidget(_app(Column(children: [
+          VitrinRow(item: item(time: time), strong: false),
+          VitrinTitleList(highlights: [(item: item(time: time), strong: true)]),
+        ])));
+    Future<void> pass(Duration time) async {
+      now = now.add(time);
+      await tester.pump(time);
+    }
+
+    await show(z);
+    expect(find.text('az önce'), findsOneWidget);
+    expect(find.text(' · az önce'), findsOneWidget);
+    expect(find.text('yazı'), findsNothing);
+    await pass(const Duration(minutes: 1));
+    expect(find.text('1 dk önce'), findsOneWidget);
+    expect(find.text(' · 1 dk önce'), findsOneWidget);
+    await pass(const Duration(minutes: 1));
+    expect(find.text('2 dk önce'), findsOneWidget);
+    // Another entry in the same place; one from the future; none.
+    await show(z - 3600);
+    expect(find.text('1 saat önce'), findsOneWidget);
+    await show(z + 3600);
+    expect(find.text('yazı'), findsOneWidget);
+    await show(null);
+    expect(find.text('yazı'), findsOneWidget);
+    await show(z);
+    // The test fails if a timer outlives this.
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('labels', (tester) async {
+    for (final brightness in Brightness.values) {
+      final c =
+          brightness == Brightness.dark ? AdaColors.dark : AdaColors.light;
+      expect(adaContrast(c.text2, c.label), greaterThanOrEqualTo(4.5));
+    }
+    const item = VitrinItem(
+        title: 'Başlık', url: kAdaKktcUrl, info: 'bilgi', label: 'Reklam');
+    await tester.pumpWidget(
+        _app(const VitrinRow(item: item, strong: false), width: 300));
+    expect(tester.getTopRight(find.byType(VitrinLabel)).dx,
+        lessThan(tester.getTopLeft(find.text('bilgi')).dx));
+    expect(tester.getTopLeft(find.byType(VitrinLabel)).dx,
+        tester.getTopLeft(find.text('Başlık')).dx);
+    // Also without anything beside it.
+    await tester.pumpWidget(_app(
+        const VitrinRow(
+            item: VitrinItem(title: 'x', url: kAdaKktcUrl, label: 'Yeni'),
+            strong: false),
+        width: 300));
+    expect(find.text('Yeni'), findsOneWidget);
+
+    for (final background in [null, 0xFFFFD166, 0xFF000000, 0xFFFFFFFF]) {
+      await tester.pumpWidget(_app(
+          VitrinBannerCard(
+              banner: VitrinBanner(
+                  title: 'x', label: 'Reklam', background: background),
+              images: _noImages),
+          width: 300));
+      final card = tester.getRect(find.byType(VitrinBannerCard));
+      final label = tester.getRect(find.byType(VitrinLabel));
+      expect((card.right - label.right, label.top - card.top), (16, 16));
+      final pill = tester.widget<VitrinLabel>(find.byType(VitrinLabel));
+      expect(adaContrast(pill.ink!, pill.fill!), greaterThanOrEqualTo(4.5));
+    }
+  });
+
+  group('pictures of the server', () {
+    const path = '/vitrin/r/a.png';
+    const url = '${kAdaLinkPrefix}v/resim';
+    const picture = VitrinTab.picture(name: 'Resim', image: path, url: url);
+    const list = VitrinTab(name: 'Liste', items: [
+      VitrinItem(title: 'Öğe', url: kAdaKktcUrl),
+    ]);
+    const button = VitrinButton(label: 'Tümü', url: kAdaKktcUrl);
+
+    /// [size] null for one that cannot be had.
+    Future<VitrinImages> images(WidgetTester tester, Size? size) async {
+      final images = VitrinImages(
+          isEnabled: () => true,
+          newClient: () => MockClient((_) async => size == null
+              ? http.Response('', 404)
+              : http.Response.bytes(
+                  img.encodePng(img.Image(
+                      width: size.width.round(), height: size.height.round())),
+                  200)));
+      addTearDown(images.dispose);
+      await tester.runAsync(() => images.want({path}));
+      return images;
+    }
+
+    Widget panel(List<VitrinTab> tabs, VitrinImages images,
+            {String tab = '', void Function(String)? onOpen}) =>
+        _app(
+            SizedBox(
+                height: 500,
+                child: ListenableBuilder(
+                  listenable: images,
+                  builder: (_, __) => VitrinPanelCard(
+                      panel: VitrinPanel(
+                          boxes: const [VitrinValueBox('Kutu', '1')],
+                          tabs: tabs,
+                          button: button),
+                      brand: const VitrinBrand(name: 'Marka'),
+                      images: images,
+                      tab: tab,
+                      onTabChanged: (_) {},
+                      choiceOf: (_) => '',
+                      onChoice: (_, __) {},
+                      onOpen: onOpen ?? (_) {}),
+                )),
+            width: 320);
+
+    testWidgets('a tab with a picture: size, click, keyboard', (tester) async {
+      final opened = <String>[];
+      final face = find.byType(Image);
+      for (final (size, wide) in const [
+        (Size(560, 280), true), // as wide as the list
+        (Size(100, 50), true), // also a small one
+        (Size(560, 1600), false), // too high: smaller, not cut
+      ]) {
+        await tester.pumpWidget(panel(
+            const [picture], await images(tester, size),
+            onOpen: opened.add));
+        await tester.pumpAndSettle();
+        final place = tester.getRect(find.byType(AnimatedSwitcher).first);
+        final drawn = tester.getRect(face);
+        expect(drawn.size.aspectRatio, closeTo(size.aspectRatio, 0.01));
+        expect(drawn.top, place.top);
+        expect(drawn.center.dx, closeTo(place.center.dx, 0.01));
+        if (wide) {
+          expect(drawn.width, place.width - 16);
+        } else {
+          expect(drawn.height, closeTo(place.height, 0.01));
+        }
+        expect(
+            tester
+                .widget<ClipRRect>(find
+                    .ancestor(of: face, matching: find.byType(ClipRRect))
+                    .first)
+                .borderRadius,
+            BorderRadius.circular(12));
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(face);
+      expect(opened, [url]);
+      expect(
+          tester
+              .widget<FocusableActionDetector>(find
+                  .ancestor(
+                      of: face, matching: find.byType(FocusableActionDetector))
+                  .first)
+              .mouseCursor,
+          SystemMouseCursors.click);
+      // Site, picture.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(opened, [url, url]);
+    });
+
+    testWidgets('a place until it is there; without it the tab goes',
+        (tester) async {
+      final wait = Completer<http.Response>();
+      final late = VitrinImages(
+          isEnabled: () => true,
+          newClient: () => MockClient((_) => wait.future));
+      addTearDown(late.dispose);
+      await tester.pumpWidget(panel(const [picture, list], late));
+      unawaited(late.want({path}));
+      await tester.pumpAndSettle();
+      expect(find.text('Resim'), findsOneWidget);
+      expect(find.byType(AspectRatio), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      wait.complete(http.Response('', 404));
+      await tester.pumpAndSettle();
+      // One tab is left, so there is nothing to choose.
+      expect(find.text('Resim'), findsNothing);
+      expect(find.text('Öğe'), findsOneWidget);
+
+      // None is left: the rest of the panel stays.
+      await tester.pumpWidget(
+          panel(const [picture], await images(tester, null), tab: 'Resim'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Marka'), findsOneWidget);
+      expect(find.text('Kutu'), findsOneWidget);
+      expect(find.text('Tümü'), findsOneWidget);
+      expect(find.byType(AspectRatio), findsNothing);
+      expect(tester.getSize(find.byType(VitrinPanelCard)).height, 500);
+    });
+
+    testWidgets('banner: target, and the open half of its picture',
+        (tester) async {
+      final loaded = await images(tester, const Size(600, 320));
+      final opened = <String>[];
+      Future<void> show(VitrinBanner banner) async {
+        await tester.pumpWidget(_app(
+            VitrinBannerCard(
+                banner: banner, images: loaded, onOpen: opened.add),
+            width: 300));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      Finder shade() => find.descendant(
+          of: find.byType(VitrinBannerCard),
+          matching: find.byWidgetPredicate((w) =>
+              w is CustomPaint &&
+              '${w.painter.runtimeType}' == '_ShadePainter'));
+
+      await show(const VitrinBanner(image: path, url: url));
+      expect(
+          tester.getSize(find.byType(VitrinBannerCard)), const Size(300, 160));
+      expect(shade(), findsNothing);
+      await tester.tap(find.byType(VitrinBannerCard));
+      expect(opened, [url]);
+
+      // The target of the banner comes before that of the button.
+      opened.clear();
+      await show(const VitrinBanner(
+          title: 'x', image: path, url: url, button: button));
+      await tester.tap(find.text('Tümü'));
+      await show(const VitrinBanner(title: 'x', image: path, button: button));
+      await tester.tap(find.text('x'));
+      expect(opened, [url, kAdaKktcUrl]);
+      await show(const VitrinBanner(title: 'x', image: path));
+      expect(find.byType(FocusableActionDetector), findsNothing);
+
+      // However long the text, the upper half of the picture stays clear and
+      // the picture whole.
+      for (final (title, text, b) in [
+        ('x', '', null),
+        ('Kısa başlık', 'Bir satır yazı.', button),
+        ('Uzun başlık ' * 3, 'Uzunca bir yazı ' * 6, button),
+      ]) {
+        await show(VitrinBanner(
+            title: title.trim(), text: text.trim(), image: path, button: b));
+        final card = tester.getRect(find.byType(VitrinBannerCard));
+        expect(tester.getSize(find.byType(Image)), const Size(300, 160));
+        expect(
+            tester.getRect(shade()).top, greaterThanOrEqualTo(card.top + 80));
+        expect(tester.getRect(shade()).bottom, card.bottom);
+      }
+    });
   });
 
   testWidgets('feed pictures: first frame only, large ones are refused',

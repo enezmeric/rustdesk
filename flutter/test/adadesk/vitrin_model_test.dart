@@ -294,6 +294,75 @@ void main() {
     expect(_one({'b': ' \n\u0007 '}), isNull);
   });
 
+  test('time and label of an entry', () {
+    expect(_one({'z': 1798732800})!.time, 1798732800);
+    expect(_one({'z': 1798732800.0})!.time, 1798732800);
+    for (final bad in [null, 0, -1, '1798732800', true, 1798732800000, 1e300]) {
+      expect(_one({'z': bad})!.time, isNull, reason: '$bad');
+    }
+    expect(_one({'etiket': 'ş' * 12})!.label, 'ş' * 12);
+    for (final bad in ['e' * 13, ' ', 5, null, []]) {
+      expect(_one({'etiket': bad})!.label, '', reason: '$bad');
+      expect(_banner({'b': 'x', 'etiket': bad})!.label, '', reason: '$bad');
+    }
+    expect(_banner({'b': 'x', 'etiket': 'Reklam'})!.label, 'Reklam');
+    // A label alone is no banner.
+    expect(_banner({'etiket': 'Reklam', 'u': _url}), isNull);
+  });
+
+  test('a tab with a picture', () {
+    VitrinTab? tab(Map<String, Object?> more) => _panel({
+          'sekmeler': [
+            {'ad': 'Resim', 'resim': _image, 'u': _url, ...more}
+          ]
+        })?.tabs.single;
+    final picture = tab({})!;
+    expect((picture.image, picture.url), (_image, _url));
+    expect(picture.items, isEmpty);
+    // Entries win when they come together; without a good one the picture does.
+    final both = tab({
+      'ogeler': [_item()]
+    })!;
+    expect((both.image, both.items.length), (null, 1));
+    for (final none in [
+      [],
+      null,
+      'x',
+      [1]
+    ]) {
+      expect(tab({'ogeler': none})!.image, _image);
+    }
+    for (final bad in <Map<String, Object?>>[
+      {'ad': ''},
+      {'u': null},
+      {'u': _bad},
+      {'resim': null},
+      {'resim': 'https://ornek.test/vitrin/r/a.png'},
+    ]) {
+      expect(tab(bad), isNull, reason: '$bad');
+    }
+    final v = _parse({
+      'panel': {
+        'sekmeler': [
+          {'ad': 'Resim', 'resim': _image, 'u': _url},
+          _tab('A', 3),
+          _tab('B', 3)
+        ]
+      }
+    });
+    expect(v.images(), {_image});
+    expect(v.images(sessionEndOnly: true), isEmpty);
+    // The short forms are made of the lists only.
+    expect(v.panel!.highlights.map((h) => h.item.title), ['A 0', 'A 1', 'B 0']);
+    expect(v.panel!.shortHighlights.map((h) => h.item.title), ['A 0', 'B 0']);
+    expect(v.panel!.hasSummary, isTrue);
+    const alone = VitrinPanel(
+        tabs: [VitrinTab.picture(name: 'x', image: _image, url: _url)]);
+    expect(alone.highlights, isEmpty);
+    expect(alone.shortHighlights, isEmpty);
+    expect(alone.hasSummary, isFalse);
+  });
+
   test('a bad picture leaves the entry without one', () {
     String png(int size) =>
         base64Encode([..._png, ...List.filled(size - _png.length, 0)]);
@@ -347,6 +416,15 @@ void main() {
         })!
             .button,
         isNull);
+  });
+
+  test('target of a banner', () {
+    const button = {'ad': 'Aç', 'u': '${_url}2'};
+    expect(_banner({'b': 'x', 'u': _url, 'dugme': button})!.target, _url);
+    expect(_banner({'b': 'x', 'dugme': button})!.target, '${_url}2');
+    expect(_banner({'b': 'x', 'u': _bad, 'dugme': button})!.target, '${_url}2');
+    expect(_banner({'resim': _image, 'u': _url})!.target, _url);
+    expect(_banner({'b': 'x'})!.target, isNull);
   });
 
   test('end of a session', () {

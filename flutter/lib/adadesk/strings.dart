@@ -18,6 +18,16 @@ class AdaStrings {
     return language == 'tr' ? tr : en;
   }
 
+  /// "tr", "de": the language of the whole app, also when these texts are in
+  /// English. Set together with [current].
+  static String languageCode = 'tr';
+
+  /// The language in [code] without a region; "en" when there is none.
+  static String languageCodeOf(String code) {
+    final language = code.toLowerCase().split(RegExp('[-_.]')).first;
+    return RegExp(r'^[a-z]{2,3}$').hasMatch(language) ? language : 'en';
+  }
+
   String _t(String turkish, String english) => isTurkish ? turkish : english;
 
   // Title bar
@@ -128,6 +138,45 @@ class AdaStrings {
 
   // Vitrin. Every other text in it comes from the server.
   String get openInBrowser => _t('Tarayıcıda aç', 'Open in the browser');
+
+  static const _months = [
+    ('Ocak', 'January'),
+    ('Şubat', 'February'),
+    ('Mart', 'March'),
+    ('Nisan', 'April'),
+    ('Mayıs', 'May'),
+    ('Haziran', 'June'),
+    ('Temmuz', 'July'),
+    ('Ağustos', 'August'),
+    ('Eylül', 'September'),
+    ('Ekim', 'October'),
+    ('Kasım', 'November'),
+    ('Aralık', 'December'),
+  ];
+
+  /// How long ago [time] was, in seconds since 1970; "" when it cannot be right:
+  /// more than five minutes ahead of [now] or more than ten years back.
+  String timeAgo(int time, DateTime now) {
+    final passed = now.millisecondsSinceEpoch ~/ 1000 - time;
+    if (passed < -5 * 60 || passed > 3653 * 24 * 60 * 60) return '';
+    if (passed < 60) return _t('az önce', 'just now');
+    final minutes = passed ~/ 60;
+    if (minutes < 60) return _t('$minutes dk önce', '$minutes min ago');
+    final here = now.toLocal();
+    final then = DateTime.fromMillisecondsSinceEpoch(time * 1000);
+    bool isDay(DateTime day) =>
+        then.year == day.year && then.month == day.month && then.day == day.day;
+    if (isDay(here)) {
+      final hours = minutes ~/ 60;
+      return _t('$hours saat önce', '$hours hour${hours == 1 ? '' : 's'} ago');
+    }
+    // Noon: with a change of the clocks midnight may not exist.
+    if (isDay(DateTime(here.year, here.month, here.day - 1, 12))) {
+      return _t('dün', 'yesterday');
+    }
+    final (turkish, english) = _months[then.month - 1];
+    return '${then.day} ${_t(turkish, english)}';
+  }
 
   // Session end
   String get sessionEnded => _t('Bağlantı sona erdi', 'The connection ended');

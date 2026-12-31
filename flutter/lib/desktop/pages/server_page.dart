@@ -979,6 +979,8 @@ class _CmControlPanel extends StatelessWidget {
           ? null
           : Tooltip(
               message: translate('accept_and_elevate_btn_tooltip'),
+              // Below, it would cover the other buttons and take their click.
+              preferBelow: false,
               child: AdaButton(
                 label: translate('Accept and Elevate'),
                 kind: AdaButtonKind.secondary,

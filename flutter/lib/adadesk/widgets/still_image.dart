@@ -15,7 +15,7 @@ class AdaStillImage extends ImageProvider<AdaStillImage> {
       : maxSourceSide = kAdaThumbMaxSide,
         maxShortSide = 180;
 
-  /// A logo or the picture of a banner: at most 464 by 250 logical pixels.
+  /// A logo, or the picture of a banner or a tab: at most 464 logical pixels wide.
   const AdaStillImage.large(this.bytes)
       : maxSourceSide = kVitrinImageMaxSide,
         maxShortSide = 640;
@@ -28,13 +28,16 @@ class AdaStillImage extends ImageProvider<AdaStillImage> {
   /// Larger ones are made smaller.
   final int maxShortSide;
 
-  /// Whether it can be drawn.
-  Future<bool> check() async {
+  /// Its size as drawn, null when it cannot be.
+  Future<Size?> measure() async {
     try {
-      (await _load()).dispose();
-      return true;
+      final info = await _load();
+      final size =
+          Size(info.image.width.toDouble(), info.image.height.toDouble());
+      info.dispose();
+      return size;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 

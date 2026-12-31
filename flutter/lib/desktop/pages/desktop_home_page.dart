@@ -121,13 +121,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               ? (_) => VitrinBannerCard(
                   banner: banner!, brand: vitrin!.brand, images: images)
               : null,
-          smallCard: panel == null
-              ? null
-              : (_, compact) => VitrinSmallCard(
+          smallCard: panel != null && panel.hasSummary
+              ? (_, compact) => VitrinSmallCard(
                   panel: panel,
                   brand: vitrin!.brand,
                   images: images,
-                  compact: compact),
+                  compact: compact)
+              : null,
         );
         final ended = _adaSessionEnd.duration;
         final showEnd = ended != null && state.enabled;

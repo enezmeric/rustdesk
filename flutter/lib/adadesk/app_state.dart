@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
 import '../common.dart';
@@ -189,7 +190,9 @@ class AdaVitrinState extends ChangeNotifier {
                   key: kAdaLastVitrinOption, value: value),
             ) {
     feedController = (newFeed ??
-        (e) => AdaFeedController(isEnabled: e))(() => _switch.mayRequest);
+        (e) => AdaFeedController(
+            isEnabled: e,
+            isInSight: adaMainWindowInSight))(() => _switch.mayRequest);
     _switch.addListener(_switchChanged);
     feedController.addListener(notifyListeners);
   }
@@ -276,6 +279,7 @@ void updateAdaLanguage() {
     language = PlatformDispatcher.instance.locale.languageCode;
   }
   AdaStrings.current = AdaStrings.forLanguage(language);
+  AdaStrings.languageCode = AdaStrings.languageCodeOf(language);
 }
 
 /// Flutter's own texts (cut, copy, paste) follow the language of the system.
@@ -307,6 +311,11 @@ const Size kAdaMainWindowMinSize = Size(800, 560);
           math.min(size.height, workArea.height));
   return (size: fit(kAdaMainWindowSize), minimum: fit(kAdaMainWindowMinSize));
 }
+
+/// Whether the main window is open and not minimised. Asked, not remembered from
+/// events: on Windows a second start of the app shows the window from outside.
+Future<bool> adaMainWindowInSight() async =>
+    await windowManager.isVisible() && !await windowManager.isMinimized();
 
 Future<Size?> adaWorkArea() async {
   try {

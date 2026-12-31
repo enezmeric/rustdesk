@@ -191,10 +191,12 @@ final _previewDir = Platform.environment['ADADESK_PREVIEW_DIR'];
 final _windowCalls = <String>[];
 final _requests = <String>[];
 bool _windowVisible = true;
+bool _windowMinimized = false;
 String _feedJson = previewFeedJson;
 
 AdaFeedController _newFeed(bool Function() isEnabled) => AdaFeedController(
     isEnabled: isEnabled,
+    isInSight: adaMainWindowInSight,
     newClient: () => MockClient((request) async {
           _requests.add('${request.method} ${request.url.path}');
           final picture = previewImages[request.url.path];
@@ -388,7 +390,11 @@ void main() {
           .setMockMethodCallHandler(MethodChannel(name), (call) async {
         if (name != 'window_manager') return null;
         _windowCalls.add(call.method);
-        return call.method == 'isVisible' && _windowVisible;
+        return switch (call.method) {
+          'isVisible' => _windowVisible,
+          'isMinimized' => _windowMinimized,
+          _ => false,
+        };
       });
     }
     // The windows of the sessions.
@@ -403,6 +409,7 @@ void main() {
     _windowCalls.clear();
     _requests.clear();
     _windowVisible = true;
+    _windowMinimized = false;
     _feedJson = previewFeedJson;
     AdaVitrinState.instance = AdaVitrinState(newFeed: _newFeed);
     AdaCmSessionEnd.instance = AdaCmSessionEnd(
@@ -523,6 +530,21 @@ void main() {
         await _close(tester);
       }
     }
+  });
+
+  testWidgets('the feed waits for a window in sight', (tester) async {
+    _windowMinimized = true;
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    expect(_requests, ['POST /say/acilis']);
+    _windowMinimized = false;
+    _windowVisible = false;
+    await _settle(tester);
+    expect(_requests, hasLength(1));
+    _windowVisible = true;
+    await _settle(tester);
+    expect(_requests, ['POST /say/acilis', 'GET /akis.json']);
+    expect(find.byType(VitrinPanelCard), findsOneWidget);
+    await _close(tester);
   });
 
   testWidgets('pictures of the server', (tester) async {
@@ -1142,11 +1164,26 @@ void main() {
     expect(find.text('Kabul et'), findsOneWidget);
     expect(_kind(tester, _tr('Accept and Elevate')), AdaButtonKind.secondary);
     await _save(tester, boundary, 'gercek-istek-yetki');
+    // Its tooltip stays clear of the buttons below it.
+    final hint = find.text(_tr('accept_and_elevate_btn_tooltip'));
+    expect(_tr('accept_and_elevate_btn_tooltip'), isNot(contains('UAC')));
+    final asks = find.widgetWithText(AdaButton, _tr('Accept and Elevate'));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(asks));
+    await _settle(tester);
+    expect(tester.getRect(hint).bottom, lessThan(tester.getRect(asks).top));
+    expect(tester.getRect(hint).left, greaterThanOrEqualTo(0));
+    await _save(tester, boundary, 'gercek-istek-ipucu');
+    expect(find.text('Kabul et').hitTestable(), findsOneWidget);
+    _bind.calls.clear();
     await tester.tap(find.text('Kabul et'));
     final client = gFFI.serverModel.clients.first
       ..fromSwitch = true
       ..inVoiceCall = true;
     await _settle(tester);
+    expect(_bind.calls, ['cmLoginRes 9 true']);
     expect(tester.takeException(), isNull);
     // One main action, below the others and as wide as the window.
     final end = find.widgetWithText(AdaButton, _tr('Disconnect'));

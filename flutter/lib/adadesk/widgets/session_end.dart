@@ -44,6 +44,8 @@ class AdaSessionEnd extends StatelessWidget {
     // The banner takes the place of the entries and their button.
     final panel = open && banner == null ? vitrin!.panel : null;
     final brand = vitrin?.brand;
+    // None when the panel has only pictures; then its button stands alone.
+    final highlights = panel?.highlights ?? const [];
     final button = panel?.button;
     final edge = compact ? 20.0 : 28.0;
     // As in the panel: rows keep 8 px of their own for the hover shape.
@@ -79,7 +81,7 @@ class AdaSessionEnd extends StatelessWidget {
           const SizedBox(height: 2),
           Text(s.sessionLength(duration),
               textAlign: TextAlign.center, style: adaText(13.5, 500, c.text2)),
-          if (banner != null || panel != null) ...[
+          if (banner != null || highlights.isNotEmpty) ...[
             SizedBox(height: compact ? 16 : 20),
             inset(Container(height: 1, color: c.line)),
             SizedBox(height: compact ? 14 : 18),
@@ -87,7 +89,7 @@ class AdaSessionEnd extends StatelessWidget {
           if (banner != null)
             inset(VitrinBannerCard(
                 banner: banner, brand: brand, images: images, onOpen: onOpen)),
-          if (panel != null) ...[
+          if (highlights.isNotEmpty) ...[
             if (brand != null) ...[
               inset(Align(
                   alignment: Alignment.centerLeft,
@@ -98,10 +100,9 @@ class AdaSessionEnd extends StatelessWidget {
               SizedBox(height: compact ? 4 : 6),
             ],
             if (compact)
-              inset(
-                  VitrinTitleList(highlights: panel.highlights, onOpen: onOpen))
+              inset(VitrinTitleList(highlights: highlights, onOpen: onOpen))
             else
-              for (final (:item, :strong) in panel.highlights)
+              for (final (:item, :strong) in highlights)
                 VitrinRow(
                     item: item, strong: strong, imageSize: 52, onOpen: onOpen),
           ],
