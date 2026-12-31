@@ -213,6 +213,28 @@ void main() {
     expect(_panel({'sekmeler': null}), isNull);
   });
 
+  test('a panel without a filled tab keeps its boxes and its button', () {
+    final empty = [_tab('Haberler', 0), _tab('İlanlar', 0)];
+    final boxes = _panel({
+      'sekmeler': empty,
+      'kutular': [
+        {'e': 'x', 'd': '1'}
+      ]
+    })!;
+    expect(boxes.tabs, isEmpty);
+    expect(boxes.boxes.length, 1);
+    expect(boxes.highlights, isEmpty);
+    expect(boxes.shortHighlights, isEmpty);
+    expect(boxes.hasSummary, isFalse);
+    final button = _panel({
+      'sekmeler': empty,
+      'dugme': {'ad': 'Aç', 'u': _url}
+    })!;
+    expect(button.button!.label, 'Aç');
+    expect(button.hasSummary, isTrue);
+    expect(_panel({'sekmeler': empty}), isNull);
+  });
+
   test('boxes', () {
     final box = _box({'e': 'e' * 18, 'd': 'd' * 14, 'u': _url});
     expect(box, isA<VitrinValueBox>());

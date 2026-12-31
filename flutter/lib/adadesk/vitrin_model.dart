@@ -76,7 +76,8 @@ class VitrinPanel {
 
   final List<VitrinBox> boxes;
 
-  /// Never empty; each has either entries or a picture.
+  /// Each has either entries or a picture. Empty when the server had nothing for
+  /// any of them; then there are [boxes] or a [button].
   final List<VitrinTab> tabs;
   final VitrinButton? button;
 
@@ -310,15 +311,14 @@ VitrinPanel? _panel(Object? value) {
     final tab = _tab(m);
     return tab != null && names.add(tab.name) ? tab : null;
   });
-  if (tabs.isEmpty) return null;
-  return VitrinPanel(
-    boxes: _list(value['kutular'], _maxBoxes, (m) {
-      final box = _box(m);
-      return box is VitrinChoiceBox && !ids.add(box.id) ? null : box;
-    }),
-    tabs: tabs,
-    button: _button(value['dugme']),
-  );
+  final boxes = _list(value['kutular'], _maxBoxes, (m) {
+    final box = _box(m);
+    return box is VitrinChoiceBox && !ids.add(box.id) ? null : box;
+  });
+  final button = _button(value['dugme']);
+  return tabs.isEmpty && boxes.isEmpty && button == null
+      ? null
+      : VitrinPanel(boxes: boxes, tabs: tabs, button: button);
 }
 
 VitrinBox? _box(Map<String, dynamic> m) {

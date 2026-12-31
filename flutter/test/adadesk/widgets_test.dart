@@ -411,6 +411,15 @@ void main() {
                 )),
             width: 320);
 
+    testWidgets('no tab at all: boxes and button stay', (tester) async {
+      await tester.pumpWidget(panel(const [], _noImages));
+      await tester.pumpAndSettle();
+      expect(find.text('Kutu'), findsOneWidget);
+      expect(find.text(button.label), findsOneWidget);
+      expect(find.byType(VitrinRow), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a tab with a picture: size, click, keyboard', (tester) async {
       final opened = <String>[];
       final face = find.byType(Image);
