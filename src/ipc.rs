@@ -523,6 +523,10 @@ pub enum Data {
     TerminalSessionCount(usize),
     #[cfg(target_os = "windows")]
     PortForwardSessionCount(Option<usize>),
+    /// Adadesk: `None` asks for the status of the update and "now" for the update itself, from the
+    /// main window; the answer is the status, see `adadesk::update::answer`.
+    #[cfg(target_os = "windows")]
+    AdadeskUpdate(Option<String>),
     SocksWs(Option<Box<(Option<config::Socks5Server>, String)>>),
     #[cfg(target_os = "macos")]
     HasNoActiveConns(Option<bool>),
@@ -1380,6 +1384,11 @@ async fn handle(data: Data, stream: &mut Connection) {
                 // Port forward session count is only a get value.
             }
         },
+        #[cfg(target_os = "windows")]
+        Data::AdadeskUpdate(request) => {
+            let status = crate::adadesk::update::answer(request.as_deref());
+            allow_err!(stream.send(&Data::AdadeskUpdate(Some(status))).await);
+        }
         Data::ControlPermissionsRemoteModify(_) => {
             use hbb_common::rendezvous_proto::control_permissions::Permission;
             let state =
@@ -2315,6 +2324,18 @@ pub async fn get_port_forward_session_count(ms_timeout: u64) -> ResultType<usize
         return Ok(count);
     }
     bail!("Failed to get port forward session count");
+}
+
+/// Adadesk: the status of the update in the service, "" if it has none to give.
+#[cfg(target_os = "windows")]
+#[tokio::main(flavor = "current_thread")]
+pub async fn adadesk_update(request: Option<String>) -> ResultType<String> {
+    let mut c = connect(1000, "").await?;
+    c.send(&Data::AdadeskUpdate(request)).await?;
+    if let Some(Data::AdadeskUpdate(Some(status))) = c.next_timeout(1000).await? {
+        return Ok(status);
+    }
+    bail!("Failed to get the status of the update");
 }
 
 #[cfg(feature = "hwcodec")]

@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide TabBarTheme;
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
+import 'package:flutter_hbb/adadesk/updater.dart';
 import 'package:flutter_hbb/adadesk/widgets/title_bar.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -667,7 +668,7 @@ class _DesktopTabState extends State<DesktopTab>
                                   offstage: !showTitle && !_isAdaSetup,
                                   child: Text(
                                     _isAdaSetup
-                                        ? AdaStrings.current.setupTitle
+                                        ? adaSetupTitle()
                                         : appName, // Adadesk
                                     style: const TextStyle(fontSize: 13),
                                   ).marginOnly(left: _isAdaSetup ? 8 : 2))

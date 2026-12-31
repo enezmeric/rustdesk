@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/adadesk/links.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
+import 'package:flutter_hbb/adadesk/updater.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/install_directory_confirmation.dart';
@@ -170,7 +171,10 @@ class _InstallPageBodyState extends State<_InstallPageBody>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(translate('Installation'),
+              Text(
+                  adaIsUpgrade() // Adadesk
+                      ? AdaStrings.current.updateHeading
+                      : translate('Installation'),
                   style: adaText(28, 800, AdaColors.of(context).text)),
               Table(
                 columnWidths: const {
@@ -287,7 +291,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                   Obx(
                     () => ElevatedButton.icon(
                       icon: Icon(Icons.done_rounded, size: 16),
-                      label: Text(translate('Accept and Install')),
+                      label: Text(adaIsUpgrade() // Adadesk
+                          ? AdaStrings.current.upgradeAccept
+                          : translate('Accept and Install')),
                       onPressed: btnEnabled.value ? install : null,
                       style: buttonStyle,
                     ),

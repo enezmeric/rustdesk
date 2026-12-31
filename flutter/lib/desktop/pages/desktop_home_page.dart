@@ -11,6 +11,7 @@ import 'package:flutter_hbb/adadesk/home_layout.dart';
 import 'package:flutter_hbb/adadesk/links.dart';
 import 'package:flutter_hbb/adadesk/session_end.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
+import 'package:flutter_hbb/adadesk/updater.dart';
 import 'package:flutter_hbb/adadesk/version.dart';
 import 'package:flutter_hbb/adadesk/widgets/info_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/vitrin.dart';
@@ -73,6 +74,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   bool _adaHadSession = false;
   bool _isUpdateCardClosed = false;
 
+  /// The card of a new version is on the page, so its state is of interest.
+  bool _hasUpdateCard = false;
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -94,7 +98,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget _buildAdaHome(BuildContext context) {
     final state = AdaVitrinState.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge([state, _adaSessionEnd]),
+      listenable:
+          Listenable.merge([state, _adaSessionEnd, AdaUpdater.instance]),
       builder: (context, _) {
         final vitrin = state.vitrin;
         final panel = vitrin?.panel;
@@ -201,26 +206,34 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   AdaInfoCard? _buildAdaInfoCard(AdaVitrinState state) {
     final feed = state.feedController.feed;
     final isNewer = isAdaUpdateAvailable(feed, kAdadeskVersion);
+    // Without a version that is newer the service has nothing to install either.
+    final status = isNewer ? AdaUpdater.instance.status : null;
+    _hasUpdateCard = isNewer;
     if (isAdaSecurityUpdate(feed, kAdadeskVersion)) {
       return AdaInfoCard.security(
         version: isNewer ? feed.version : feed.minVersion,
         onDownload: () => openAdaUrl(kAdaHomeUrl),
+        status: status,
+        onUpdate: _updateAda,
       );
     }
+    final updateCard = isNewer &&
+            bind.mainGetBuildinOption(key: kOptionHideHelpCards) != 'Y'
+        ? AdaInfoCard.update(
+            version: feed.version,
+            onDownload: () => openAdaUrl(kAdaHomeUrl),
+            status: status,
+            onUpdate: _updateAda,
+            onClose: () => setState(() => _isUpdateCardClosed = true),
+          )
+        : null;
+    if (updateCard != null && status?.isBusy == true) return updateCard;
     final notice = state.notice;
     if (notice != null) {
       return AdaInfoCard.notice(notice,
           onOpen: openAdaUrl, onClose: () => state.closeNotice(notice.id));
     }
-    if (!_isUpdateCardClosed &&
-        isNewer &&
-        bind.mainGetBuildinOption(key: kOptionHideHelpCards) != 'Y') {
-      return AdaInfoCard.update(
-        version: feed.version,
-        onDownload: () => openAdaUrl(kAdaHomeUrl),
-        onClose: () => setState(() => _isUpdateCardClosed = true),
-      );
-    }
+    if (updateCard != null && !_isUpdateCardClosed) return updateCard;
     final card = buildHelpCards(stateGlobal.updateUrl.value);
     if (card is AdaInfoCard) return card;
     // Linux puts its card into a column.
@@ -229,6 +242,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     }
     return null;
   }
+
+  void _updateAda() => adaUpdateNow(
+      hasSessions: rustDeskWinManager
+          .getActiveWindows()
+          .difference({kMainWindowId}).isNotEmpty);
 
   AdaInfoCard _adaInstallCard(
       String title,
@@ -255,7 +273,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           ? AdaStrings.current.serviceTitle
           : title.isEmpty
               ? null
-              : translate(title),
+              : title == 'Status' // Only for an older installation.
+                  ? AdaStrings.current.updateHeading
+                  : translate(title),
       text: translate(content),
       actionLabel: btnText.isEmpty ? null : translate(btnText),
       onAction: onPressed,
@@ -915,6 +935,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (_isAdaHome) _adaStatus.start();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       if (_isAdaHome) unawaited(AdaVitrinState.instance.poll());
+      if (_hasUpdateCard) unawaited(AdaUpdater.instance.poll()); // Adadesk
       // Adadesk: a new session from the other side takes the card away.
       if (stateGlobal.videoConnCount.value > 0) {
         _adaSessionEnd.close();

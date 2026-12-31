@@ -2798,6 +2798,15 @@ pub fn main_get_common(key: String) -> String {
         };
         #[cfg(not(target_os = "linux"))]
         return String::new();
+    } else if key == "adadesk-update" {
+        // Adadesk: "" where the program cannot update itself.
+        #[cfg(target_os = "windows")]
+        if crate::platform::is_cur_exe_the_installed()
+            && crate::platform::is_self_service_running()
+        {
+            return crate::ipc::adadesk_update(None).unwrap_or_default();
+        }
+        return String::new();
     } else if key == "permanent-password-set" {
         return ui_interface::is_permanent_password_set().to_string();
     } else if key == "local-permanent-password-set" {
@@ -2870,6 +2879,14 @@ fn verified_update_artifact_for_release_page_url(
 }
 
 pub fn main_set_common(_key: String, _value: String) {
+    #[cfg(target_os = "windows")]
+    if _key == "adadesk-update" {
+        // Adadesk: the service does everything itself, it is only told when.
+        if let Err(err) = crate::ipc::adadesk_update(Some("now".to_owned())) {
+            log::error!("Failed to ask for the update: {err}");
+        }
+        return;
+    }
     #[cfg(target_os = "windows")]
     if _key == "install-printer" && crate::platform::is_win_10_or_greater() {
         std::thread::spawn(move || {

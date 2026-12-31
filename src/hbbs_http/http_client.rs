@@ -103,6 +103,22 @@ pub fn create_http_client(tls_type: TlsType, danger_accept_invalid_cert: bool) -
     configure_http_client!(builder, tls_type, danger_accept_invalid_cert, SyncClient)
 }
 
+/// Adadesk: for the updates. Wrong certificates are never accepted and redirects not followed. If
+/// the proxy of the settings is unusable the macro answers with a default client, which does
+/// follow them; the caller therefore compares the address of the response.
+#[cfg(windows)]
+pub fn create_http_client_without_redirects(
+    tls_type: TlsType,
+    connect_timeout: std::time::Duration,
+    timeout: std::time::Duration,
+) -> SyncClient {
+    let builder = SyncClient::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(connect_timeout)
+        .timeout(timeout);
+    configure_http_client!(builder, tls_type, false, SyncClient)
+}
+
 pub fn create_http_client_async(
     tls_type: TlsType,
     danger_accept_invalid_cert: bool,

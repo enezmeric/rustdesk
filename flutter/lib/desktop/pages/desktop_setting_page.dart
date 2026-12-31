@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
+import 'package:flutter_hbb/adadesk/updater.dart';
 import 'package:flutter_hbb/adadesk/widgets/about.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
@@ -621,6 +622,13 @@ class _GeneralState extends State<_General> {
           'Auto update',
           kOptionAllowAutoUpdate,
           isServer: true,
+        ),
+      // Adadesk: the service updates itself, see src/adadesk/update.rs.
+      if (isWindows && bind.mainIsInstalled())
+        _OptionCheckBox(
+          context,
+          AdaStrings.current.autoUpdate,
+          kAdaAutoUpdateOption,
         ),
       if (isWindows && !outgoingOnly)
         _OptionCheckBox(

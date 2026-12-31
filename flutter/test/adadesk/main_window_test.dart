@@ -21,6 +21,7 @@ import 'package:flutter_hbb/adadesk/links.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/session_end.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
+import 'package:flutter_hbb/adadesk/updater.dart';
 import 'package:flutter_hbb/adadesk/version.dart';
 import 'package:flutter_hbb/adadesk/widgets/buttons.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
@@ -54,6 +55,7 @@ class _Bind implements RustdeskImpl {
   final local = <String, String>{'lang': 'tr'};
   int status = 1;
   bool canElevate = false;
+  bool isInstalled = false;
 
   /// Sessions from other computers, and whether their mouse is moving.
   int sessions = 0;
@@ -117,6 +119,8 @@ class _Bind implements RustdeskImpl {
         return Future.value(0.0);
       case 'cmCanElevate':
         return canElevate;
+      case 'mainIsInstalled':
+        return isInstalled;
       case 'mainSupportedHwdecodings':
         return '{"h264":true,"h265":true}';
       case 'mainSupportedPrivacyModeImpls':
@@ -654,6 +658,30 @@ void main() {
     ]) {
       expect(title(type), startsWith('${_tr(key)} - '));
     }
+  });
+
+  testWidgets('an update asks first while a session is open', (tester) async {
+    var requests = 0;
+    AdaUpdater.instance = AdaUpdater(
+        isSupported: true,
+        read: () async => '',
+        request: () async => requests++);
+    addTearDown(() => AdaUpdater.instance = AdaUpdater());
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    adaUpdateNow(hasSessions: false);
+    await _settle(tester);
+    expect(requests, 1);
+    for (final (button, expected) in const [('Vazgeç', 1), ('Güncelle', 2)]) {
+      adaUpdateNow(hasSessions: true);
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Açık bağlantıların kapanacak.'), findsOneWidget);
+      await tester.tap(find.text(button));
+      await _settle(tester);
+      expect(find.text('Açık bağlantıların kapanacak.'), findsNothing);
+      expect(requests, expected);
+    }
+    await _close(tester);
   });
 
   testWidgets('organisation switch off', (tester) async {
@@ -1242,7 +1270,22 @@ void main() {
           find.text('Adadesk kurulumu', skipOffstage: false), findsOneWidget);
       expect(find.byTooltip(kAdaLicenseUrl), findsOneWidget);
       expect(find.byTooltip(kAdaPrivacyUrl), findsOneWidget);
+      expect(find.text(_tr('Accept and Install')), findsOneWidget);
       await _close(tester);
     }
+  });
+
+  testWidgets('setup window over an installation', (tester) async {
+    _bind.isInstalled = true;
+    addTearDown(() => _bind.isInstalled = false);
+    await _pump(tester, const Size(800, 480), Brightness.light,
+        name: 'gercek-guncelleme', home: const InstallPage());
+    expect(tester.takeException(), isNull);
+    expect(
+        find.text('Adadesk güncellemesi', skipOffstage: false), findsOneWidget);
+    expect(find.text('Güncelleme'), findsOneWidget);
+    expect(find.text('Kabul et ve güncelle'), findsOneWidget);
+    expect(find.text(_tr('Accept and Install')), findsNothing);
+    await _close(tester);
   });
 }

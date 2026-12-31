@@ -209,7 +209,16 @@ impl BinaryData {
         buf
     }
 
-    pub fn write_to_file(&self, prefix: &Path) {
+    /// Adadesk: whether this very file is already there.
+    #[cfg(windows)]
+    pub fn is_written(&self, prefix: &Path) -> bool {
+        fs::read(prefix.join(&self.path))
+            .is_ok_and(|f| format!("{:x}", md5::compute(&f)).as_bytes() == self.md5_code)
+    }
+
+    /// Adadesk: false if the file could not be written, so that the caller does not start a program
+    /// that is half old and half new.
+    pub fn write_to_file(&self, prefix: &Path) -> bool {
         let p = prefix.join(&self.path);
         if let Some(parent) = p.parent() {
             if !parent.exists() {
@@ -224,13 +233,19 @@ impl BinaryData {
             if digest == md5_record {
                 // same, skip this file
                 println!("skip {}", &self.path);
-                return;
+                return true;
             } else {
                 println!("writing {}", p.display());
                 println!("{} -> {}", md5_record, digest)
             }
         }
-        let _ = fs::write(p, self.decompress());
+        match fs::write(&p, self.decompress()) {
+            Ok(()) => true,
+            Err(err) => {
+                eprintln!("failed to write {}: {}", p.display(), err);
+                false
+            }
+        }
     }
 }
 

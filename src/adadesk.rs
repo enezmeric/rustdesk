@@ -5,9 +5,19 @@ use base::config::keys;
 use hbb_common::config;
 use std::collections::HashMap;
 
+#[cfg(any(windows, test))]
+pub mod release;
+#[cfg(windows)]
+pub mod update;
+
 /// RustDesk's releases must never replace Adadesk. A constant, not an option: an edited config
 /// file cannot turn it on.
+/// Our own updates are in `update.rs`.
 pub const OFFICIAL_UPDATES: bool = false;
+
+/// `custom.txt` is not read (see `init`), so an update must not look for a staged one either: that
+/// folder can be written by every user, and a bad file in it would stop the updates.
+pub const CUSTOM_CLIENT_FILE: bool = false;
 
 /// The usbmmidd driver is one device shared by every program using it: unplugging or uninstalling
 /// it here would take the virtual displays of an installed RustDesk with it.
@@ -17,7 +27,7 @@ pub const VIRTUAL_DISPLAY: bool = false;
 /// installing; a renamed copy would then quietly use somebody else's server.
 pub const SERVER_FROM_EXE_NAME: bool = false;
 
-/// The version of Adadesk, e.g. "1.5.5.2". `crate::VERSION` is that of RustDesk. It is written once,
+/// The version of Adadesk, e.g. "1.5.5.3". `crate::VERSION` is that of RustDesk. It is written once,
 /// in version.dart.
 pub fn version() -> &'static str {
     include_str!("../flutter/lib/adadesk/version.dart")

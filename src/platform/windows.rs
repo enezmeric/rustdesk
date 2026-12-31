@@ -2119,6 +2119,10 @@ pub fn remove_custom_client_staging_dir(staging_dir: &Path) -> ResultType<bool> 
 //    (e.g., is a symlink or has invalid contents).
 // 3. Err if any unexpected error occurs during file operations.
 pub fn prepare_custom_client_update() -> ResultType<bool> {
+    // Adadesk
+    if !crate::adadesk::CUSTOM_CLIENT_FILE {
+        return Ok(true);
+    }
     let custom_client_staging_dir = get_custom_client_staging_dir();
     let current_exe = std::env::current_exe()?;
     let current_exe_dir = current_exe
@@ -3691,11 +3695,15 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     // while I cannot find them by `tasklist` or the methods above.
     // There's should be 4 processes running: service, server, tray and main window.
     // But only 2 processes are shown in the tasklist.
+    //
+    // Adadesk: `ping` waits two seconds. XCOPY /C goes on after a file that is still locked by a
+    // process just killed, and the installation would be half old, half new.
     let cmds = format!(
         "
 chcp 65001
 sc stop {app_name}
 taskkill /F /IM {app_name}.exe{filter}
+ping -n 3 127.0.0.1 > nul
 {reg_cmd}
 {copy_exe}
 {rename_exe}
@@ -3935,7 +3943,9 @@ fn kill_process_by_pids(name: &str, pids: Vec<Pid>) -> ResultType<()> {
                 bail!("Failed to kill the process");
             }
         } else {
-            bail!("Failed to kill the process, the pid is not found");
+            // Adadesk: it has ended by itself meanwhile, which is all that is wanted. Giving up here
+            // would leave the main window closed and the old version installed.
+            log::info!("The process {pid} has already ended.");
         }
     }
     Ok(())

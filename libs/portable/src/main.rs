@@ -9,6 +9,8 @@ use bin_reader::{normalize_path, BinaryReader};
 
 pub mod bin_reader;
 #[cfg(windows)]
+mod conflict; // Adadesk
+#[cfg(windows)]
 mod ui;
 
 #[cfg(windows)]
@@ -173,6 +175,19 @@ fn setup(
         }
     };
 
+    // Adadesk
+    #[cfg(windows)]
+    if _args.is_empty() {
+        match conflict::ask(&reader, &dir) {
+            conflict::Answer::Unpack => {}
+            conflict::Answer::KeepOld => {
+                execute(dir.join(&reader.exe), Vec::new(), false);
+                return None;
+            }
+            conflict::Answer::Stop => return None,
+        }
+    }
+
     let mut ts = 0;
     if clear || !is_timestamp_matches(&dir, &mut ts) {
         #[cfg(windows)]
@@ -184,8 +199,21 @@ fn setup(
     }
     let mut metadata_paths = reader.package_paths.clone();
     metadata_paths.extend(remove_dropped_package_files(&dir, &reader.package_paths));
-    for file in reader.files.iter() {
-        file.write_to_file(&dir);
+    // Adadesk: not `all`, which would stop at the first failure.
+    let failed = reader
+        .files
+        .iter()
+        .filter(|file| !file.write_to_file(&dir))
+        .count();
+    if failed > 0 && must_be_complete(_args) {
+        eprintln!("{failed} files could not be written");
+        // Without it the next start unpacks everything again.
+        let _ = std::fs::remove_file(dir.join(APP_METADATA_CONFIG));
+        #[cfg(windows)]
+        if _args.is_empty() {
+            conflict::warn_unpack_failed();
+        }
+        return None;
     }
     write_meta(&dir, ts, &metadata_paths);
     #[cfg(windows)]
@@ -193,6 +221,15 @@ fn setup(
     #[cfg(linux)]
     reader.configure_permission(&dir);
     Some(dir.join(&reader.exe))
+}
+
+/// Adadesk: whether not to start the program from an incomplete folder. Both commands copy the whole
+/// folder over the installed program. Every other one works as before.
+fn must_be_complete(args: &[String]) -> bool {
+    match args.first() {
+        None => true,
+        Some(arg) => arg == "--update" || arg == "--silent-install",
+    }
 }
 
 fn use_null_stdio() -> bool {
@@ -382,6 +419,15 @@ mod win {
 #[cfg(test)]
 mod meta_tests {
     use super::*;
+
+    #[test]
+    fn only_a_start_and_an_installation_need_every_file() {
+        let of = |args: &[&str]| {
+            must_be_complete(&args.iter().map(|x| x.to_string()).collect::<Vec<_>>())
+        };
+        assert!(of(&[]) && of(&["--update"]) && of(&["--silent-install", "debug"]));
+        assert!(!of(&["--connect", "1"]) && !of(&["--uninstall"]));
+    }
 
     #[test]
     fn resolve_within_rejects_paths_that_escape() {

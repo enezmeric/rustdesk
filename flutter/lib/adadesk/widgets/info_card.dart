@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../strings.dart';
 import '../theme.dart';
+import '../updater.dart';
 import '../vitrin_model.dart';
 import 'buttons.dart';
 
@@ -19,6 +20,7 @@ class AdaInfoCard extends StatelessWidget {
     this.helpLabel,
     this.onHelp,
     this.onClose,
+    this.showTextFirst = false,
     this.compact = false,
   }) : super(key: key);
 
@@ -34,38 +36,82 @@ class AdaInfoCard extends StatelessWidget {
     );
   }
 
-  /// [onDownload] opens only `kAdaHomeUrl`.
+  /// [onDownload] opens only `kAdaHomeUrl`. With a [status] Adadesk can update
+  /// itself: then the button is [onUpdate] and the card shows how far it is.
   factory AdaInfoCard.update(
+          {Key? key,
+          required String version,
+          required VoidCallback onDownload,
+          AdaUpdateStatus? status,
+          VoidCallback? onUpdate,
+          VoidCallback? onClose}) =>
+      AdaInfoCard._update(
+        key: key,
+        icon: Icons.system_update_alt_rounded,
+        title: AdaStrings.current.updateTitle,
+        version: version,
+        onDownload: onDownload,
+        status: status,
+        onUpdate: onUpdate,
+        onClose: onClose,
+      );
+
+  factory AdaInfoCard._update(
       {Key? key,
+      required IconData icon,
+      required String title,
       required String version,
       required VoidCallback onDownload,
+      AdaUpdateStatus? status,
+      VoidCallback? onUpdate,
       VoidCallback? onClose}) {
     final s = AdaStrings.current;
+    final text = switch (status?.stage) {
+      AdaUpdateStage.checking => s.updateChecking,
+      AdaUpdateStage.downloading => s.updateDownloading(status?.percent),
+      AdaUpdateStage.verifying => s.updateVerifying,
+      AdaUpdateStage.installing => s.updateInstalling,
+      AdaUpdateStage.error => s.updateError(status!.error),
+      _ => null,
+    };
+    final isBusy = status?.isBusy == true;
+    final hasFailed = status?.stage == AdaUpdateStage.error;
+    final canUpdate = status != null && onUpdate != null && !hasFailed;
     return AdaInfoCard(
       key: key,
-      icon: Icons.system_update_alt_rounded,
-      title: s.updateTitle,
-      text: s.updateText(version),
-      actionLabel: s.download,
-      onAction: onDownload,
-      onClose: onClose,
+      icon: icon,
+      title: title,
+      text: text ?? s.updateText(version),
+      actionLabel: isBusy
+          ? null
+          : canUpdate
+              ? s.update
+              : hasFailed
+                  ? s.downloadFromSite
+                  : s.download,
+      onAction: canUpdate ? onUpdate : onDownload,
+      onClose: isBusy ? null : onClose,
+      showTextFirst: text != null,
     );
   }
 
   /// [version] or an earlier one closes a security hole, so this one cannot be
   /// closed.
   factory AdaInfoCard.security(
-      {Key? key, required String version, required VoidCallback onDownload}) {
-    final s = AdaStrings.current;
-    return AdaInfoCard(
-      key: key,
-      icon: Icons.security_update_warning_rounded,
-      title: s.securityTitle,
-      text: s.updateText(version),
-      actionLabel: s.download,
-      onAction: onDownload,
-    );
-  }
+          {Key? key,
+          required String version,
+          required VoidCallback onDownload,
+          AdaUpdateStatus? status,
+          VoidCallback? onUpdate}) =>
+      AdaInfoCard._update(
+        key: key,
+        icon: Icons.security_update_warning_rounded,
+        title: AdaStrings.current.securityTitle,
+        version: version,
+        onDownload: onDownload,
+        status: status,
+        onUpdate: onUpdate,
+      );
 
   /// A notice of the vitrin. Unlike a new version it is not signed, so the app
   /// itself says above the text of the server what it is.
@@ -102,6 +148,9 @@ class AdaInfoCard extends StatelessWidget {
   final VoidCallback? onHelp;
   final VoidCallback? onClose;
 
+  /// In one line the text is shown and not the title: it says what is going on.
+  final bool showTextFirst;
+
   /// One line, for a low window: the text moves into a tooltip.
   final bool compact;
 
@@ -117,6 +166,7 @@ class AdaInfoCard extends StatelessWidget {
         helpLabel: helpLabel,
         onHelp: onHelp,
         onClose: onClose,
+        showTextFirst: showTextFirst,
         compact: true,
       );
 
@@ -135,7 +185,7 @@ class AdaInfoCard extends StatelessWidget {
       );
 
   Widget _buildCompact(AdaColors c) {
-    final title = this.title ?? '';
+    final title = showTextFirst ? '' : this.title ?? '';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: c.cardDecoration(AdaRadius.card),

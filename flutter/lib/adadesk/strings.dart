@@ -39,6 +39,10 @@ class AdaStrings {
   String get remoteDesktop => _t('Uzak masaüstü', 'Remote Desktop');
   String get setupTitle => _t('Adadesk kurulumu', 'Adadesk setup');
 
+  /// The same window when it renews an installation.
+  String get upgradeTitle => _t('Adadesk güncellemesi', 'Adadesk update');
+  String get upgradeAccept => _t('Kabul et ve güncelle', 'Accept and update');
+
   // Sea panel
   String get thisComputer => _t('Bu bilgisayar', 'This computer');
   String get tellThisNumber => _t(
@@ -81,6 +85,45 @@ class AdaStrings {
   String updateText(String version) =>
       _t('Adadesk $version yayımlandı.', 'Adadesk $version has been released.');
   String get download => _t('İndir', 'Download');
+
+  // Update
+  String get updateHeading => _t('Güncelleme', 'Update');
+  String get update => _t('Güncelle', 'Update');
+  String get downloadFromSite =>
+      _t('Siteden indir', 'Download from the website');
+  String get updateChecking => _t('Hazırlanıyor…', 'Preparing…');
+  String updateDownloading(int? percent) => percent == null
+      ? _t('İndiriliyor…', 'Downloading…')
+      : _t('İndiriliyor… %$percent', 'Downloading… $percent%');
+  String get updateVerifying => _t('Doğrulanıyor…', 'Verifying…');
+  String get updateInstalling => _t(
+      'Kuruluyor… Adadesk birazdan yeniden açılacak.',
+      'Installing… Adadesk will open again in a moment.');
+  String get updateClosesSessions => _t(
+      'Açık bağlantıların kapanacak.', 'Your open connections will be closed.');
+  String get cancel => _t('Vazgeç', 'Cancel');
+  String get autoUpdate =>
+      _t('Güncellemeleri kendiliğinden kur', 'Install updates automatically');
+
+  /// [reason] is one of the reasons in src/adadesk/update.rs.
+  String updateError(String reason) => switch (reason) {
+        'connected' => _t('Bağlantı sürerken güncellenmez.',
+            'No update while somebody is connected.'),
+        'network' => _t('İndirilemedi. İnternet bağlantını denetle.',
+            'The download failed. Check your internet connection.'),
+        'signature' => _t('Sürüm bilgisi doğrulanamadı, güncelleme yapılmadı.',
+            'The version could not be verified, nothing was updated.'),
+        'none' =>
+          _t('Bu sürüm henüz hazır değil.', 'This version is not ready yet.'),
+        'file' => _t('İndirilen dosya doğrulanamadı, silindi.',
+            'The downloaded file could not be verified and was deleted.'),
+        'disk' => _t('Dosya kaydedilemedi.', 'The file could not be saved.'),
+        'wait' => _t('Az önce denendi. Bir dakika sonra yeniden dene.',
+            'It has just been tried. Try again in a minute.'),
+        'off' => _t('Güncelleme bu bilgisayarda kapatılmış.',
+            'Updates are switched off on this computer.'),
+        _ => _t('Güncelleme kurulamadı.', 'The update could not be installed.'),
+      };
   String get close => _t('Kapat', 'Close');
 
   // Connect card
