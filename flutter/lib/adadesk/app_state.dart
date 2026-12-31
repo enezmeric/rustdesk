@@ -12,6 +12,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
 import '../common.dart';
+import '../common.dart' as common;
 import '../consts.dart';
 import '../models/platform_model.dart';
 import '../models/state_model.dart';
@@ -25,6 +26,7 @@ const String kAdaLastVitrinOption = 'kktc-kutu-son';
 const String _kVitrinTabOption = 'vitrin-sekme';
 const String _kVitrinChoiceOption = 'vitrin-sec-';
 const String _kVitrinClosedOption = 'vitrin-kapali';
+const String kAdaPinTipClosedOption = 'gorev-cubugu-ipucu-kapali';
 
 // ---- Connection status
 
@@ -179,8 +181,12 @@ class AdaVitrinSwitch extends ChangeNotifier {
 class AdaVitrinState extends ChangeNotifier {
   AdaVitrinState(
       {AdaVitrinSwitch? vitrinSwitch,
-      AdaFeedController Function(bool Function())? newFeed})
-      : _switch = vitrinSwitch ??
+      AdaFeedController Function(bool Function())? newFeed,
+      bool? isWindows,
+      bool Function()? isInstalled})
+      : _isWindows = isWindows ?? common.isWindows,
+        _isInstalled = isInstalled ?? (() => bind.mainIsInstalled()),
+        _switch = vitrinSwitch ??
             AdaVitrinSwitch(
               readOption: () => bind.mainGetOptionSync(key: kAdaVitrinOption),
               isSynced: bind.optionSynced,
@@ -206,6 +212,8 @@ class AdaVitrinState extends ChangeNotifier {
   static set instance(AdaVitrinState value) => _instance = value;
 
   final AdaVitrinSwitch _switch;
+  final bool _isWindows;
+  final bool Function() _isInstalled;
   late final AdaFeedController feedController;
   bool _opened = false;
 
@@ -237,6 +245,13 @@ class AdaVitrinState extends ChangeNotifier {
     bind.mainSetLocalOption(key: key, value: value);
     notifyListeners();
   }
+
+  /// The hint about the taskbar: on an installed Windows until it is closed.
+  /// The organisation switch of the vitrin has no say in it.
+  bool get showsPinTip =>
+      _isWindows && _isInstalled() && _read(kAdaPinTipClosedOption) != 'Y';
+
+  void closePinTip() => _write(kAdaPinTipClosedOption, 'Y');
 
   /// Name of the chosen tab, empty before the first choice.
   String get tab => _read(_kVitrinTabOption);

@@ -31,6 +31,7 @@ class AdaHomeLayout extends StatelessWidget {
     Key? key,
     required this.seaPanel,
     this.infoCard,
+    this.tipCard,
     required this.center,
     this.panel,
     this.banner,
@@ -41,6 +42,9 @@ class AdaHomeLayout extends StatelessWidget {
 
   /// One at a time, the most important first.
   final AdaInfoCard? infoCard;
+
+  /// A hint under [infoCard], or in its place when there is none.
+  final AdaInfoCard? tipCard;
 
   /// Fills the middle column: [AdaHomeCenter].
   final Widget center;
@@ -73,6 +77,7 @@ class AdaHomeLayout extends StatelessWidget {
                 child: _LeftColumn(
                   seaPanel: seaPanel,
                   infoCard: infoCard,
+                  tipCard: tipCard,
                   bottom: m.isWide
                       ? banner?.call(context)
                       : smallCard?.call(context, false),
@@ -115,14 +120,20 @@ class AdaHomeCenter extends StatelessWidget {
 }
 
 /// The sea panel takes the height that the cards leave. When there is too
-/// little, the info card shrinks to one line, then the small card to two
+/// little, the info card shrinks to one line, then the tip under it, then the
+/// small card to two
 /// titles; only then the column scrolls and shows a scroll bar.
 class _LeftColumn extends StatefulWidget {
   const _LeftColumn(
-      {required this.seaPanel, this.infoCard, this.bottom, this.bottomCompact});
+      {required this.seaPanel,
+      this.infoCard,
+      this.tipCard,
+      this.bottom,
+      this.bottomCompact});
 
   final Widget seaPanel;
   final AdaInfoCard? infoCard;
+  final AdaInfoCard? tipCard;
   final Widget? bottom;
   final Widget? bottomCompact;
 
@@ -155,6 +166,7 @@ class _LeftColumnState extends State<_LeftColumn> {
   @override
   Widget build(BuildContext context) {
     final info = widget.infoCard;
+    final tip = widget.tipCard;
     return LayoutBuilder(
       builder: (context, box) => Scrollbar(
         controller: _scroll,
@@ -175,6 +187,9 @@ class _LeftColumnState extends State<_LeftColumn> {
                   _LeftSlot.info: _card(_LeftSlot.info, info),
                   _LeftSlot.infoCompact:
                       _card(_LeftSlot.infoCompact, info?.asCompact()),
+                  _LeftSlot.tip: _card(_LeftSlot.tip, tip),
+                  _LeftSlot.tipCompact:
+                      _card(_LeftSlot.tipCompact, tip?.asCompact()),
                   _LeftSlot.bottom: _card(_LeftSlot.bottom, widget.bottom),
                   _LeftSlot.bottomCompact:
                       _card(_LeftSlot.bottomCompact, widget.bottomCompact),
@@ -188,7 +203,15 @@ class _LeftColumnState extends State<_LeftColumn> {
   }
 }
 
-enum _LeftSlot { sea, info, infoCompact, bottom, bottomCompact }
+enum _LeftSlot {
+  sea,
+  info,
+  infoCompact,
+  tip,
+  tipCompact,
+  bottom,
+  bottomCompact
+}
 
 /// Measures both sizes of each card and shows the ones that fit [height].
 class _LeftFit
@@ -253,9 +276,10 @@ class _RenderLeftFit extends RenderBox
         ? _LeftSlot.bottom
         : _LeftSlot.bottomCompact;
     final choices = [
-      const [_LeftSlot.info, _LeftSlot.bottom],
-      const [_LeftSlot.infoCompact, _LeftSlot.bottom],
-      [_LeftSlot.infoCompact, compactBottom],
+      const [_LeftSlot.info, _LeftSlot.tip, _LeftSlot.bottom],
+      const [_LeftSlot.infoCompact, _LeftSlot.tip, _LeftSlot.bottom],
+      const [_LeftSlot.infoCompact, _LeftSlot.tipCompact, _LeftSlot.bottom],
+      [_LeftSlot.infoCompact, _LeftSlot.tipCompact, compactBottom],
     ];
     final cards = choices.firstWhere(
         (cards) => heights[_LeftSlot.sea]! + needs(cards) <= _height,

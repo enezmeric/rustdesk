@@ -108,6 +108,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         final home = AdaHomeLayout(
           seaPanel: _buildAdaSeaPanel(),
           infoCard: _buildAdaInfoCard(state),
+          tipCard: state.showsPinTip
+              ? AdaInfoCard.pinTip(onClose: state.closePinTip)
+              : null,
           center: const ConnectionPage(),
           panel: panel != null
               ? (_) => VitrinPanelCard(

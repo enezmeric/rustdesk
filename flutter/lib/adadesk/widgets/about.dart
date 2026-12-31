@@ -36,12 +36,17 @@ class AdaAbout extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SvgPicture.asset(
-          c.isDark
-              ? 'assets/adadesk/logo-yatay-koyu.svg'
-              : 'assets/adadesk/logo-yatay.svg',
-          height: 44,
-          semanticsLabel: 'Adadesk',
+        // The drawing has a tenth of its height as margin; the symbol lines up
+        // with the text under it.
+        Transform.translate(
+          offset: const Offset(-4.4, 0),
+          child: SvgPicture.asset(
+            c.isDark
+                ? 'assets/adadesk/logo-yatay-koyu.svg'
+                : 'assets/adadesk/logo-yatay.svg',
+            height: 44,
+            semanticsLabel: 'Adadesk',
+          ),
         ),
         const SizedBox(height: 14),
         AdaPressable(

@@ -57,6 +57,9 @@ class _Bind implements RustdeskImpl {
   bool canElevate = false;
   bool isInstalled = false;
 
+  /// What macOS asks for; without it the tests on a Mac show its card.
+  bool canRecordScreen = false;
+
   /// Sessions from other computers, and whether their mouse is moving.
   int sessions = 0;
   bool remoteMouse = false;
@@ -119,6 +122,8 @@ class _Bind implements RustdeskImpl {
         return Future.value(0.0);
       case 'cmCanElevate':
         return canElevate;
+      case 'mainIsCanScreenRecording':
+        return canRecordScreen;
       case 'mainIsInstalled':
         return isInstalled;
       case 'mainSupportedHwdecodings':
@@ -693,6 +698,88 @@ void main() {
     expect(find.byType(VitrinBannerCard), findsNothing);
     expect(find.byType(VitrinSmallCard), findsNothing);
     await _close(tester);
+  });
+
+  testWidgets('taskbar tip on an installed Windows', (tester) async {
+    _bind.isInstalled = true;
+    addTearDown(() {
+      _bind.isInstalled = false;
+      _bind.local.remove(kAdaPinTipClosedOption);
+      _bind.options.remove('kktc-kutu');
+      _bind.canRecordScreen = false;
+    });
+    _bind.canRecordScreen = true;
+    final title = find.text('Görev çubuğuna sabitle').hitTestable();
+
+    // The organisation switch has no say in it.
+    _bind.options['kktc-kutu'] = 'N';
+    AdaVitrinState.instance =
+        AdaVitrinState(newFeed: _newFeed, isWindows: true);
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    expect(find.byType(VitrinPanelCard), findsNothing);
+    expect(title, findsOneWidget);
+    await _close(tester);
+
+    _bind.options.remove('kktc-kutu');
+    AdaVitrinState.instance =
+        AdaVitrinState(newFeed: _newFeed, isWindows: true);
+    await _pump(tester, const Size(1180, 740), Brightness.light,
+        name: 'ipucu-karti');
+    expect(tester.takeException(), isNull);
+    expect(title, findsOneWidget);
+    expect(
+        find
+            .text(
+                'Alttaki Adadesk simgesine sağ tıkla, "Görev çubuğuna sabitle"yi seç.')
+            .hitTestable(),
+        findsOneWidget);
+    await tester.tap(find.widgetWithText(AdaButton, 'Tamam').hitTestable());
+    await _settle(tester);
+    expect(title, findsNothing);
+    expect(_bind.local[kAdaPinTipClosedOption], 'Y');
+    await _close(tester);
+
+    // The next start.
+    AdaVitrinState.instance =
+        AdaVitrinState(newFeed: _newFeed, isWindows: true);
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    expect(title, findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('taskbar tip under the card of an older installation',
+      (tester) async {
+    _bind.isInstalled = true;
+    addTearDown(() => _bind.isInstalled = false);
+    final title = find.text('Görev çubuğuna sabitle').hitTestable();
+    for (final size in const [Size(1180, 900), Size(960, 640)]) {
+      AdaVitrinState.instance =
+          AdaVitrinState(newFeed: _newFeed, isWindows: true);
+      _feedJson = jsonEncode({'s': 2, 'vitrin': noticeVitrin});
+      await _pump(tester, size, Brightness.light);
+      expect(tester.takeException(), isNull);
+      expect(title, findsOneWidget);
+      final cards = find.byType(AdaInfoCard).hitTestable();
+      expect(cards, findsNWidgets(2));
+      expect(tester.getTopLeft(title).dy,
+          greaterThan(tester.getTopLeft(cards.first).dy));
+      await _close(tester);
+    }
+  });
+
+  testWidgets('no taskbar tip without an installed Windows', (tester) async {
+    addTearDown(() => _bind.isInstalled = false);
+    for (final (windows, installed) in const [
+      (true, false),
+      (false, true),
+    ]) {
+      _bind.isInstalled = installed;
+      AdaVitrinState.instance =
+          AdaVitrinState(newFeed: _newFeed, isWindows: windows);
+      await _pump(tester, const Size(1180, 740), Brightness.light);
+      expect(find.text('Görev çubuğuna sabitle'), findsNothing);
+      await _close(tester);
+    }
   });
 
   testWidgets('settings', (tester) async {
