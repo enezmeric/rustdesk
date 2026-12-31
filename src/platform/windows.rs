@@ -1545,13 +1545,14 @@ if defined ADADESK_NOT_COPIED {copy}"
 
 /// Adadesk: up to 1.5.5.5 the shortcuts were spelled "Adadesk". To Windows that is the same name, so
 /// they are renamed where they are: never a second one, and none that the user has deleted.
-fn rename_shortcuts_cmd(start_menu: &str) -> String {
+fn rename_shortcuts_cmd(start_menu: &str, path: &str) -> String {
     let old = crate::get_app_name();
     let new = crate::adadesk::DISPLAY_NAME;
     [
         ("%PUBLIC%\\Desktop".to_owned(), ".lnk", ""),
         (start_menu.to_owned(), ".lnk", ""),
         (start_menu.to_owned(), ".lnk", "Uninstall "),
+        (path.to_owned(), ".lnk", "Uninstall "),
         (
             "%ProgramData%\\Microsoft\\Windows\\Start Menu\\Programs".to_owned(),
             "",
@@ -3764,7 +3765,7 @@ if defined ADADESK_NOT_COPIED exit /b 1
         app_name = app_name,
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
         copy_exe = copy_exe_again_cmd(&src_exe, &exe, &path)?,
-        rename_shortcuts = rename_shortcuts_cmd(&start_menu),
+        rename_shortcuts = rename_shortcuts_cmd(&start_menu, &path),
         rename_exe = rename_exe_cmd(&src_exe, &path)?,
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
         sleep = if debug { "timeout 300" } else { "" },
