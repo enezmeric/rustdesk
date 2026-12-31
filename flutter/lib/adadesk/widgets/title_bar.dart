@@ -13,16 +13,30 @@ class AdaTitleBrand extends StatelessWidget {
   const AdaTitleBrand({Key? key}) : super(key: key);
 
   @override
-  Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SvgPicture.asset('assets/adadesk/simge-kucuk.svg',
-              width: 20, height: 20, excludeFromSemantics: true),
-          const SizedBox(width: 8),
-          Text('Adadesk',
-              style: adaText(14, 800, AdaColors.of(context).brandText)),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final c = AdaColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SvgPicture.asset('assets/adadesk/simge-kucuk.svg',
+            width: 20, height: 20, excludeFromSemantics: true),
+        const SizedBox(width: 8),
+        // The drawn name of the logo: "AdaDesk" in two colours. In texts, and
+        // for Windows, the name stays "Adadesk".
+        Text.rich(
+          TextSpan(children: [
+            const TextSpan(text: 'Ada'),
+            TextSpan(
+                text: 'Desk',
+                style: TextStyle(
+                    color: c.isDark ? AdaBrand.turkuaz : AdaBrand.deniz)),
+          ]),
+          semanticsLabel: 'Adadesk',
+          style: adaText(14, 800, c.brandText),
+        ),
+      ],
+    );
+  }
 }
 
 /// One tab of the title bar.

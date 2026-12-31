@@ -3,7 +3,7 @@
 import 'strings.dart';
 import 'version.dart';
 
-/// "Adadesk/1.5.5.5 (tr)". Without it Dart would name itself and its version.
+/// "Adadesk/1.6 (tr)". Without it Dart would name itself and its version.
 Map<String, String> adaRequestHeaders() => {
       'User-Agent': 'Adadesk/$kAdadeskVersion (${AdaStrings.languageCode})',
     };
