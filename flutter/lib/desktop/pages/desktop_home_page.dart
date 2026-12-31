@@ -70,6 +70,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   final bool _isAdaHome = !bind.isIncomingOnly() && !bind.isOutgoingOnly();
   final _adaStatus = AdaStatusWatcher();
   final _adaSessionEnd = AdaMainSessionEnd();
+  bool _adaHadSession = false;
   bool _isUpdateCardClosed = false;
 
   @override
@@ -885,8 +886,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       // Adadesk: a new session from the other side takes the card away.
       if (stateGlobal.videoConnCount.value > 0) {
         _adaSessionEnd.close();
-      } else if (_isAdaHome) {
-        // Nothing left over for the next session.
+        _adaHadSession = true;
+      } else if (_isAdaHome && _adaHadSession) {
+        // Nothing left over for the next session. Only once: the number of
+        // sessions comes late, and a new one may have set the block already.
+        _adaHadSession = false;
         _block.value = false;
       }
       await gFFI.serverModel.fetchID();

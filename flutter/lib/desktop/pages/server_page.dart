@@ -876,7 +876,7 @@ class _CmControlPanel extends StatelessWidget {
                             ))
                         .toList(),
                   );
-                }, icon: Icons.call_rounded, text: "Audio input"),
+                }, icon: Icons.call_rounded, text: "Audio Input"), // Adadesk: the key as in src/lang
               ),
               Expanded(
                 child: buildButton(
