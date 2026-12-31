@@ -157,8 +157,20 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/
+    - assets/adadesk/
 
   fonts:
+    # Adadesk: static weights made from Manrope[wght].ttf (Google Fonts), see assets/fonts/Manrope-OFL.txt
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope-ExtraBold.ttf
+          weight: 800
     - family: GestureIcons
       fonts:
         - asset: assets/gestures.ttf

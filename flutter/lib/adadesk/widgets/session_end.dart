@@ -1,0 +1,123 @@
+import 'package:flutter/material.dart';
+
+import '../feed_model.dart';
+import '../links.dart';
+import '../strings.dart';
+import '../theme.dart';
+import 'buttons.dart';
+import 'kktc_areas.dart';
+import 'kktc_wordmark.dart';
+
+void _openDefault(String url) => openAdaUrl(url);
+
+/// What both sides see when a remote session has ended. Fills its place with
+/// the window background and centres the card. The app shows it only when the
+/// organisation switch is on and the feed is not empty.
+class AdaSessionEnd extends StatelessWidget {
+  const AdaSessionEnd({
+    Key? key,
+    required this.duration,
+    required this.feed,
+    required this.onClose,
+    this.onOpen = _openDefault,
+    this.compact = false,
+    this.now,
+  }) : super(key: key);
+
+  final Duration duration;
+  final AdaFeed feed;
+  final VoidCallback onClose;
+  final AdaOpenUrl onOpen;
+
+  /// For the narrow connection window: no pictures, buttons on top of each other.
+  final bool compact;
+  final DateTime? now;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AdaColors.of(context);
+    final s = AdaStrings.current;
+    final seeAll = AdaButton(
+      label: s.seeAll,
+      onTap: () => onOpen(kAdaKktcUrl),
+      kind: AdaButtonKind.kktc,
+      trailing: Icons.open_in_new_rounded,
+      expand: true,
+    );
+    final close = AdaButton(
+      label: s.close,
+      onTap: onClose,
+      kind: AdaButtonKind.secondary,
+      expand: true,
+    );
+    final edge = compact ? 20.0 : 28.0;
+    // As in the panel: rows keep 8 px of their own for the hover shape.
+    Widget inset(Widget child) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8), child: child);
+    final card = Container(
+      constraints: const BoxConstraints(maxWidth: 520),
+      padding: EdgeInsets.symmetric(horizontal: edge - 8, vertical: edge),
+      decoration: c.cardDecoration(AdaRadius.large),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration:
+                  BoxDecoration(color: c.iconBox, shape: BoxShape.circle),
+              child: Icon(Icons.check_rounded, size: 24, color: c.iconBoxIcon),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(s.sessionEnded,
+              textAlign: TextAlign.center,
+              style: adaText(compact ? 18 : 22, 800, c.text)),
+          const SizedBox(height: 2),
+          Text(s.sessionLength(duration),
+              textAlign: TextAlign.center, style: adaText(13.5, 500, c.text2)),
+          SizedBox(height: compact ? 16 : 20),
+          inset(Container(height: 1, color: c.line)),
+          SizedBox(height: compact ? 14 : 18),
+          inset(Align(
+              alignment: Alignment.centerLeft,
+              child: KktcText.from(fontSize: compact ? 14 : 15))),
+          SizedBox(height: compact ? 4 : 6),
+          if (compact)
+            inset(KktcTitleList(feed: feed, onOpen: onOpen))
+          else
+            for (final item in feed.highlights)
+              KktcFeedRow(
+                item: item,
+                isAd: feed.ads.contains(item),
+                imageSize: 52,
+                onOpen: onOpen,
+                now: now,
+              ),
+          SizedBox(height: compact ? 14 : 18),
+          if (compact) ...[
+            inset(seeAll),
+            const SizedBox(height: 8),
+            inset(close),
+          ] else
+            inset(Row(children: [
+              Expanded(child: seeAll),
+              const SizedBox(width: 12),
+              Expanded(child: close),
+            ])),
+        ],
+      ),
+    );
+    return ColoredBox(
+      color: c.page,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(compact ? 12 : 24),
+          child: card,
+        ),
+      ),
+    );
+  }
+}
