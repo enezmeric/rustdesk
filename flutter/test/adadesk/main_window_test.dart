@@ -56,6 +56,8 @@ class _Bind implements RustdeskImpl {
   int status = 1;
   bool canElevate = false;
   bool isInstalled = false;
+  bool isLowerVersion = false;
+  final builtin = <String, String>{};
 
   /// What macOS asks for; without it the tests on a Mac show its card.
   bool canRecordScreen = false;
@@ -97,7 +99,11 @@ class _Bind implements RustdeskImpl {
       case 'isDisableAb':
       case 'isDisableGroupPanel':
         return true;
+      case 'mainIsInstalledLowerVersion':
+        return isLowerVersion;
       case 'mainGetBuildinOption':
+        final set = builtin[args['key']];
+        if (set != null) return set;
         return const {
           'hide-server-settings',
           'hide-websocket-settings',
@@ -202,6 +208,11 @@ final _requests = <String>[];
 bool _windowVisible = true;
 bool _windowMinimized = false;
 String _feedJson = previewFeedJson;
+
+const _installedExe = r'C:\Program Files\Adadesk\adadesk.exe';
+
+AdaVitrinState _installed() => AdaVitrinState(
+    newFeed: _newFeed, isWindows: true, executable: _installedExe);
 
 AdaFeedController _newFeed(bool Function() isEnabled) => AdaFeedController(
     isEnabled: isEnabled,
@@ -713,16 +724,14 @@ void main() {
 
     // The organisation switch has no say in it.
     _bind.options['kktc-kutu'] = 'N';
-    AdaVitrinState.instance =
-        AdaVitrinState(newFeed: _newFeed, isWindows: true);
+    AdaVitrinState.instance = _installed();
     await _pump(tester, const Size(1180, 740), Brightness.light);
     expect(find.byType(VitrinPanelCard), findsNothing);
     expect(title, findsOneWidget);
     await _close(tester);
 
     _bind.options.remove('kktc-kutu');
-    AdaVitrinState.instance =
-        AdaVitrinState(newFeed: _newFeed, isWindows: true);
+    AdaVitrinState.instance = _installed();
     await _pump(tester, const Size(1180, 740), Brightness.light,
         name: 'ipucu-karti');
     expect(tester.takeException(), isNull);
@@ -740,8 +749,7 @@ void main() {
     await _close(tester);
 
     // The next start.
-    AdaVitrinState.instance =
-        AdaVitrinState(newFeed: _newFeed, isWindows: true);
+    AdaVitrinState.instance = _installed();
     await _pump(tester, const Size(1180, 740), Brightness.light);
     expect(title, findsNothing);
     await _close(tester);
@@ -753,8 +761,7 @@ void main() {
     addTearDown(() => _bind.isInstalled = false);
     final title = find.text('Görev çubuğuna sabitle').hitTestable();
     for (final size in const [Size(1180, 900), Size(960, 640)]) {
-      AdaVitrinState.instance =
-          AdaVitrinState(newFeed: _newFeed, isWindows: true);
+      AdaVitrinState.instance = _installed();
       _feedJson = jsonEncode({'s': 2, 'vitrin': noticeVitrin});
       await _pump(tester, size, Brightness.light);
       expect(tester.takeException(), isNull);
@@ -767,17 +774,28 @@ void main() {
     }
   });
 
-  testWidgets('no taskbar tip without an installed Windows', (tester) async {
-    addTearDown(() => _bind.isInstalled = false);
-    for (final (windows, installed) in const [
-      (true, false),
-      (false, true),
+  testWidgets('no taskbar tip outside the installed copy', (tester) async {
+    addTearDown(() {
+      _bind.isInstalled = false;
+      _bind.isLowerVersion = false;
+      _bind.builtin.remove('hide-help-cards');
+    });
+    // What the packer unpacks a downloaded file to.
+    const unpacked = r'C:\Users\a\AppData\Local\adadesk\adadesk.exe';
+    for (final (why, windows, installed, older, hidden, exe) in const [
+      ('not installed', true, false, false, false, _installedExe),
+      ('not Windows', false, true, false, false, _installedExe),
+      ('run without installing', true, true, false, false, unpacked),
+      ('older installation', true, true, true, false, _installedExe),
+      ('help cards hidden', true, true, false, true, _installedExe),
     ]) {
       _bind.isInstalled = installed;
-      AdaVitrinState.instance =
-          AdaVitrinState(newFeed: _newFeed, isWindows: windows);
+      _bind.isLowerVersion = older;
+      _bind.builtin['hide-help-cards'] = hidden ? 'Y' : '';
+      AdaVitrinState.instance = AdaVitrinState(
+          newFeed: _newFeed, isWindows: windows, executable: exe);
       await _pump(tester, const Size(1180, 740), Brightness.light);
-      expect(find.text('Görev çubuğuna sabitle'), findsNothing);
+      expect(find.text('Görev çubuğuna sabitle'), findsNothing, reason: why);
       await _close(tester);
     }
   });

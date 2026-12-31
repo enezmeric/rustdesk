@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -183,9 +184,9 @@ class AdaVitrinState extends ChangeNotifier {
       {AdaVitrinSwitch? vitrinSwitch,
       AdaFeedController Function(bool Function())? newFeed,
       bool? isWindows,
-      bool Function()? isInstalled})
+      String? executable})
       : _isWindows = isWindows ?? common.isWindows,
-        _isInstalled = isInstalled ?? (() => bind.mainIsInstalled()),
+        _executable = executable ?? Platform.resolvedExecutable,
         _switch = vitrinSwitch ??
             AdaVitrinSwitch(
               readOption: () => bind.mainGetOptionSync(key: kAdaVitrinOption),
@@ -213,7 +214,9 @@ class AdaVitrinState extends ChangeNotifier {
 
   final AdaVitrinSwitch _switch;
   final bool _isWindows;
-  final bool Function() _isInstalled;
+
+  /// Path of the running program.
+  final String _executable;
   late final AdaFeedController feedController;
   bool _opened = false;
 
@@ -246,10 +249,23 @@ class AdaVitrinState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The hint about the taskbar: on an installed Windows until it is closed.
-  /// The organisation switch of the vitrin has no say in it.
+  /// The hint about the taskbar: in the window of the installed copy until it
+  /// is closed. The organisation switch of the vitrin has no say in it.
   bool get showsPinTip =>
-      _isWindows && _isInstalled() && _read(kAdaPinTipClosedOption) != 'Y';
+      _isWindows &&
+      bind.mainGetBuildinOption(key: kOptionHideHelpCards) != 'Y' &&
+      _read(kAdaPinTipClosedOption) != 'Y' &&
+      _isInstalledCopy() &&
+      !bind.mainIsInstalledLowerVersion();
+
+  /// Not so for a downloaded file run without installing, also on a computer
+  /// that has Adadesk: pinned, its window would leave an icon of the copy in
+  /// the folder it unpacked to.
+  bool _isInstalledCopy() {
+    if (!bind.mainIsInstalled()) return false;
+    final folder = bind.installInstallPath().toLowerCase();
+    return _executable.toLowerCase().startsWith('$folder\\');
+  }
 
   void closePinTip() => _write(kAdaPinTipClosedOption, 'Y');
 
