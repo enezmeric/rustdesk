@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 
 import 'package:flutter_hbb/adadesk/app_state.dart';
 import 'package:flutter_hbb/adadesk/feed_client.dart';
+import 'package:flutter_hbb/adadesk/session_end.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/version.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
@@ -23,6 +24,7 @@ import 'package:flutter_hbb/adadesk/widgets/info_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
 import 'package:flutter_hbb/adadesk/widgets/peers.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
+import 'package:flutter_hbb/adadesk/widgets/session_end.dart';
 import 'package:flutter_hbb/adadesk/widgets/title_bar.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/peer_card.dart';
@@ -32,8 +34,11 @@ import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/pages/install_page.dart';
+import 'package:flutter_hbb/desktop/pages/server_page.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/utils/multi_window_manager.dart';
 
 import 'preview_data.dart';
 
@@ -42,6 +47,7 @@ class _Bind implements RustdeskImpl {
   final options = <String, String>{'approve-mode': 'click'};
   final local = <String, String>{'lang': 'tr'};
   int status = 1;
+  bool canElevate = false;
 
   /// "name argument" of the calls that change or start something.
   final calls = <String>[];
@@ -61,11 +67,14 @@ class _Bind implements RustdeskImpl {
     };
     if (const {
       'mainHandleRelayId',
+      'cmLoginRes',
+      'cmCloseConnection',
+      'cmSwitchPermission',
       'mainStoreFav',
       'mainRemovePeer',
       'setLocalFlutterOption'
     }.contains(name)) {
-      calls.add('$name ${args.values.join(' ')}');
+      calls.add('$name ${args.values.whereType<Object>().join(' ')}');
     }
     switch (name) {
       // As src/adadesk.rs sets them.
@@ -89,6 +98,12 @@ class _Bind implements RustdeskImpl {
             '0f1e 2d3c 4b5a 6978 8796 a5b4 c3d2 e1f0 0f1e 2d3c 4b5a 6978 8796 a5b4 c3d2 e1f0');
       case 'mainHandleRelayId':
         return Future<String>.value(args['id']);
+      case 'cmCheckClientsLength':
+        return Future<String?>.value();
+      case 'cmGetClickTime':
+        return Future.value(0.0);
+      case 'cmCanElevate':
+        return canElevate;
       case 'mainSupportedHwdecodings':
         return '{"h264":true,"h265":true}';
       case 'mainSupportedPrivacyModeImpls':
@@ -151,6 +166,68 @@ class _Bind implements RustdeskImpl {
 final _bind = _Bind();
 final _previewDir = Platform.environment['ADADESK_PREVIEW_DIR'];
 
+final _windowCalls = <String>[];
+final _requests = <String>[];
+bool _windowVisible = true;
+
+AdaFeedController _newFeed(bool Function() isEnabled) => AdaFeedController(
+    isEnabled: isEnabled,
+    newClient: () => MockClient((request) async {
+          _requests.add('${request.method} ${request.url.path}');
+          return http.Response(previewFeedJson, 200,
+              headers: {'content-type': 'application/json; charset=utf-8'});
+        }));
+
+/// What a session window tells the main window.
+Future<void> _fromWindow(
+    WidgetTester tester, String method, dynamic arguments) async {
+  await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .handlePlatformMessage(
+          'mixin.one/flutter_multi_window_channel',
+          const StandardMethodCodec().encodeMethodCall(
+              MethodCall(method, {'fromWindowId': 1, 'arguments': arguments})),
+          (_) {});
+  await _settle(tester);
+}
+
+/// What the Rust side tells the connection manager.
+Future<void> _connection(WidgetTester tester, int id,
+    {bool authorized = false,
+    bool fromSwitch = false,
+    bool file = false,
+    String name = 'İpek Şahin'}) async {
+  gFFI.serverModel.addConnection({
+    'client': jsonEncode({
+      'id': id,
+      'authorized': authorized,
+      'is_file_transfer': file,
+      'is_view_camera': false,
+      'port_forward': '',
+      'name': name,
+      'peer_id': '148302577',
+      'keyboard': true,
+      'clipboard': true,
+      'audio': true,
+      'file': false,
+      'restart': false,
+      'recording': false,
+      'block_input': false,
+      'disconnected': false,
+      'from_switch': fromSwitch,
+      'in_voice_call': false,
+      'incoming_voice_call': false,
+    })
+  });
+  await _settle(tester);
+}
+
+Future<void> _disconnected(WidgetTester tester, int id,
+    {bool close = true}) async {
+  _windowCalls.clear();
+  gFFI.serverModel.onClientRemove({'id': '$id', 'close': '$close'});
+  await _settle(tester);
+}
+
 Future<GlobalKey> _pump(WidgetTester tester, Size size, Brightness brightness,
     {String? name, Widget home = const DesktopTabPage()}) async {
   tester.view
@@ -167,6 +244,7 @@ Future<GlobalKey> _pump(WidgetTester tester, Size size, Brightness brightness,
         ChangeNotifierProvider.value(value: gFFI.cursorModel),
         ChangeNotifierProvider.value(value: gFFI.canvasModel),
         ChangeNotifierProvider.value(value: gFFI.peerTabModel),
+        ChangeNotifierProvider.value(value: gFFI.chatModel),
       ],
       child: MaterialApp(
         navigatorKey: globalKey,
@@ -273,8 +351,11 @@ void main() {
       'uni_links/events',
     ]) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(MethodChannel(name),
-              (call) async => name == 'window_manager' ? false : null);
+          .setMockMethodCallHandler(MethodChannel(name), (call) async {
+        if (name != 'window_manager') return null;
+        _windowCalls.add(call.method);
+        return call.method == 'isVisible' && _windowVisible;
+      });
     }
     // The windows of the sessions.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -285,13 +366,12 @@ void main() {
       _bind.calls.add('window ${call.arguments}');
       return 1;
     });
-    AdaKktc.instance = AdaKktc(
-        newFeed: (isEnabled) => AdaFeedController(
-            isEnabled: isEnabled,
-            newClient: () => MockClient((_) async => http.Response(
-                    previewFeedJson, 200, headers: {
-                  'content-type': 'application/json; charset=utf-8'
-                }))));
+    _windowCalls.clear();
+    _requests.clear();
+    _windowVisible = true;
+    AdaKktc.instance = AdaKktc(newFeed: _newFeed);
+    AdaCmSessionEnd.instance = AdaCmSessionEnd(
+        newFeed: _newFeed, pollInterval: const Duration(milliseconds: 10));
   });
 
   testWidgets('main window', (tester) async {
@@ -582,6 +662,188 @@ void main() {
       expect(find.text('Gizlilik'), findsOneWidget);
       await _close(tester);
     }
+  });
+
+  testWidgets('card at the end of a session, main window', (tester) async {
+    // Without an active window the app quits.
+    await rustDeskWinManager.registerActiveWindow(kMainWindowId);
+    for (final (name, size, brightness) in const [
+      ('acik', Size(1180, 740), Brightness.light),
+      ('koyu', Size(800, 560), Brightness.dark)
+    ]) {
+      final boundary = await _pump(tester, size, brightness);
+      final field = find.descendant(
+          of: find.byType(AdaNumberField), matching: find.byType(TextField));
+      await tester.enterText(field, '148302577');
+      _requests.clear();
+
+      // One that never got through.
+      await _fromWindow(tester, 'adadesk_session_ended', 'x');
+      await _fromWindow(tester, kWindowEventHide, {'id': 1});
+      expect(find.byType(AdaSessionEnd), findsNothing);
+
+      // The window may go before the session is reported.
+      for (final hideFirst in [true, false]) {
+        await _fromWindow(tester, kWindowEventShow, {'id': 1});
+        await _fromWindow(tester, 'adadesk_session_started', 'a');
+        if (hideFirst) await _fromWindow(tester, kWindowEventHide, {'id': 1});
+        expect(find.byType(AdaSessionEnd), findsNothing);
+        await _fromWindow(tester, 'adadesk_session_ended', 'a');
+        if (!hideFirst) {
+          expect(find.byType(AdaSessionEnd), findsNothing);
+          await _fromWindow(tester, kWindowEventHide, {'id': 1});
+        }
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AdaSessionEnd), findsOneWidget);
+        expect(_requests, ['POST /say/oturum-sonu']);
+        _requests.clear();
+        if (hideFirst)
+          await _save(tester, boundary, 'gercek-oturum-sonu-$name');
+        await tester.tap(find.text('Kapat'));
+        await _settle(tester);
+        expect(find.byType(AdaSessionEnd), findsNothing);
+        expect(tester.widget<TextField>(field).controller!.text, '148 302 577');
+      }
+
+      // A new session takes its place; changed sides and a hidden main window
+      // bring no card.
+      await _fromWindow(tester, 'adadesk_session_started', 'b');
+      await _fromWindow(tester, 'adadesk_session_ended', 'b');
+      expect(find.byType(AdaSessionEnd), findsOneWidget);
+      await _fromWindow(tester, 'adadesk_session_started', 'c');
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      await _fromWindow(tester, 'adadesk_session_switched', 'c');
+      await _fromWindow(tester, 'adadesk_session_ended', 'c');
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      _windowVisible = false;
+      await _fromWindow(tester, 'adadesk_session_started', 'd');
+      await _fromWindow(tester, 'adadesk_session_ended', 'd');
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      _windowVisible = true;
+      await _close(tester);
+    }
+  });
+
+  testWidgets('connection window', (tester) async {
+    desktopType = DesktopType.cm;
+    addTearDown(() => desktopType = null);
+    const size = Size(300, 490);
+    for (final (name, brightness) in const [
+      ('acik', Brightness.light),
+      ('koyu', Brightness.dark)
+    ]) {
+      AdaCmSessionEnd.instance = AdaCmSessionEnd(
+          newFeed: _newFeed, pollInterval: const Duration(milliseconds: 10));
+      _requests.clear();
+      final boundary = await _pump(tester, size, brightness,
+          home: const DesktopServerPage());
+
+      // The request: refused, nothing of KKTC.co.
+      await _connection(tester, 1);
+      expect(tester.takeException(), isNull);
+      expect(find.text('148 302 577'), findsOneWidget);
+      await _save(tester, boundary, 'gercek-istek-$name');
+      _bind.calls.clear();
+      await tester.tap(find.text('Reddet'));
+      await _settle(tester);
+      expect(_bind.calls, ['cmCloseConnection 1']);
+      await _disconnected(tester, 1);
+      expect(_windowCalls, contains('close'));
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      expect(_requests, isEmpty);
+
+      // Accepted.
+      gFFI.serverModel.setShowElevation(true);
+      await _connection(tester, 2);
+      _bind.calls.clear();
+      _windowCalls.clear();
+      await tester.tap(find.text('Kabul et'));
+      await _settle(tester);
+      expect(_bind.calls, ['cmLoginRes 2 true']);
+      expect(_windowCalls, contains('minimize'));
+      expect(_requests, ['GET /akis.json']);
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      await tester.tap(find.byIcon(Icons.keyboard));
+      await _settle(tester);
+      expect(_bind.calls.last, 'cmSwitchPermission 2 keyboard false');
+      await _save(tester, boundary, 'gercek-bagli-$name');
+
+      // A second one; the first ends without a card.
+      await _connection(tester, 3, authorized: true, file: true, name: 'Ofis');
+      expect(tester.takeException(), isNull);
+      await _save(tester, boundary, 'gercek-bagli-dosya-$name');
+      await _disconnected(tester, 2);
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      expect(_windowCalls, isNot(contains('close')));
+
+      // The last one: the card instead of closing.
+      await _disconnected(tester, 3);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AdaSessionEnd), findsOneWidget);
+      expect(_windowCalls, isNot(contains('close')));
+      expect(_requests, ['GET /akis.json', 'POST /say/oturum-sonu']);
+      await _save(tester, boundary, 'gercek-istek-sonu-$name');
+
+      // A new request takes its place and its minute does not close the window.
+      await _connection(tester, 4);
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      _windowCalls.clear();
+      await tester.pump(const Duration(seconds: 61));
+      expect(_windowCalls, isNot(contains('close')));
+
+      // One minute at most.
+      gFFI.serverModel.sendLoginResponse(gFFI.serverModel.clients.first, true);
+      await _settle(tester);
+      await _disconnected(tester, 4);
+      expect(find.byType(AdaSessionEnd), findsOneWidget);
+      await tester.pump(const Duration(seconds: 50));
+      expect(_windowCalls, isNot(contains('close')));
+      await tester.pump(const Duration(seconds: 11));
+      expect(_windowCalls, contains('close'));
+
+      // Changed sides; a session whose file list stays; the switch off.
+      await _connection(tester, 5, authorized: true, fromSwitch: true);
+      await _disconnected(tester, 5);
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      expect(_windowCalls, contains('close'));
+      await _connection(tester, 6, authorized: true, file: true);
+      await _disconnected(tester, 6, close: false);
+      expect(find.text('Kapat'), findsOneWidget);
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      await _disconnected(tester, 6);
+      _bind.options['kktc-kutu'] = 'N';
+      await _connection(tester, 7, authorized: true);
+      await _disconnected(tester, 7);
+      _bind.options.remove('kktc-kutu');
+      expect(find.byType(AdaSessionEnd), findsNothing);
+      expect(_windowCalls, contains('close'));
+      expect(tester.takeException(), isNull);
+      await _close(tester);
+    }
+  });
+
+  testWidgets('connection window with every button', (tester) async {
+    desktopType = DesktopType.cm;
+    addTearDown(() => desktopType = null);
+    final boundary = await _pump(tester, const Size(300, 490), Brightness.light,
+        home: const DesktopServerPage());
+    await _connection(tester, 9);
+    gFFI.serverModel.setShowElevation(true);
+    _bind.canElevate = true;
+    addTearDown(() => _bind.canElevate = false);
+    await _settle(tester);
+    expect(find.text('Kabul et'), findsOneWidget);
+    await _save(tester, boundary, 'gercek-istek-yetki');
+    await tester.tap(find.text('Kabul et'));
+    final client = gFFI.serverModel.clients.first
+      ..fromSwitch = true
+      ..inVoiceCall = true;
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    await _save(tester, boundary, 'gercek-bagli-dolu');
+    client.disconnected = true;
+    await _disconnected(tester, 9);
+    await _close(tester);
   });
 
   testWidgets('setup window', (tester) async {

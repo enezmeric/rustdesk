@@ -9,11 +9,13 @@ import 'package:flutter_hbb/adadesk/app_state.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/home_layout.dart';
 import 'package:flutter_hbb/adadesk/links.dart';
+import 'package:flutter_hbb/adadesk/session_end.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/version.dart';
 import 'package:flutter_hbb/adadesk/widgets/info_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/kktc_areas.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
+import 'package:flutter_hbb/adadesk/widgets/session_end.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
@@ -67,6 +69,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   // Adadesk: the one-way clients keep RustDesk's own page.
   final bool _isAdaHome = !bind.isIncomingOnly() && !bind.isOutgoingOnly();
   final _adaStatus = AdaStatusWatcher();
+  final _adaSessionEnd = AdaMainSessionEnd();
   bool _isUpdateCardClosed = false;
 
   @override
@@ -90,10 +93,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget _buildAdaHome(BuildContext context) {
     final kktc = AdaKktc.instance;
     return ListenableBuilder(
-      listenable: kktc,
+      listenable: Listenable.merge([kktc, _adaSessionEnd]),
       builder: (context, _) {
         final feed = kktc.feedController.feed;
-        return AdaHomeLayout(
+        final home = AdaHomeLayout(
           kktcEnabled: kktc.enabled,
           seaPanel: _buildAdaSeaPanel(),
           infoCard: _buildAdaInfoCard(feed),
@@ -108,6 +111,25 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           smallCard: (_, compact) =>
               KktcSmallCard(feed: feed, compact: compact),
         );
+        final ended = _adaSessionEnd.duration;
+        final showEnd = ended != null && kktc.enabled && !feed.isEmpty;
+        // The page stays alive under the card, with what is typed in it.
+        return Stack(children: [
+          Positioned.fill(
+            child: Offstage(
+              offstage: showEnd,
+              child: ExcludeFocus(excluding: showEnd, child: home),
+            ),
+          ),
+          if (showEnd)
+            Positioned.fill(
+              child: AdaSessionEnd(
+                duration: ended,
+                feed: feed,
+                onClose: _adaSessionEnd.close,
+              ),
+            ),
+        ]);
       },
     );
   }
@@ -586,8 +608,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
       String btnText = isToUpdate ? 'Update' : 'Download';
       GestureTapCallback onPressed = () async {
-        final Uri url = Uri.parse('https://rustdesk.com/download');
-        await launchUrl(url);
+        await openAdaUrl(kAdaHomeUrl); // Adadesk
       };
       if (isToUpdate) {
         onPressed = () {
@@ -626,6 +647,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         });
       }
     } else if (isMacOS) {
+      // Adadesk: no help links to rustdesk.com, here and below.
       final isOutgoingOnly = bind.isOutgoingOnly();
       if (!(isOutgoingOnly || bind.mainIsCanScreenRecording(prompt: false))) {
         return buildInstallCard("Permissions", "config_screen", "Configure",
@@ -636,19 +658,19 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           launchUrl(Uri.parse(
               'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
           watchIsCanScreenRecording = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+        });
       } else if (!isOutgoingOnly && !bind.mainIsProcessTrusted(prompt: false)) {
         return buildInstallCard("Permissions", "config_acc", "Configure",
             () async {
           bind.mainIsProcessTrusted(prompt: true);
           watchIsProcessTrust = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+        });
       } else if (!bind.mainIsCanInputMonitoring(prompt: false)) {
         return buildInstallCard("Permissions", "config_input", "Configure",
             () async {
           bind.mainIsCanInputMonitoring(prompt: true);
           watchIsInputMonitoring = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+        });
       } else if (!isOutgoingOnly &&
           !svcStopped.value &&
           bind.mainIsInstalled() &&
@@ -686,25 +708,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               "Enable", () async {
             await mainSetBoolOption(kOptionAllowDrmCapture, true);
             setState(() {});
-          },
-              marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
-              help: 'Help',
-              link: currentIsWayland
-                  ? 'https://rustdesk.com/docs/en/client/linux/#x11-required'
-                  : 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
+          }, marginTop: LinuxCards.isEmpty ? 20.0 : 5.0));
         }
       } else if (bind.mainCurrentIsWayland()) {
         LinuxCards.add(buildInstallCard(
             "Warning", "wayland_experiment_tip", "", () async {},
-            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
-            help: 'Help',
-            link: 'https://rustdesk.com/docs/en/client/linux/#x11-required'));
+            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0));
       } else if (bind.mainIsLoginWayland()) {
         LinuxCards.add(buildInstallCard("Warning",
             "Login screen using Wayland is not supported", "", () async {},
-            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
-            help: 'Help',
-            link: 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
+            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0));
       }
       if (LinuxCards.isNotEmpty) {
         return Column(
@@ -725,7 +738,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               exit(0);
             }
           },
-          child: Text(quitButtonText.isEmpty ? translate('Quit') : quitButtonText),
+          child:
+              Text(quitButtonText.isEmpty ? translate('Quit') : quitButtonText),
         ),
       ).marginAll(14);
     }
@@ -864,6 +878,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (_isAdaHome) _adaStatus.start();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       if (_isAdaHome) unawaited(AdaKktc.instance.poll());
+      // Adadesk: a new session from the other side takes the card away.
+      if (stateGlobal.videoConnCount.value > 0) _adaSessionEnd.close();
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
       if (systemError != error) {
@@ -933,7 +949,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
     bool isChattyMethod(String methodName) {
       switch (methodName) {
-        case kWindowBumpMouse: return true;
+        case kWindowBumpMouse:
+          return true;
       }
 
       return false;
@@ -942,9 +959,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
       if (!isChattyMethod(call.method)) {
         debugPrint(
-          "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
+            "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
       }
-      if (call.method == kWindowMainWindowOnTop) {
+      if (_adaSessionEnd.handleCall(
+          call.method, call.arguments, fromWindowId)) {
+        // Adadesk: a session has started or ended.
+      } else if (call.method == kWindowMainWindowOnTop) {
         windowOnTop(null);
       } else if (call.method == kWindowRefreshCurrentUser) {
         gFFI.userModel.refreshCurrentUser();
@@ -957,6 +977,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         await rustDeskWinManager.registerActiveWindow(call.arguments["id"]);
       } else if (call.method == kWindowEventHide) {
         await rustDeskWinManager.unregisterActiveWindow(call.arguments['id']);
+        _adaSessionEnd.windowHidden(call.arguments['id']); // Adadesk
       } else if (call.method == kWindowConnect) {
         await connectMainDesktop(
           call.arguments['id'],
@@ -971,9 +992,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           loginMethod: call.arguments['loginMethod'] ?? '',
         );
       } else if (call.method == kWindowBumpMouse) {
-        return RdPlatformChannel.instance.bumpMouse(
-          dx: call.arguments['dx'],
-          dy: call.arguments['dy']);
+        return RdPlatformChannel.instance
+            .bumpMouse(dx: call.arguments['dx'], dy: call.arguments['dy']);
       } else if (call.method == kWindowEventMoveTabToNewWindow) {
         final args = call.arguments.split(',');
         int? windowId;
@@ -1040,6 +1060,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();
     _adaStatus.stop();
+    _adaSessionEnd.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

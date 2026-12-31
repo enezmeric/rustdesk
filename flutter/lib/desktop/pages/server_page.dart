@@ -4,6 +4,12 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/adadesk/session_end.dart';
+import 'package:flutter_hbb/adadesk/theme.dart';
+import 'package:flutter_hbb/adadesk/widgets/buttons.dart';
+import 'package:flutter_hbb/adadesk/widgets/connection_request.dart';
+import 'package:flutter_hbb/adadesk/widgets/session_end.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
@@ -52,21 +58,47 @@ class _DesktopServerPageState extends State<DesktopServerPage>
   @override
   void initState() {
     windowManager.addListener(this);
+    gFFI.serverModel.addListener(_updateSessionEnd);
     super.initState();
   }
 
   @override
   void dispose() {
     windowManager.removeListener(this);
+    gFFI.serverModel.removeListener(_updateSessionEnd);
     super.dispose();
+  }
+
+  // Adadesk: the card of the session end, see adadesk/session_end.dart.
+  void _updateSessionEnd() =>
+      AdaCmSessionEnd.instance.update(gFFI.serverModel.clients);
+
+  Widget _buildSessionEnd() {
+    final end = AdaCmSessionEnd.instance;
+    return ListenableBuilder(
+      listenable: end,
+      builder: (context, _) {
+        final duration = end.duration;
+        if (duration == null) return const SizedBox.shrink();
+        return AdaSessionEnd(
+          duration: duration,
+          feed: end.feed,
+          onClose: windowManager.close,
+          compact: true,
+        );
+      },
+    );
   }
 
   @override
   void onWindowClose() {
+    AdaCmSessionEnd.instance.stop(); // Adadesk
     // Other platforms keep the old behaviour exactly: the ambiguity this guards against is a
     // Linux session logout, which closes every window in the session.
     final byOperator = _cmClosedByOperator || !isLinux;
-    Future.wait([gFFI.serverModel.closeAll(byOperator: byOperator), gFFI.close()]).then((_) {
+    Future.wait(
+            [gFFI.serverModel.closeAll(byOperator: byOperator), gFFI.close()])
+        .then((_) {
       if (isMacOS) {
         RdPlatformChannel.instance.terminate();
       } else {
@@ -78,7 +110,8 @@ class _DesktopServerPageState extends State<DesktopServerPage>
   }
 
   void onRemoveId(String id) {
-    if (tabController.state.value.tabs.isEmpty) {
+    if (tabController.state.value.tabs.isEmpty &&
+        !AdaCmSessionEnd.instance.update(gFFI.serverModel.clients)) {
       windowManager.close();
     }
   }
@@ -95,7 +128,12 @@ class _DesktopServerPageState extends State<DesktopServerPage>
         builder: (context, serverModel, child) {
           final body = Scaffold(
             backgroundColor: Theme.of(context).colorScheme.background,
-            body: ConnectionManager(),
+            body: Stack(children: [
+              Positioned.fill(child: ConnectionManager()),
+              // Adadesk: under the title bar of the empty window.
+              Positioned.fill(
+                  top: kDesktopRemoteTabBarHeight, child: _buildSessionEnd()),
+            ]),
           );
           return isLinux
               ? buildVirtualWindowFrame(context, body)
@@ -455,111 +493,41 @@ class _CmHeaderState extends State<_CmHeader>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10.0),
-        gradient: LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [
-            Color(0xff00bfe1),
-            Color(0xff0071ff),
-          ],
-        ),
-      ),
-      margin: EdgeInsets.symmetric(horizontal: 5.0, vertical: 10.0),
-      padding: EdgeInsets.only(
-        top: 10.0,
-        bottom: 10.0,
-        left: 10.0,
-        right: 5.0,
-      ),
-      child: Row(
+    // Adadesk: the look of adadesk/widgets/connection_request.dart.
+    final kind = switch (client.type_()) {
+      ClientType.terminal => translate('Terminal'),
+      ClientType.file => translate('Transfer file'),
+      ClientType.camera => translate('View camera'),
+      ClientType.portForward => 'Port Forward: ${client.portForward}',
+      ClientType.remote => null,
+    };
+    final canOpenSidePage = client.authorized &&
+        (client.type_() == ClientType.remote ||
+            client.type_() == ClientType.file ||
+            client.type_() == ClientType.camera);
+    return AdaRequestHeader(
+      name: client.name,
+      number: formatID(client.peerId),
+      avatar: buildAvatarWidget(avatar: client.avatar, size: 44),
+      status: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildClientAvatar().marginOnly(right: 10.0),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                    child: Text(
-                  client.name,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  maxLines: 1,
-                )),
-                FittedBox(
-                  child: Text(
-                    "(${client.peerId})",
-                    style: TextStyle(color: Colors.white, fontSize: 14),
-                  ),
-                ),
-                if (client.type_() == ClientType.terminal)
-                  FittedBox(
-                    child: Text(
-                      translate("Terminal"),
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ),
-                if (client.type_() == ClientType.file)
-                  FittedBox(
-                    child: Text(
-                      translate("Transfer file"),
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ),
-                if (client.type_() == ClientType.camera)
-                  FittedBox(
-                    child: Text(
-                      translate("View camera"),
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ),
-                if (client.portForward.isNotEmpty)
-                  FittedBox(
-                    child: Text(
-                      "Port Forward: ${client.portForward}",
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ),
-                SizedBox(height: 10.0),
-                FittedBox(
-                    child: Row(
-                  children: [
-                    Text(
-                      client.authorized
-                          ? client.disconnected
-                              ? translate("Disconnected")
-                              : translate("Connected")
-                          : "${translate("Request access to your device")}...",
-                      style: TextStyle(color: Colors.white),
-                    ).marginOnly(right: 8.0),
-                    if (client.authorized)
-                      Obx(
-                        () => Text(
-                          formatDurationToTime(
-                            Duration(seconds: _time.value),
-                          ),
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      )
-                  ],
-                ))
-              ],
+          if (kind != null) Text(kind),
+          if (!client.authorized)
+            Text('${translate("Request access to your device")}...')
+          else
+            Obx(
+              () => Text(
+                '${translate(client.disconnected ? "Disconnected" : "Connected")}'
+                '  ${formatDurationToTime(Duration(seconds: _time.value))}',
+                style: adaText(12.5, 600, Colors.white, tabular: true),
+              ),
             ),
-          ),
-          Offstage(
-            offstage: !client.authorized ||
-                (client.type_() != ClientType.remote &&
-                    client.type_() != ClientType.file &&
-                    client.type_() != ClientType.camera),
-            child: IconButton(
+        ],
+      ),
+      trailing: !canOpenSidePage
+          ? null
+          : IconButton(
               onPressed: () => checkClickTime(client.id, () {
                 if (client.type_() == ClientType.file) {
                   gFFI.chatModel.toggleCMFilePage();
@@ -568,49 +536,18 @@ class _CmHeaderState extends State<_CmHeader>
                       .toggleCMChatPage(MessageKey(client.peerId, client.id));
                 }
               }),
+              tooltip: translate(
+                  client.type_() == ClientType.file ? 'Transfer file' : 'Chat'),
               icon: SvgPicture.asset(client.type_() == ClientType.file
                   ? 'assets/file_transfer.svg'
                   : 'assets/chat2.svg'),
               splashRadius: kDesktopIconButtonSplashRadius,
             ),
-          )
-        ],
-      ),
-    );
+    ).marginOnly(left: 5, right: 5, top: 10, bottom: 8);
   }
 
   @override
   bool get wantKeepAlive => true;
-
-  Widget _buildClientAvatar() {
-    return buildAvatarWidget(
-          avatar: client.avatar,
-          size: 70,
-          borderRadius: 15,
-          fallback: _buildInitialAvatar(),
-        ) ??
-        _buildInitialAvatar();
-  }
-
-  Widget _buildInitialAvatar() {
-    return Container(
-      width: 70,
-      height: 70,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: str2color(client.name),
-        borderRadius: BorderRadius.circular(15.0),
-      ),
-      child: Text(
-        client.name.isNotEmpty ? client.name[0] : '?',
-        style: TextStyle(
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
-          fontSize: 55,
-        ),
-      ),
-    );
-  }
 }
 
 class _PrivilegeBoard extends StatefulWidget {
@@ -627,15 +564,14 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
   Widget buildPermissionIcon(bool enabled, IconData iconData,
       Function(bool)? onTap, String tooltipText,
       {required bool canModify}) {
+    final c = AdaColors.of(context); // Adadesk
     return Tooltip(
       message: "$tooltipText: ${enabled ? "ON" : "OFF"}",
       waitDuration: Duration.zero,
       child: Container(
         decoration: BoxDecoration(
-          color: enabled
-              ? (canModify ? MyTheme.accent : MyTheme.accent.withOpacity(0.6))
-              : Colors.grey[700],
-          borderRadius: BorderRadius.circular(10.0),
+          color: enabled ? c.primary.withOpacity(canModify ? 1 : 0.6) : c.field,
+          borderRadius: BorderRadius.circular(AdaRadius.small),
         ),
         padding: EdgeInsets.all(8.0),
         child: InkWell(
@@ -649,7 +585,7 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
               Expanded(
                 child: Icon(
                   iconData,
-                  color: Colors.white,
+                  color: enabled ? c.onPrimary : c.text3,
                 ),
               ),
             ],
@@ -671,26 +607,15 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
       height: 160.0,
       margin: EdgeInsets.all(5.0),
       padding: EdgeInsets.all(5.0),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10.0),
-        color: Theme.of(context).colorScheme.background,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            spreadRadius: 1,
-            blurRadius: 1,
-            offset: Offset(0, 1.5),
-          ),
-        ],
-      ),
+      decoration: AdaColors.of(context).cardDecoration(AdaRadius.card),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Text(
             translate("Permissions"),
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: adaText(14, 800, AdaColors.of(context).text),
             textAlign: TextAlign.center,
-          ).marginOnly(left: 4.0, bottom: 8.0),
+          ).marginOnly(left: 4.0, top: 2.0, bottom: 8.0),
           Expanded(
             child: GridView.count(
               crossAxisCount: crossAxisCount,
@@ -894,7 +819,7 @@ class _CmControlPanel extends StatelessWidget {
             children: [
               Expanded(
                 child: buildButton(context,
-                    color: MyTheme.accent,
+                    kind: AdaButtonKind.secondary,
                     onClick: null, onTapDown: (details) async {
                   final devicesInfo =
                       await AudioInput.getDevicesInfo(true, true);
@@ -948,27 +873,15 @@ class _CmControlPanel extends StatelessWidget {
                             ))
                         .toList(),
                   );
-                },
-                    icon: Icon(
-                      Icons.call_rounded,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                    text: "Audio input",
-                    textColor: Colors.white),
+                }, icon: Icons.call_rounded, text: "Audio input"),
               ),
               Expanded(
                 child: buildButton(
                   context,
-                  color: Colors.red,
+                  kind: AdaButtonKind.danger,
                   onClick: () => closeVoiceCall(),
-                  icon: Icon(
-                    Icons.call_end_rounded,
-                    color: Colors.white,
-                    size: 14,
-                  ),
+                  icon: Icons.call_end_rounded,
                   text: "Stop voice call",
-                  textColor: Colors.white,
                 ),
               )
             ],
@@ -980,28 +893,18 @@ class _CmControlPanel extends StatelessWidget {
             children: [
               Expanded(
                 child: buildButton(context,
-                    color: MyTheme.accent,
+                    kind: AdaButtonKind.primary,
                     onClick: () => handleVoiceCall(true),
-                    icon: Icon(
-                      Icons.call_rounded,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                    text: "Accept",
-                    textColor: Colors.white),
+                    icon: Icons.call_rounded,
+                    text: "Accept"),
               ),
               Expanded(
                 child: buildButton(
                   context,
-                  color: Colors.red,
+                  kind: AdaButtonKind.danger,
                   onClick: () => handleVoiceCall(false),
-                  icon: Icon(
-                    Icons.phone_disabled_rounded,
-                    color: Colors.white,
-                    size: 14,
-                  ),
+                  icon: Icons.phone_disabled_rounded,
                   text: "Dismiss",
-                  textColor: Colors.white,
                 ),
               )
             ],
@@ -1010,43 +913,32 @@ class _CmControlPanel extends StatelessWidget {
         Offstage(
           offstage: !client.fromSwitch,
           child: buildButton(context,
-              color: Colors.purple,
+              kind: AdaButtonKind.secondary,
               onClick: () => handleSwitchBack(context),
-              icon: Icon(Icons.reply, color: Colors.white),
-              text: "Switch Sides",
-              textColor: Colors.white),
+              icon: Icons.reply,
+              text: "Switch Sides"),
         ),
         Offstage(
           offstage: !showElevation,
           child: buildButton(
             context,
-            color: MyTheme.accent,
+            kind: AdaButtonKind.primary,
             onClick: () {
               handleElevate(context);
               windowManager.minimize();
             },
-            icon: Icon(
-              Icons.security_rounded,
-              color: Colors.white,
-              size: 14,
-            ),
+            icon: Icons.security_rounded,
             text: 'Elevate',
-            textColor: Colors.white,
           ),
         ),
         Row(
           children: [
             Expanded(
               child: buildButton(context,
-                  color: Colors.redAccent,
+                  kind: AdaButtonKind.danger,
                   onClick: handleDisconnect,
                   text: 'Disconnect',
-                  icon: Icon(
-                    Icons.link_off_rounded,
-                    color: Colors.white,
-                    size: 14,
-                  ),
-                  textColor: Colors.white),
+                  icon: Icons.link_off_rounded),
             ),
           ],
         )
@@ -1060,10 +952,9 @@ class _CmControlPanel extends StatelessWidget {
       children: [
         Expanded(
             child: buildButton(context,
-                color: MyTheme.accent,
+                kind: AdaButtonKind.primary,
                 onClick: handleClose,
-                text: 'Close',
-                textColor: Colors.white)),
+                text: 'Close')),
       ],
     ).marginOnly(bottom: buttonBottomMargin);
   }
@@ -1078,110 +969,66 @@ class _CmControlPanel extends StatelessWidget {
                 key: kOptionHideElevateButtonInAcceptWindow) !=
             'Y';
     final showAccept = model.approveMode != 'password';
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Offstage(
-          offstage: !showElevation || !showAccept,
-          child: buildButton(context, color: Colors.green[700], onClick: () {
-            handleAccept(context);
-            handleElevate(context);
-            windowManager.minimize();
-          },
-              text: 'Accept and Elevate',
-              icon: Icon(
-                Icons.security_rounded,
-                color: Colors.white,
-                size: 14,
-              ),
-              textColor: Colors.white,
-              tooltip: 'accept_and_elevate_btn_tooltip'),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (showAccept)
-              Expanded(
-                child: Column(
-                  children: [
-                    buildButton(
-                      context,
-                      color: MyTheme.accent,
-                      onClick: () {
-                        handleAccept(context);
-                        windowManager.minimize();
-                      },
-                      text: 'Accept',
-                      textColor: Colors.white,
-                    ),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: buildButton(
-                context,
-                color: Colors.transparent,
-                border: Border.all(color: Colors.grey),
-                onClick: handleDisconnect,
-                text: 'Cancel',
-                textColor: null,
+    // Adadesk
+    return AdaRequestButtons(
+      extra: !showElevation || !showAccept
+          ? null
+          : Tooltip(
+              message: translate('accept_and_elevate_btn_tooltip'),
+              child: AdaButton(
+                label: translate('Accept and Elevate'),
+                kind: AdaButtonKind.secondary,
+                icon: Icons.security_rounded,
+                expand: true,
+                onTap: () => checkClickTime(client.id, () {
+                  handleAccept(context);
+                  handleElevate(context);
+                  windowManager.minimize();
+                }),
               ),
             ),
-          ],
-        ),
-      ],
-    ).marginOnly(bottom: buttonBottomMargin);
+      onAccept: !showAccept
+          ? null
+          : () => checkClickTime(client.id, () {
+                handleAccept(context);
+                windowManager.minimize();
+              }),
+      onReject: () => checkClickTime(client.id, handleDisconnect),
+    ).marginOnly(left: 5, right: 5, bottom: buttonBottomMargin);
   }
 
+  // Adadesk: the buttons of adadesk/widgets/buttons.dart.
   Widget buildButton(BuildContext context,
-      {required Color? color,
+      {required AdaButtonKind kind,
       GestureTapCallback? onClick,
-      Widget? icon,
-      BoxBorder? border,
+      IconData? icon,
       required String text,
-      required Color? textColor,
       String? tooltip,
       GestureTapDownCallback? onTapDown}) {
     assert(!(onClick == null && onTapDown == null));
-    Widget textWidget;
-    if (icon != null) {
-      textWidget = Text(
-        translate(text),
-        style: TextStyle(color: textColor),
-        textAlign: TextAlign.center,
-      );
-    } else {
-      textWidget = Expanded(
-        child: Text(
-          translate(text),
-          style: TextStyle(color: textColor),
-          textAlign: TextAlign.center,
-        ),
-      );
-    }
-    final borderRadius = BorderRadius.circular(10.0);
-    final btn = Container(
-      height: 28,
-      decoration: BoxDecoration(
-          color: color, borderRadius: borderRadius, border: border),
-      child: InkWell(
-        borderRadius: borderRadius,
-        onTap: () {
-          if (onClick == null) return;
-          checkClickTime(client.id, onClick);
-        },
-        onTapDown: (details) {
-          if (onTapDown == null) return;
-          checkClickTime(client.id, () {
-            onTapDown.call(details);
-          });
-        },
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Offstage(offstage: icon == null, child: icon).marginOnly(right: 5),
-            textWidget,
-          ],
+    // Where a menu opens; from the keyboard, at the button.
+    TapDownDetails? tap;
+    final btn = Builder(
+      builder: (context) => Listener(
+        onPointerDown: (e) => tap = TapDownDetails(globalPosition: e.position),
+        child: AdaButton(
+          label: translate(text),
+          kind: kind,
+          icon: icon,
+          height: 34,
+          fontSize: 13,
+          padding: 8,
+          expand: true,
+          onTap: () => checkClickTime(client.id, () {
+            onClick?.call();
+            if (onTapDown == null) return;
+            final box = context.findRenderObject() as RenderBox;
+            onTapDown(tap ??
+                TapDownDetails(
+                    globalPosition:
+                        box.localToGlobal(box.size.center(Offset.zero))));
+            tap = null;
+          }),
         ),
       ),
     );
@@ -1265,7 +1112,7 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.all(
-          Radius.circular(15.0),
+          Radius.circular(AdaRadius.card),
         ),
       ),
       child: child,

@@ -52,6 +52,8 @@ pub fn init() {
             (keys::OPTION_HIDE_REMOTE_PRINTER_SETTINGS, "Y"),
             // The server is built in.
             (keys::OPTION_HIDE_SERVER_SETTINGS, "Y"),
+            // The about page names RustDesk; its "powered by" link is not used.
+            (keys::OPTION_HIDE_POWERED_BY_ME, "Y"),
         ],
     );
 }

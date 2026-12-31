@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/adadesk/links.dart';
+import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -168,7 +169,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(translate('Installation'),
-                  style: Theme.of(context).textTheme.headlineMedium),
+                  style: adaText(28, 800, AdaColors.of(context).text)),
               Table(
                 columnWidths: const {
                   0: IntrinsicColumnWidth(),
@@ -245,7 +246,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                                 Icon(Icons.launch_outlined, size: 16)
                                     .marginOnly(right: 5),
                                 Text(
-                                  translate('End-user license agreement'),
+                                  AdaStrings.current.privacy,
                                   style: const TextStyle(
                                       decoration: TextDecoration.underline),
                                 )

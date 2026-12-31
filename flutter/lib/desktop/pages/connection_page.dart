@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/home_layout.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
@@ -47,7 +48,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   double? get height => bind.isIncomingOnly() ? null : em * 3;
 
   void onUsePublicServerGuide() {
-    const url = "https://rustdesk.com/pricing";
+    const url = kAdaHomeUrl; // Adadesk
     canLaunchUrlString(url).then((can) {
       if (can) {
         launchUrlString(url);

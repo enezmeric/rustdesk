@@ -4164,6 +4164,8 @@ impl Connection<'_> {
                                 ])
                                 .ok();
                             }
+                            // Adadesk: the session goes on in the other direction, no session end card.
+                            self.tx_to_cm.send(ipc::Data::SwitchSidesBack).ok();
                             self.on_close("switch sides", false).await;
                             return false;
                         }

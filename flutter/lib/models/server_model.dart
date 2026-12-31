@@ -18,6 +18,7 @@ import '../mobile/pages/server_page.dart';
 import '../mobile/widgets/android_file_transfer_setup.dart';
 import '../utils/android_documents.dart';
 import 'model.dart';
+import '../adadesk/session_end.dart';
 
 const kLoginDialogTag = "LOGIN";
 
@@ -164,7 +165,8 @@ class ServerModel with ChangeNotifier {
           debugPrint("clients not match!");
           updateClientState(res);
         } else {
-          if (_clients.isEmpty) {
+          // Adadesk: the card of the session end keeps the window.
+          if (!AdaCmSessionEnd.instance.update(_clients) && _clients.isEmpty) {
             hideCmWindow();
             if (_zeroClientLengthCounter++ == 12) {
               // 6 second
@@ -520,7 +522,8 @@ class ServerModel with ChangeNotifier {
       }
     }
     if (desktopType == DesktopType.cm) {
-      if (_clients.isEmpty) {
+      // Adadesk: see above.
+      if (!AdaCmSessionEnd.instance.update(_clients) && _clients.isEmpty) {
         hideCmWindow();
       } else if (!hideCm) {
         showCmWindow();
@@ -720,7 +723,9 @@ class ServerModel with ChangeNotifier {
         parent.target?.dialogManager.dismissByTag(getLoginDialogTag(id));
         parent.target?.invokeMethod("cancel_notification", id);
       }
-      if (desktopType == DesktopType.cm && _clients.isEmpty) {
+      if (desktopType == DesktopType.cm &&
+          _clients.isEmpty &&
+          !AdaCmSessionEnd.instance.update(_clients)) {
         hideCmWindow();
       }
       if (isAndroid) androidUpdatekeepScreenOn();
@@ -760,6 +765,8 @@ class ServerModel with ChangeNotifier {
       final index = _clients.indexWhere((element) => element.id == client.id);
       if (index != -1) {
         _clients[index].inVoiceCall = client.inVoiceCall;
+        // Adadesk: src/ui_cm_interface.rs also reports a change of sides here.
+        _clients[index].fromSwitch = client.fromSwitch;
         _clients[index].incomingVoiceCall = client.incomingVoiceCall;
         if (client.incomingVoiceCall) {
           if (isAndroid) {

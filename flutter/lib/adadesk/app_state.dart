@@ -20,7 +20,7 @@ import 'widgets/kktc_areas.dart';
 import 'widgets/sea_panel.dart';
 
 const String kAdaKktcOption = 'kktc-kutu';
-const String _kLastKktcOption = 'kktc-kutu-son';
+const String kAdaLastKktcOption = 'kktc-kutu-son';
 const String _kKktcTabOption = 'kktc-sekme';
 
 // ---- Connection status
@@ -152,9 +152,9 @@ class AdaKktc extends ChangeNotifier {
             AdaKktcSwitch(
               readOption: () => bind.mainGetOptionSync(key: kAdaKktcOption),
               isSynced: bind.optionSynced,
-              readLast: () => bind.mainGetLocalOption(key: _kLastKktcOption),
+              readLast: () => bind.mainGetLocalOption(key: kAdaLastKktcOption),
               writeLast: (value) =>
-                  bind.mainSetLocalOption(key: _kLastKktcOption, value: value),
+                  bind.mainSetLocalOption(key: kAdaLastKktcOption, value: value),
             ) {
     feedController = (newFeed ??
         (e) => AdaFeedController(isEnabled: e))(() => _switch.mayRequest);

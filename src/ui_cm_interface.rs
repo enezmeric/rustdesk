@@ -584,6 +584,20 @@ impl<T: InvokeUiCM> IpcTaskRunner<T> {
                                 Data::ChatMessage { text } => {
                                     self.cm.new_message(self.conn_id, text);
                                 }
+                                // Adadesk: the peer asked to change sides, see connection.rs.
+                                #[cfg(feature = "flutter")]
+                                Data::SwitchSidesBack => {
+                                    let client = {
+                                        let mut clients = CLIENTS.write().unwrap();
+                                        clients.get_mut(&self.conn_id).map(|c| {
+                                            c.from_switch = true;
+                                            c.clone()
+                                        })
+                                    };
+                                    if let Some(client) = client {
+                                        self.cm.ui_handler.update_voice_call_state(&client);
+                                    }
+                                }
                                 Data::SwitchPermission { name, enabled } => {
                                     // Keep this branch scoped to privacy mode rollback.
                                     // Other CM permission toggles are updated optimistically by the UI itself.
