@@ -162,6 +162,9 @@ class _Bind implements RustdeskImpl {
         return Future.value(options[args['key']] ?? '');
       case 'mainGetLocalOption':
         return local[args['key']] ?? '';
+      case 'mainSetOption':
+        options[args['key'] as String] = args['value'] as String;
+        return Future<void>.value();
       case 'mainSetLocalOption':
         local[args['key']] = args['value'];
         return Future<void>.value();
@@ -1076,6 +1079,38 @@ void main() {
       expect(find.text(_tr('Network')), findsNothing);
       await _close(tester);
     }
+  });
+
+  testWidgets('the switch for being reachable asks before it is turned off',
+      (tester) async {
+    const s = AdaStrings.tr;
+    addTearDown(() => _bind.options.remove('stop-service'));
+    final boundary =
+        await _pump(tester, const Size(800, 640), Brightness.light);
+    await tester.tap(find.byTooltip('Ayarlar').first);
+    await _settle(tester);
+    expect(find.text(s.reachableText), findsOneWidget);
+    await tester.tap(find.text(s.reachable));
+    await _settle(tester);
+    expect(find.text(s.unreachableTitle), findsOneWidget);
+    await _save(tester, boundary, 'gercek-ayar-kapatma-sorusu');
+    await tester.tap(find.text('Vazgeç'));
+    await _settle(tester);
+    expect(find.text(s.unreachableTitle), findsNothing);
+    expect(_bind.options['stop-service'] ?? '', isNot('Y'));
+    await tester.tap(find.text(s.reachable));
+    await _settle(tester);
+    await tester.tap(find.text('Kapat'));
+    await tester.pump(const Duration(seconds: 2));
+    await _settle(tester);
+    expect(_bind.options['stop-service'], 'Y');
+    // Turned on again without a question.
+    await tester.tap(find.text(s.reachable));
+    await tester.pump(const Duration(seconds: 2));
+    await _settle(tester);
+    expect(find.text(s.unreachableTitle), findsNothing);
+    expect(_bind.options['stop-service'], isNot('Y'));
+    await _close(tester);
   });
 
   testWidgets('every page of the settings', (tester) async {

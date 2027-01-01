@@ -858,5 +858,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Handshake failed: sign failure", "Güvenli bağlantı kurulamadı: imza doğrulanamadı"),
         ("Handshake failed: invalid message type", "Güvenli bağlantı kurulamadı: ileti türü geçersiz"),
         ("Handshake failed: invalid message format", "Güvenli bağlantı kurulamadı: ileti biçimi geçersiz"),
+        ("tray_open_tip", "AdaDesk'i aç"),
     ].iter().cloned().collect();
 }

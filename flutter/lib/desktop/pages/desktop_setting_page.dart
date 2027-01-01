@@ -569,18 +569,46 @@ class _GeneralState extends State<_General> {
         return const Offstage();
       }
 
-      return _Card(title: 'Service', children: [
-        _Button(serviceStop.value ? 'Start' : 'Stop', () {
-          () async {
-            serviceBtnEnabled.value = false;
-            await start_service(serviceStop.value);
-            // enable the button after 1 second
-            Future.delayed(const Duration(seconds: 1), () {
-              serviceBtnEnabled.value = true;
-            });
-          }();
-        }, enabled: serviceBtnEnabled.value)
-      ]);
+      // Adadesk: a switch that says what it does, and a question before it is
+      // turned off.
+      return _SwitchCard(
+        title: AdaStrings.current.reachable,
+        text: AdaStrings.current.reachableText,
+        value: !serviceStop.value,
+        onChanged: serviceBtnEnabled.value
+            ? (value) => value ? setService(true) : askToStopService()
+            : null,
+      );
+    });
+  }
+
+  Future<void> setService(bool start) async {
+    serviceBtnEnabled.value = false;
+    await start_service(start);
+    // enable the button after 1 second
+    Future.delayed(const Duration(seconds: 1), () {
+      serviceBtnEnabled.value = true;
+    });
+  }
+
+  void askToStopService() {
+    final s = AdaStrings.current;
+    gFFI.dialogManager.show((setState, close, context) {
+      submit() {
+        close();
+        setService(false);
+      }
+
+      return CustomAlertDialog(
+        title: Text(s.unreachableTitle),
+        content: Text(s.unreachableText),
+        actions: [
+          dialogButton(s.cancel, onPressed: close, isOutline: true),
+          dialogButton(s.turnOff, onPressed: submit),
+        ],
+        onSubmit: submit,
+        onCancel: close,
+      );
     });
   }
 

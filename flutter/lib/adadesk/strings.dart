@@ -273,6 +273,16 @@ class AdaStrings {
   }
 
   // Settings
+  String get reachable =>
+      _t('Bu bilgisayara bağlanılabilsin', 'Let others connect to this computer');
+  String get reachableText => _t('Kapalıyken kimse bu bilgisayara bağlanamaz.',
+      'While it is off, nobody can connect to this computer.');
+  String get unreachableTitle => _t('Bu bilgisayara bağlantı kapatılsın mı?',
+      'Turn off connections to this computer?');
+  String get unreachableText => _t(
+      'Siz yeniden açana kadar kimse bu bilgisayara bağlanamaz.',
+      'Nobody can connect to this computer until you turn it on again.');
+  String get turnOff => _t('Kapat', 'Turn off');
   String get showAdvancedSettings =>
       _t('Gelişmiş ayarları göster', 'Show advanced settings');
 
