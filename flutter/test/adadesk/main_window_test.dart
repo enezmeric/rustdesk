@@ -1669,6 +1669,9 @@ void main() {
           reason: label);
     }
     gFFI.serverModel.clients.last.unreadChatMessageCount.value = 0;
+    // Connected before its page is first seen.
+    gFFI.serverModel.clients.last.since =
+        DateTime.now().subtract(const Duration(minutes: 5));
 
     Future<void> disconnect() async {
       _bind.calls.clear();
@@ -1678,6 +1681,7 @@ void main() {
 
     gFFI.serverModel.jumpTo(52);
     await _settle(tester);
+    expect(find.textContaining('00:05:0').hitTestable(), findsOneWidget);
     await disconnect();
     expect(_bind.calls, ['cmCloseConnection 51', 'cmCloseConnection 52']);
 

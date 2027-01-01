@@ -580,6 +580,10 @@ class _CmHeaderState extends State<_CmHeader>
   @override
   void initState() {
     super.initState();
+    // Adadesk: the tab of files opened in a session is first seen later.
+    if (client.authorized && !client.disconnected) {
+      _time.value = DateTime.now().difference(client.since).inSeconds;
+    }
     _timer = Timer.periodic(Duration(seconds: 1), (_) {
       if (client.authorized && !client.disconnected) {
         _time.value = _time.value + 1;

@@ -550,6 +550,7 @@ class ServerModel with ChangeNotifier {
             return;
           }
           _clients[index].authorized = true;
+          _clients[index].since = client.since; // Adadesk
           _clients[index].privacyMode = client.privacyMode;
         }
       } else {
@@ -896,6 +897,9 @@ class Client {
   bool incomingVoiceCall = false;
 
   RxInt unreadChatMessageCount = 0.obs;
+
+  /// Adadesk: when it was connected, before that when it asked.
+  DateTime since = DateTime.now();
 
   Client(this.id, this.authorized, this.isFileTransfer, this.isViewCamera,
       this.name, this.peerId, this.keyboard, this.clipboard, this.audio);
