@@ -272,6 +272,10 @@ class AdaStrings {
     ].join(' ')}';
   }
 
+  // Settings
+  String get showAdvancedSettings =>
+      _t('Gelişmiş ayarları göster', 'Show advanced settings');
+
   // Toolbar of a session
   String get sendFile => _t('Dosya gönder', 'Send file');
   String get menu => _t('Menü', 'Menu');

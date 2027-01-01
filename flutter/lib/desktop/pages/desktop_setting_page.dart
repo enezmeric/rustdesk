@@ -5,10 +5,12 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/adadesk/advanced_settings.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/adadesk/updater.dart';
 import 'package:flutter_hbb/adadesk/widgets/about.dart';
+import 'package:flutter_hbb/adadesk/widgets/connection_request.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
@@ -65,7 +67,13 @@ enum SettingsTabKey {
 
 class DesktopSettingPage extends StatefulWidget {
   final SettingsTabKey initialTabkey;
-  static final List<SettingsTabKey> tabKeys = [
+  // Adadesk: without the network page while the advanced settings are hidden.
+  static List<SettingsTabKey> get tabKeys => AdaAdvancedSettings
+          .instance.isShown
+      ? _allTabKeys
+      : _allTabKeys.where((key) => key != SettingsTabKey.network).toList();
+
+  static final List<SettingsTabKey> _allTabKeys = [
     if (bind.mainGetBuildinOption(key: kOptionHideGeneralSetting) != 'Y')
       SettingsTabKey.general,
     if (!isWeb &&
@@ -161,6 +169,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AdaAdvancedSettings.instance.addListener(_onAdvancedSettings);
     _videoConnTimer =
         periodic_immediate(Duration(milliseconds: 1000), () async {
       if (!mounted) {
@@ -174,9 +183,22 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     });
   }
 
+  /// Adadesk: the pages are others now; they are counted, so stay on the one
+  /// that is open.
+  void _onAdvancedSettings() {
+    setState(() {});
+    final index = DesktopSettingPage.tabKeys.indexOf(selectedTab.value);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && controller.hasClients) {
+        controller.jumpToPage(index < 0 ? 0 : index);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _videoConnTimer?.cancel();
+    AdaAdvancedSettings.instance.removeListener(_onAdvancedSettings);
     WidgetsBinding.instance.removeObserver(this);
     Get.delete<PageController>(tag: _kSettingPageControllerTag);
     Get.delete<Rx<SettingsTabKey>>(tag: _kSettingPageTabKeyTag);
@@ -222,15 +244,20 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     return settingTabs;
   }
 
+  /// Adadesk: built again when the advanced settings appear or go.
+  Widget _followingAdvanced(Widget Function() page) => ListenableBuilder(
+      listenable: AdaAdvancedSettings.instance,
+      builder: (context, child) => page());
+
   List<Widget> _children() {
     final children = List<Widget>.empty(growable: true);
     for (final tab in DesktopSettingPage.tabKeys) {
       switch (tab) {
         case SettingsTabKey.general:
-          children.add(const _General());
+          children.add(_followingAdvanced(() => _General()));
           break;
         case SettingsTabKey.safety:
-          children.add(const _Safety());
+          children.add(_followingAdvanced(() => _Safety()));
           break;
         case SettingsTabKey.network:
           children.add(const _Network());
@@ -411,6 +438,15 @@ class _General extends StatefulWidget {
 }
 
 class _GeneralState extends State<_General> {
+  // Adadesk: one controller, so that the page stays where it was scrolled to.
+  final scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    scrollController.dispose();
+    super.dispose();
+  }
+
   final RxBool serviceStop =
       isWeb ? RxBool(false) : Get.find<RxBool>(tag: 'stop-service');
   RxBool serviceBtnEnabled = true.obs;
@@ -418,22 +454,42 @@ class _GeneralState extends State<_General> {
 
   @override
   Widget build(BuildContext context) {
-    final scrollController = ScrollController();
+    // Adadesk: see adadesk/advanced_settings.dart.
+    final advanced = AdaAdvancedSettings.instance.isShown;
+    final update = autoUpdate(context);
     return ListView(
       controller: scrollController,
       children: [
         if (!isWeb) service(),
         theme(),
         _Card(title: 'Language', children: [language()]),
-        if (!isWeb) hwcodec(),
-        if (!isWeb) audio(context),
-        if (!isWeb) record(context),
-        if (!isWeb) WaylandCard(),
-        other(),
-        if (!bind.isIncomingOnly()) keyboardShortcuts(),
+        if (advanced) ...[
+          if (!isWeb) hwcodec(),
+          if (!isWeb) audio(context),
+          if (!isWeb) record(context),
+          if (!isWeb) WaylandCard(),
+          other(),
+          if (!bind.isIncomingOnly()) keyboardShortcuts(),
+        ] else if (update != null)
+          _Card(title: AdaStrings.current.updateHeading, children: [update]),
+        _SwitchCard(
+          title: AdaStrings.current.showAdvancedSettings,
+          value: advanced,
+          onChanged: AdaAdvancedSettings.instance.show,
+        ),
       ],
     ).marginOnly(bottom: _kListViewBottomMargin);
   }
+
+  // Adadesk: the service updates itself, see src/adadesk/update.rs.
+  Widget? autoUpdate(BuildContext context) =>
+      isWindows && bind.mainIsInstalled()
+          ? _OptionCheckBox(
+              context,
+              AdaStrings.current.autoUpdate,
+              kAdaAutoUpdateOption,
+            )
+          : null;
 
   Widget keyboardShortcuts() {
     // The bindings JSON (LocalConfig key `keyboard-shortcuts`) holds three
@@ -534,6 +590,7 @@ class _GeneralState extends State<_General> {
     // Adadesk (always a custom client): official updates are off, see `src/adadesk.rs`.
     final showAutoUpdate = !bind.isCustomClient() && ((isWindows && bind.mainIsInstalled()) ||
     (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false)));
+    final update = autoUpdate(context); // Adadesk
     final children = <Widget>[
       if (!isWeb && isWindows && !incomingOnly)
         _OptionCheckBox(
@@ -623,13 +680,7 @@ class _GeneralState extends State<_General> {
           kOptionAllowAutoUpdate,
           isServer: true,
         ),
-      // Adadesk: the service updates itself, see src/adadesk/update.rs.
-      if (isWindows && bind.mainIsInstalled())
-        _OptionCheckBox(
-          context,
-          AdaStrings.current.autoUpdate,
-          kAdaAutoUpdateOption,
-        ),
+      if (update != null) update,
       if (isWindows && !outgoingOnly)
         _OptionCheckBox(
           context,
@@ -1048,6 +1099,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final advanced = AdaAdvancedSettings.instance.isShown; // Adadesk
     return SingleChildScrollView(
         controller: scrollController,
         child: Column(
@@ -1061,7 +1113,16 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
               child: Column(children: [
                 permissions(context),
                 password(context),
-                _Card(title: '2FA', children: [tfa()]),
+                // Adadesk: without a password there is nothing to add it to.
+                ChangeNotifierProvider.value(
+                  value: gFFI.serverModel,
+                  child: Consumer<ServerModel>(
+                    builder: (context, model, child) =>
+                        advanced || model.approveMode != 'click'
+                            ? _Card(title: '2FA', children: [tfa()])
+                            : const Offstage(),
+                  ),
+                ),
                 if (!isChangeIdDisabled())
                   _Card(title: 'ID', children: [changeId()]),
                 more(context),
@@ -1479,13 +1540,14 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
 
   Widget more(BuildContext context) {
     bool enabled = !locked;
+    final advanced = AdaAdvancedSettings.instance.isShown; // Adadesk
     return _Card(title: 'Security', children: [
-      shareRdp(context, enabled),
+      if (advanced) shareRdp(context, enabled),
       _OptionCheckBox(context, 'Deny LAN discovery', 'enable-lan-discovery',
           reverse: true, enabled: enabled),
-      ...directIp(context),
-      whitelist(),
-      idWhitelist(),
+      if (advanced) ...directIp(context),
+      if (advanced) whitelist(),
+      if (advanced) idWhitelist(),
       ...autoDisconnect(context),
       _OptionCheckBox(context, 'keep-awake-during-incoming-sessions-label',
           kOptionKeepAwakeDuringIncomingSessions,
@@ -2701,6 +2763,59 @@ Widget _Card(
       ),
     ],
   );
+}
+
+/// Adadesk: a card that is one switch, with what it means under its name.
+class _SwitchCard extends StatelessWidget {
+  final String title;
+  final String? text;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  const _SwitchCard({
+    Key? key,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.text,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AdaColors.of(context);
+    final text = this.text;
+    return Row(children: [
+      Flexible(
+        child: SizedBox(
+          width: _kCardFixedWidth,
+          child: Card(
+            child: MergeSemantics(
+                child: Semantics(
+              toggled: value,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AdaRadius.card),
+                onTap: onChanged == null ? null : () => onChanged!(!value),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: adaText(16, 800, c.text)),
+                        if (text != null)
+                          Text(text, style: adaText(13, 500, c.text2))
+                              .marginOnly(top: 2),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  AdaSwitchFace(value: value, enabled: onChanged != null),
+                ]).marginSymmetric(horizontal: _kContentHMargin, vertical: 14),
+            ))),
+          ).marginOnly(left: _kCardLeftMargin, top: 15),
+        ),
+      ),
+    ]);
+  }
 }
 
 // ignore: non_constant_identifier_names

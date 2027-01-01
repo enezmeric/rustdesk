@@ -16,6 +16,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
+import 'package:flutter_hbb/adadesk/advanced_settings.dart';
 import 'package:flutter_hbb/adadesk/app_state.dart';
 import 'package:flutter_hbb/adadesk/cm_window.dart';
 import 'package:flutter_hbb/adadesk/feed_client.dart';
@@ -987,9 +988,102 @@ void main() {
     }
   });
 
+  testWidgets('advanced settings are out of sight until asked for',
+      (tester) async {
+    const s = AdaStrings.tr;
+    addTearDown(() => _bind
+      ..isInstalled = false
+      ..options['approve-mode'] = 'click'
+      ..local.remove(kAdaAdvancedSettingsOption));
+    final advancedGeneral = [
+      _tr('Recording'),
+      _tr('Other'),
+      _tr('Keyboard shortcuts'),
+      _tr('Enable TCP hole punching'),
+      _tr('Adaptive bitrate'),
+      _tr('Reuse one connection for port forwarding'),
+      _tr('Use texture rendering'),
+    ];
+    final advancedSafety = [
+      _tr('Enable direct IP access'),
+      _tr('Use IP Whitelisting'),
+      _tr('Use ID whitelisting'),
+      '2FA',
+    ];
+    void expectAll(List<String> texts, Matcher matcher) {
+      for (final text in texts) {
+        expect(find.text(text), matcher, reason: text);
+      }
+    }
+
+    for (final (name, brightness) in const [
+      ('acik', Brightness.light),
+      ('koyu', Brightness.dark)
+    ]) {
+      _bind.options['approve-mode'] = 'click';
+      _bind.local.remove(kAdaAdvancedSettingsOption);
+      final boundary = await _pump(tester, const Size(800, 1900), brightness);
+      await tester.tap(find.byTooltip('Ayarlar').first);
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text(_tr('Theme')), findsOneWidget);
+      expect(find.text(_tr('Language')), findsOneWidget);
+      expectAll(advancedGeneral, findsNothing);
+      expect(find.text(_tr('Network')), findsNothing);
+      tester.view.physicalSize = const Size(800, 640) * 2;
+      await _settle(tester);
+      await _save(tester, boundary, 'gercek-ayar-sade-genel-$name');
+      tester.view.physicalSize = const Size(800, 1900) * 2;
+      await _settle(tester);
+
+      await tester.tap(find.text(_tr('Security')).first);
+      await _settle(tester);
+      expectAll(advancedSafety, findsNothing);
+      expect(find.text(_tr('Deny LAN discovery')), findsOneWidget);
+      // A second step belongs to the password.
+      _bind.options['approve-mode'] = 'password';
+      await gFFI.serverModel.updatePasswordModel();
+      await _settle(tester);
+      expect(find.text('2FA'), findsOneWidget);
+      _bind.options['approve-mode'] = 'click';
+      await gFFI.serverModel.updatePasswordModel();
+      await _settle(tester);
+      expect(find.text('2FA'), findsNothing);
+      await _save(tester, boundary, 'gercek-ayar-sade-guvenlik-$name');
+
+      // On: everything is where it was, and no other setting is written.
+      await tester.tap(find.text(_tr('General')).first);
+      await _settle(tester);
+      final options = {..._bind.options}, local = {..._bind.local};
+      await tester.tap(find.text(s.showAdvancedSettings));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(_bind.options, options);
+      expect(_bind.local, {...local, kAdaAdvancedSettingsOption: 'Y'});
+      expectAll(advancedGeneral, findsOneWidget);
+      await tester.tap(find.text(_tr('Security')).first);
+      await _settle(tester);
+      expectAll(advancedSafety, findsOneWidget);
+      await tester.tap(find.text(_tr('Network')).first);
+      await _settle(tester);
+      expect(find.textContaining('Socks5'), findsOneWidget);
+      // And off again.
+      await tester.tap(find.text(_tr('General')).first);
+      await _settle(tester);
+      await tester.tap(find.text(s.showAdvancedSettings));
+      await _settle(tester);
+      expectAll(advancedGeneral, findsNothing);
+      expect(find.text(_tr('Network')), findsNothing);
+      await _close(tester);
+    }
+  });
+
   testWidgets('every page of the settings', (tester) async {
     _bind.options['approve-mode'] = 'password';
-    addTearDown(() => _bind.options['approve-mode'] = 'click');
+    _bind.local[kAdaAdvancedSettingsOption] = 'Y';
+    addTearDown(() => _bind
+      ..options['approve-mode'] = 'click'
+      ..local.remove(kAdaAdvancedSettingsOption));
     for (final (name, brightness) in const [
       ('acik', Brightness.light),
       ('koyu', Brightness.dark)
