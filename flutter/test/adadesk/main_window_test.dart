@@ -441,6 +441,11 @@ void main() {
             of: find.byType(AdaSeaPanel), matching: find.text('Hazır')),
         findsOneWidget);
     expect(find.byType(AdaTitleTab), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(AdaSettingsButton),
+            matching: find.text('Ayarlar')),
+        findsOneWidget);
     expect(tester.getSize(find.byType(AdaSeaPanel)).width, 300);
     expect(find.byType(AdaPasswordRow), findsNothing);
     expect(find.byType(VitrinPanelCard), findsOneWidget);

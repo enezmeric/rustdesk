@@ -100,12 +100,10 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
               controller: tabController,
               tail: Offstage(
                 offstage: bind.isIncomingOnly() || bind.isDisableSettings(),
-                child: ActionIcon(
-                  message: 'Settings',
-                  icon: IconFont.menu,
-                  boxSize: kAdaTitleBarHeight,
+                // Adadesk: named, three lines did not say "settings".
+                child: AdaSettingsButton(
+                  label: translate('Settings'),
                   onTap: DesktopTabPage.onAddSetting,
-                  isClose: false,
                 ),
               ),
             )));

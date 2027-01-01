@@ -38,6 +38,58 @@ class AdaTitleBrand extends StatelessWidget {
   }
 }
 
+/// Under this width of the window the settings button is its gear alone.
+const double _kAdaSettingsLabelMinWidth = 640;
+
+/// A gear and the word beside it, before the window buttons.
+class AdaSettingsButton extends StatelessWidget {
+  const AdaSettingsButton({Key? key, required this.label, required this.onTap})
+      : super(key: key);
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AdaColors.of(context);
+    final showLabel =
+        MediaQuery.sizeOf(context).width >= _kAdaSettingsLabelMinWidth;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: AdaPressable(
+        onTap: onTap,
+        radius: AdaRadius.pill,
+        tooltip: label,
+        semanticLabel: label,
+        builder: (context, states) {
+          final hovered = states.contains(WidgetState.hovered);
+          return AnimatedContainer(
+            duration: kAdaFast,
+            height: 32,
+            constraints: const BoxConstraints(minWidth: 32),
+            padding: EdgeInsets.symmetric(horizontal: showLabel ? 12 : 7),
+            decoration: BoxDecoration(
+              color: c.card.withOpacity(hovered ? 1 : 0.55),
+              borderRadius: BorderRadius.circular(AdaRadius.pill),
+              border: Border.all(color: hovered ? c.primary : c.line),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.settings_outlined, size: 17, color: c.text),
+                if (showLabel) ...[
+                  const SizedBox(width: 6),
+                  Text(label, maxLines: 1, style: adaText(13, 600, c.text)),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// One tab of the title bar.
 class AdaTitleTab extends StatelessWidget {
   const AdaTitleTab({
