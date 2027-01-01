@@ -34,6 +34,18 @@ bool adaIsFirstFrame(Rect frame, Iterable<Rect> screens) {
   return false;
 }
 
+/// The most a tab label may take when labels as wide as [wanted] share [room]:
+/// the short ones keep their width, only the longer ones are cut.
+double adaLabelWidth(List<double> wanted, double room) {
+  final widths = [...wanted]..sort();
+  for (var i = 0; i < widths.length; i++) {
+    final share = room / (widths.length - i);
+    if (widths[i] > share) return math.max(share, 40);
+    room -= widths[i];
+  }
+  return double.infinity;
+}
+
 /// [frame] as it is when all its corners are on a screen, else moved into the
 /// screen that shows most of it, and no larger than that.
 Rect adaFrameOnScreen(Rect frame, List<AdaScreen> screens) {

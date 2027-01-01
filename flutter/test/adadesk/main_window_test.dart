@@ -1649,11 +1649,11 @@ void main() {
     await _pump(tester, const Size(300, 490), Brightness.light,
         home: const DesktopServerPage());
     final tabs = gFFI.serverModel.tabController.state.value;
-    await _connection(tester, 51, authorized: true);
-    await _connection(tester, 52, authorized: true, file: true);
+    await _connection(tester, 51, authorized: true, name: 'Enez1');
+    await _connection(tester, 52, authorized: true, file: true, name: 'Enez1');
     expect(tabs.tabs, hasLength(2));
     expect(tabs.selectedTabInfo.key, '51');
-    expect(find.text('İpek Şahin bağlı'), findsOneWidget);
+    expect(find.text('Enez1 bağlı'), findsOneWidget);
     expect(find.text(_tr('Chat')), findsOneWidget);
     // What happens in the tab that nobody has seen yet is listed all the same.
     gFFI.cmFileModel.onFileTransferLog({
@@ -1661,6 +1661,13 @@ void main() {
           jsonEncode({'id': 1, 'connId': 52, 'path': 'C:/yeni', 'dir': true})
     });
     expect(gFFI.serverModel.clients.last.unreadChatMessageCount.value, 1);
+    // Both names whole, beside each other.
+    for (final label in ['Enez1', 'Dosya · Enez1']) {
+      final tab = find.text(label).hitTestable().first;
+      expect(tester.renderObject<RenderParagraph>(tab).didExceedMaxLines,
+          isFalse,
+          reason: label);
+    }
     gFFI.serverModel.clients.last.unreadChatMessageCount.value = 0;
 
     Future<void> disconnect() async {

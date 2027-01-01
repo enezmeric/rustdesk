@@ -72,4 +72,15 @@ void main() {
             .isChosen,
         isFalse);
   });
+
+  test('labels share the room of the tabs', () {
+    expect(adaLabelWidth([40, 92], 150), double.infinity);
+    // The short one stays whole.
+    expect(adaLabelWidth([40, 200], 150), 110);
+    expect(adaLabelWidth([200, 40], 150), 110);
+    expect(adaLabelWidth([200, 200], 150), 75);
+    expect(adaLabelWidth([200], 150), 150);
+    expect(adaLabelWidth([90, 90, 90, 90], 100), 40);
+    expect(adaLabelWidth([], 100), double.infinity);
+  });
 }

@@ -10,6 +10,7 @@ import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/adadesk/updater.dart';
 import 'package:flutter_hbb/adadesk/widgets/title_bar.dart';
+import 'package:flutter_hbb/adadesk/window_frame.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
@@ -29,6 +30,9 @@ const double _kTabBarHeight = kDesktopRemoteTabBarHeight;
 const double _kIconSize = 18;
 const double _kDividerIndent = 10;
 const double _kActionIconSize = 12;
+
+/// Adadesk: around the label of a tab without a close button.
+const double _kCmTabExtra = 20;
 
 class TabInfo {
   final String key; // Notice: cm use client_id.toString() as key
@@ -1011,8 +1015,35 @@ class _ListView extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isCm = controller.tabType == DesktopTabType.cm;
+  Widget build(BuildContext context) =>
+      controller.tabType == DesktopTabType.cm
+          ? LayoutBuilder(
+              builder: (context, constraints) =>
+                  _buildList(context, constraints.maxWidth))
+          : _buildList(context, null);
+
+  /// Adadesk: in the narrow window of the connections the labels share the
+  /// [room], each is as wide as its text if that fits.
+  double _labelWidth(BuildContext context, double room) {
+    final tabs = state.value.tabs;
+    double widthOf(String label) {
+      final painter = TextPainter(
+          text: TextSpan(text: label, style: DefaultTextStyle.of(context).style),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1)
+        ..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width.ceilToDouble() + 1;
+    }
+
+    // What is around a label, and once the number of what is unread.
+    return adaLabelWidth([for (final tab in tabs) widthOf(tab.label)],
+        room - tabs.length * _kCmTabExtra - 16);
+  }
+
+  Widget _buildList(BuildContext context, double? room) {
     return Obx(() => ListView(
         controller: state.value.scrollController,
         scrollDirection: Axis.horizontal,
@@ -1069,10 +1100,9 @@ class _ListView extends StatelessWidget {
                           onTap: onTap,
                           tabBuilder: tabBuilder,
                           tabMenuBuilder: tabMenuBuilder,
-                          // Adadesk: two fit in the narrow window.
-                          maxLabelWidth: isCm
-                              ? (state.value.tabs.length > 1 ? 76 : 120)
-                              : maxLabelWidth,
+                          maxLabelWidth: room == null
+                              ? maxLabelWidth
+                              : _labelWidth(context, room),
                           selectedTabBackgroundColor:
                               selectedTabBackgroundColor ??
                                   MyTheme.tabbar(context)
