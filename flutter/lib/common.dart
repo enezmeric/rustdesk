@@ -1884,6 +1884,14 @@ Future<bool> restoreWindowPosition(WindowType type,
         // See https://github.com/rustdesk/rustdesk/blob/9b9276e7524523d7f667fefcd0694d981443df0e/flutter/macos/Runner/Base.lproj/MainMenu.xib#L333
         // If `<windowPositionMask>` in `<window>` is not set, the window will be centered.
         break;
+      case WindowType.RemoteDesktop:
+        // Adadesk: the first time it opens maximized, not full screen, so that
+        // the other screen is large. The delay as for a saved maximized window.
+        final controller = WindowController.fromWindowId(windowId!);
+        Future.delayed(Duration(milliseconds: 300), () async {
+          await controller.maximize();
+        });
+        break;
       default:
         // No need to change the position of a sub window if no position is saved,
         // since the default position is already centered.
