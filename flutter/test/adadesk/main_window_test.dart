@@ -57,6 +57,9 @@ class _Bind implements RustdeskImpl {
   bool canElevate = false;
   bool isInstalled = false;
   bool isLowerVersion = false;
+
+  /// Whether a service, or this process in its place, answers.
+  bool isSynced = true;
   final builtin = <String, String>{};
 
   /// What macOS asks for; without it the tests on a Mac show its card.
@@ -164,7 +167,7 @@ class _Bind implements RustdeskImpl {
       case 'mainGetTemporaryPassword':
         return Future.value('k7m2qx');
       case 'optionSynced':
-        return Future.value(true);
+        return Future.value(isSynced);
       case 'getDoubleClickTime':
         return 500;
       case 'installInstallPath':
@@ -800,6 +803,30 @@ void main() {
     }
   });
 
+  test('run without installing beside an installed copy', () async {
+    addTearDown(() => _bind
+      ..isInstalled = false
+      ..isSynced = true);
+    const unpacked = r'C:\Users\a\AppData\Local\adadesk\adadesk.exe';
+    for (final (why, windows, installed, synced, exe, expected) in const [
+      ('beside it', true, true, false, unpacked, true),
+      ('the installed copy itself', true, true, false, _installedExe, false),
+      ('not installed', true, false, false, unpacked, false),
+      ('not Windows', false, true, false, unpacked, false),
+      // The installed service is off, so this window holds the connection.
+      ('answered', true, true, true, unpacked, false),
+    ]) {
+      _bind
+        ..isInstalled = installed
+        ..isSynced = synced;
+      final state = AdaVitrinState(
+          newFeed: _newFeed, isWindows: windows, executable: exe);
+      await state.poll();
+      expect(state.isBesideInstalledCopy, expected, reason: why);
+      state.feedController.stop();
+    }
+  });
+
   testWidgets('settings', (tester) async {
     for (final (name, brightness) in const [
       ('acik', Brightness.light),
@@ -1055,6 +1082,7 @@ void main() {
       expect(find.textContaining('ustDesk'), findsNothing);
       expect(find.text('AdaDesk sürümü: $kAdadeskVersion'), findsOneWidget);
       expect(find.textContaining('Kaynak'), findsNothing);
+      expect(find.text('Kullanım Şartları'), findsOneWidget);
       expect(find.text('Gizlilik'), findsOneWidget);
       await _close(tester);
     }

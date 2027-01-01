@@ -4,11 +4,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'feed_model.dart';
 
+const String kAdaTermsUrl = 'https://adadesk.kktc.co/kullanim-sartlari';
 const String kAdaPrivacyUrl = 'https://adadesk.kktc.co/gizlilik';
 const String kAdaLicenseUrl = 'https://adadesk.kktc.co/lisans';
 
 const Set<String> _fixedUrls = {
   kAdaHomeUrl,
+  kAdaTermsUrl,
   kAdaPrivacyUrl,
   kAdaLicenseUrl,
 };

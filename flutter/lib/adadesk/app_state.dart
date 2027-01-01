@@ -267,6 +267,14 @@ class AdaVitrinState extends ChangeNotifier {
     return _executable.toLowerCase().startsWith('$folder\\');
   }
 
+  /// Started without installing, while the service of the installed copy runs:
+  /// it answers only its own program, so this window hears nothing from it.
+  bool get isBesideInstalledCopy =>
+      _isWindows &&
+      !_switch._synced &&
+      bind.mainIsInstalled() &&
+      !_isInstalledCopy();
+
   void closePinTip() => _write(kAdaPinTipClosedOption, 'Y');
 
   /// Name of the chosen tab, empty before the first choice.

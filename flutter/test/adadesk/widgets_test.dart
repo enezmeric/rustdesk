@@ -68,6 +68,23 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('the status beside an installed copy', (tester) async {
+    for (final (strings, text) in const [
+      (AdaStrings.tr, 'Kurulu sürüm çalışıyor'),
+      (AdaStrings.en, 'Installed copy is running'),
+    ]) {
+      AdaStrings.current = strings;
+      await tester.pumpWidget(_app(
+          AdaSeaPanel(
+              key: ValueKey(text),
+              number: '123 456 789',
+              status: AdaStatus.installedRuns),
+          width: 260));
+      expect(tester.takeException(), isNull);
+      expect(find.text(text), findsOneWidget);
+    }
+  });
+
   testWidgets('type, Enter, clear; the button works from the keyboard',
       (tester) async {
     final controller = TextEditingController();

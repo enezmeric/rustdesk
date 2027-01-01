@@ -13,7 +13,16 @@ import 'pressable.dart';
 
 const double kAdaSeaPanelMinHeight = 226;
 
-enum AdaStatus { ready, connecting, offline, serviceStopped }
+enum AdaStatus {
+  ready,
+  connecting,
+  offline,
+  serviceStopped,
+
+  /// Another copy, the installed one, holds the connection and does not tell
+  /// this window about it.
+  installedRuns,
+}
 
 Color _white(double opacity) => Colors.white.withOpacity(opacity);
 Color _glass(double opacity) => AdaBrand.seaGlass.withOpacity(opacity);
@@ -342,24 +351,35 @@ class _StatusPill extends StatelessWidget {
       AdaStatus.connecting => (s.statusConnecting, AdaBrand.statusConnecting),
       AdaStatus.offline => (s.statusOffline, AdaBrand.statusOffline),
       AdaStatus.serviceStopped => (s.statusStopped, AdaBrand.statusOffline),
+      AdaStatus.installedRuns => (
+          s.statusInstalledRuns,
+          AdaBrand.statusConnecting
+        ),
     };
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: _glass(0.38),
-          borderRadius: BorderRadius.circular(AdaRadius.pill),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+      Flexible(
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: _glass(0.38),
+            borderRadius: BorderRadius.circular(AdaRadius.pill),
           ),
-          const SizedBox(width: 7),
-          Text(label, style: adaText(12, 700, Colors.white)),
-        ]),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: adaText(12, 700, Colors.white)),
+            ),
+          ]),
+        ),
       ),
       if (status == AdaStatus.serviceStopped && onStart != null) ...[
         const SizedBox(width: 10),

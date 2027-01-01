@@ -66,7 +66,14 @@ class AdaAbout extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        AdaTextLink(label: s.privacy, onTap: () => onOpen(kAdaPrivacyUrl)),
+        Wrap(
+          spacing: 18,
+          runSpacing: 6,
+          children: [
+            AdaTextLink(label: s.terms, onTap: () => onOpen(kAdaTermsUrl)),
+            AdaTextLink(label: s.privacy, onTap: () => onOpen(kAdaPrivacyUrl)),
+          ],
+        ),
         const SizedBox(height: 18),
         Wrap(
           spacing: 6,

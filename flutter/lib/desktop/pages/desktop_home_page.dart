@@ -170,9 +170,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         final number = model.serverId.text;
         final hasNumber =
             RegExp(r'^[A-Za-z0-9_-]{6,}$').hasMatch(number.replaceAll(' ', ''));
+        final status = _adaStatus.status(serviceStopped: svcStopped.value);
         return AdaSeaPanel(
           number: hasNumber ? number : '',
-          status: _adaStatus.status(serviceStopped: svcStopped.value),
+          status: status == AdaStatus.offline &&
+                  AdaVitrinState.instance.isBesideInstalledCopy
+              ? AdaStatus.installedRuns
+              : status,
           onStartService: () => start_service(true),
           menu: AdaSeaIconButton(
               icon: Icons.more_vert_rounded,
@@ -261,6 +265,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       VoidCallback? onClose) {
     if (content == 'install_tip') {
       return AdaInfoCard.install(onInstall: onPressed);
+    }
+    if (title == 'Status' && bind.mainIsInstalledLowerVersion()) {
+      return AdaInfoCard(
+        icon: Icons.system_update_alt_rounded,
+        title: AdaStrings.current.updateHeading,
+        text: AdaStrings.current.olderInstalledText,
+        actionLabel: AdaStrings.current.update,
+        onAction: onPressed,
+      );
     }
     final isDaemon = content == 'install_daemon_tip';
     return AdaInfoCard(
