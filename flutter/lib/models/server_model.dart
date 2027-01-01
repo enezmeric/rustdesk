@@ -584,7 +584,10 @@ class ServerModel with ChangeNotifier {
   void _addTab(Client client) {
     tabController.add(TabInfo(
         key: client.id.toString(),
-        label: AdaStrings.shortName(client.name), // Adadesk: as in the page
+        // Adadesk: as in the page; files are told from the screen.
+        label: client.isFileTransfer
+            ? AdaStrings.current.fileTab(client.name)
+            : AdaStrings.shortName(client.name),
         closable: false,
         onTap: () {},
         page: desktop.buildConnectionCard(client)));

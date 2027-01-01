@@ -1505,6 +1505,8 @@ void main() {
       // A second one; the first ends without a card.
       await _connection(tester, 3, authorized: true, file: true, name: 'Ofis');
       expect(tester.takeException(), isNull);
+      // Told from a tab of the screen.
+      expect(find.text('Ofis · Dosya'), findsOneWidget);
       await _fit(tester);
       await _save(tester, boundary, 'gercek-bagli-dosya-$name');
       await _disconnected(tester, 2);

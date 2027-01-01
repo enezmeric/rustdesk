@@ -36,6 +36,12 @@ void main() {
         "AdaDesk'i indir: https://adadesk.kktc.co");
   });
 
+  test('tab of a connection for files', () {
+    expect(AdaStrings.tr.fileTab('Enez1'), 'Enez1 · Dosya');
+    expect(AdaStrings.en.fileTab('Enez1'), 'Enez1 · Files');
+    expect(AdaStrings.tr.fileTab('DESKTOP-7F3KQ2L'), 'DESKTOP-… · Dosya');
+  });
+
   test('the name is spelled "AdaDesk" in every text', () {
     final source = File('lib/adadesk/strings.dart').readAsStringSync();
     expect(source, contains("const String kAdaDisplayName = 'AdaDesk';"));

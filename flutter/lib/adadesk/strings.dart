@@ -358,10 +358,15 @@ class AdaStrings {
         '${who.isEmpty ? number : who} is connected');
   }
 
+  /// In the tab of a connection for files, beside that of the screen. The name
+  /// is cut, so that the rest is seen in a narrow tab.
+  String fileTab(String name) =>
+      '${shortName(name, longest: 9)} · ${_t('Dosya', 'Files')}';
+
   /// A name of the other side on one line: without line breaks, characters
   /// that cannot be seen or that turn the direction of the text, and the end
   /// of a very long one.
-  static String shortName(String name) {
+  static String shortName(String name, {int longest = 28}) {
     final clean = name
         .replaceAll(
             RegExp('[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e'
@@ -370,6 +375,8 @@ class AdaStrings {
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     final letters = clean.characters;
-    return letters.length <= 28 ? clean : '${letters.take(27)}…';
+    return letters.length <= longest
+        ? clean
+        : '${letters.take(longest - 1)}…';
   }
 }
