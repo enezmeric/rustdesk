@@ -273,6 +273,16 @@ class AdaStrings {
     ].join(' ')}';
   }
 
+  /// While connecting, or when the other side ends it.
+  String get noInternet => _t('İnternet bağlantısı yok. Bağlantını denetle.',
+      'No internet connection. Check your connection.');
+  String get connectionLost => _t('Karşı tarafla bağlantı koptu. Yeniden dene.',
+      'The connection to the other side was lost. Try again.');
+  String get endedByPeer => _t('Karşı taraf bağlantıyı sonlandırdı.',
+      'The other side ended the connection.');
+  String get requestRejected => _t('Karşı taraf isteği kabul etmedi.',
+      'The other side did not accept the request.');
+
   // Settings
   String get reachable =>
       _t('Bu bilgisayara bağlanılabilsin', 'Let others connect to this computer');

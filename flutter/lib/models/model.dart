@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_hbb/adadesk/session_end.dart';
+import 'package:flutter_hbb/adadesk/session_message.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
@@ -976,7 +977,13 @@ class FfiModel with ChangeNotifier {
       if (!hasRetry) {
         hasRetry = shouldAutoRetryOnOffline(type, title, text);
       }
-      showMsgBox(sessionId, type, title, text, link, hasRetry, dialogManager);
+      // Adadesk: in plain words; an end by the other side is not an error.
+      final shown = isDesktop
+          ? adaSessionMessage((type: type, title: title, text: text),
+              established: _pi.isSet.isTrue)
+          : (type: type as String, title: title as String, text: text as String);
+      showMsgBox(sessionId, shown.type, shown.title, shown.text, link, hasRetry,
+          dialogManager);
     }
   }
 
@@ -1141,7 +1148,8 @@ class FfiModel with ChangeNotifier {
     if (text.contains("10054") || text.contains("104")) {
       hint = "";
     }
-    final text2 = "${translate(text)}$hint";
+    final plain = isDesktop ? adaPlainError(text) : text; // Adadesk
+    final text2 = "${translate(plain)}$hint";
 
     if (parent.target != null &&
         allowAskForNoteAtEndOfConnection(parent.target, false) &&

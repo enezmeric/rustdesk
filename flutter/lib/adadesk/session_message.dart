@@ -1,0 +1,50 @@
+// The messages of a remote session that the core gives in English or too
+// bluntly, as a user should read them.
+
+import 'strings.dart';
+
+typedef AdaMessage = ({String type, String title, String text});
+
+/// No way to the server at all: no network, or no name server.
+final _noNetwork = RegExp(
+    'no such host|failed to lookup address|name or service not known|'
+    'nodename nor servname|temporary failure in name resolution|'
+    'network is unreachable|unreachable network|unreachable host|'
+    'no route to host|network is down|failed to resolve|'
+    r'os error (10050|10051|10065|1100[1-4])\b',
+    caseSensitive: false);
+
+/// The network is there, but the other end has closed or not answered.
+final _lost = RegExp(r'os error (32|54|60|61|104|110|111|10053|10054|10060|10061)\b');
+
+final _systemError = RegExp(r'\(os error \d+\)');
+
+/// [text] of an error without the words of the operating system. The raw one is
+/// in the log of the core.
+String adaPlainError(String text) {
+  final s = AdaStrings.current;
+  if (_noNetwork.hasMatch(text)) return s.noInternet;
+  if (_lost.hasMatch(text)) return s.connectionLost;
+  return _systemError.hasMatch(text) ? s.noInternet : text;
+}
+
+/// [established] is whether the other side had let this one in.
+AdaMessage adaSessionMessage(AdaMessage message, {required bool established}) {
+  if (message.title != 'Connection Error') return message;
+  final s = AdaStrings.current;
+  if (message.text == 'Closed manually by the peer') {
+    return established
+        ? (
+            // Not an error, and there is nothing to cancel.
+            type: 'nocancel-info',
+            title: s.sessionEnded,
+            text: s.endedByPeer
+          )
+        : (type: message.type, title: message.title, text: s.requestRejected);
+  }
+  return (
+    type: message.type,
+    title: message.title,
+    text: adaPlainError(message.text)
+  );
+}
