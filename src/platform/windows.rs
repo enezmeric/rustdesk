@@ -1833,7 +1833,7 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     if get_windows_installer_state(&installed_subkey)? == Some(true) {
         bail!("Cannot install the EXE package over an existing MSI installation");
     }
-    let mut path = path.trim_end_matches('\\').to_owned();
+    let mut path = path.replace('/', "\\").trim_end_matches('\\').to_owned();
     let (subkey, _path, start_menu, exe) = get_default_install_info();
     let mut exe = exe;
     if path.is_empty() {
@@ -1842,7 +1842,14 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
         exe = exe.replace(&_path, &path);
     }
     // Adadesk: of an earlier version everything goes but its files: those have been replaced by then.
-    let uninstall_str = get_uninstall(false, false, Some(&path))?;
+    // Not if Windows Installer does it, which deletes the files too: that comes first.
+    let mut uninstall_str = get_uninstall(false, false, Some(&path))?;
+    let installed_state = get_windows_installer_state(&installed_subkey)?;
+    let uninstall_msi_str = if get_msi_product_code(&installed_subkey, installed_state)?.is_some() {
+        std::mem::take(&mut uninstall_str)
+    } else {
+        "".to_owned()
+    };
     let was_installed = Path::new(&exe).exists();
     let stop_cmds = format!(
         "sc stop {app_name}
@@ -1994,6 +2001,7 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
         "
 chcp 65001
 {stop_cmds}
+{uninstall_msi_str}
 {replace_files}
 {uninstall_str}
 chcp 65001
@@ -2104,7 +2112,8 @@ fn get_before_uninstall(kill_self: bool) -> ResultType<String> {
 /// is included in the generated uninstall script. If `uninstall_printer` is `false`, the printer
 /// related command is omitted from the script.
 ///
-/// Adadesk: `new_path` is where a new version has been installed already, that folder stays.
+/// Adadesk: `new_path` is where a new version has been installed already, that folder stays, and so
+/// does one that it is in or that is in it.
 fn get_uninstall(
     kill_self: bool,
     uninstall_printer: bool,
@@ -2129,7 +2138,9 @@ fn get_uninstall(
             }
         }
     }
-    let remove_files_cmd = if new_path.is_some_and(|new| Path::new(new).starts_with(&path)) {
+    let remove_files_cmd = if new_path
+        .is_some_and(|new| crate::adadesk::replace::overlaps(Path::new(new), Path::new(&path)))
+    {
         "".to_owned()
     } else {
         format!("if exist \"{path}\" rd /s /q \"{path}\"")
