@@ -43,7 +43,8 @@ Future<void> main(List<String> args) async {
   earlyAssert();
   WidgetsFlutterBinding.ensureInitialized();
 
-  debugPrint("launch args: $args");
+  // Adadesk: those of a window hold the token of a session.
+  if (args.firstOrNull != 'multi_window') debugPrint("launch args: $args");
   kBootArgs = List.from(args);
 
   if (!isDesktop) {

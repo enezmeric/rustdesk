@@ -1674,7 +1674,7 @@ impl Connection<'_> {
         v["id"] = json!(Config::get_id());
         v["uuid"] = json!(crate::encode64(hbb_common::get_uuid()));
         v["conn_id"] = json!(self.inner.id);
-        v["session_id"] = json!(self.lr.session_id);
+        // Adadesk: without the id of the session, which is a secret (`crate::adadesk::files`).
         // Unique per record; the api server dedups retried posts by it.
         v["nonce"] = json!(uuid::Uuid::new_v4().to_string());
         allow_err!(self.tx_post_seq.send((url, v)));

@@ -1022,7 +1022,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
       if (!isChattyMethod(call.method)) {
         debugPrint(
-            "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
+            "[Main] call ${call.method} from window $fromWindowId");
       }
       if (_adaSessionEnd.handleCall(
           call.method, call.arguments, fromWindowId)) {
