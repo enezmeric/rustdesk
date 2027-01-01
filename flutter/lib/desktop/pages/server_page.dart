@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/adadesk/files.dart';
 import 'package:flutter_hbb/adadesk/cm_window.dart';
 import 'package:flutter_hbb/adadesk/session_end.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
@@ -1152,7 +1153,7 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
                                         ).paddingSymmetric(vertical: 10),
                                         if (item.totalSize > 0)
                                           Text(
-                                            '${translate("Total")} ${readableFileSize(item.totalSize.toDouble())}',
+                                            '${translate("Total")} ${adaFileSize(item.totalSize.toDouble())}',
                                             style: TextStyle(
                                               fontSize: 12,
                                               color: MyTheme.darkGray,
@@ -1163,7 +1164,7 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
                                             offstage: item.state !=
                                                 JobState.inProgress,
                                             child: Text(
-                                              '${translate("Speed")} ${readableFileSize(item.speed)}/s',
+                                              '${translate("Speed")} ${adaFileSize(item.speed)}/s',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 color: MyTheme.darkGray,

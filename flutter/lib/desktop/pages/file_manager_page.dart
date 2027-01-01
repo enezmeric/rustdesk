@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:extended_text/extended_text.dart';
+import 'package:flutter_hbb/adadesk/files.dart';
+import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/desktop/widgets/dragable_divider.dart';
 import 'package:percent_indicator/percent_indicator.dart';
@@ -171,14 +173,14 @@ class _FileManagerPageState extends State<FileManagerPage>
             children: [
               if (!isWeb)
                 Flexible(
-                    flex: 3,
+                    flex: 5,
                     child: dropArea(FileManagerView(
                         model.localController, _ffi, _mouseFocusScope))),
               Flexible(
-                  flex: 3,
+                  flex: 5,
                   child: dropArea(FileManagerView(
                       model.remoteController, _ffi, _mouseFocusScope))),
-              Flexible(flex: 2, child: statusList())
+              Flexible(flex: 3, child: statusList())
             ],
           ),
         ));
@@ -301,7 +303,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                                               if (item.recvJobRes)
                                                 TextSpan(
                                                   text:
-                                                      ' ${readableFileSize(item.speed)}/s',
+                                                      ' ${adaFileSize(item.speed)}/s',
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     fontWeight: FontWeight.w300,
@@ -370,8 +372,8 @@ class _FileManagerPageState extends State<FileManagerPage>
     return PreferredSize(
       preferredSize: const Size(200, double.infinity),
       child: Container(
-          margin: const EdgeInsets.only(top: 16.0, bottom: 16.0, right: 16.0),
-          padding: const EdgeInsets.all(8.0),
+          margin: const EdgeInsets.only(top: 16.0, bottom: 16.0, right: 8.0),
+          padding: const EdgeInsets.symmetric(vertical: 8.0),
           child: Obx(
             () => jobController.jobTable.isEmpty
                 ? generateCard(
@@ -450,8 +452,9 @@ class _FileManagerViewState extends State<FileManagerView> {
       DateTime.now().millisecondsSinceEpoch - bind.getDoubleClickTime() - 1000;
   Entry? _lastClickEntry;
 
-  double? _windowWidthPrev;
-  double _fileTransferMinimumWidth = 0.0;
+  static const _sidePadding = 12.0;
+  double? _listWidthPrev;
+  static const _fileTransferMinimumWidth = 40.0;
 
   FileController get controller => widget.controller;
   bool get isLocal => widget.controller.isLocal;
@@ -480,8 +483,8 @@ class _FileManagerViewState extends State<FileManagerView> {
   Widget build(BuildContext context) {
     _handleColumnPorportions();
     return Container(
-      margin: const EdgeInsets.all(16.0),
-      padding: const EdgeInsets.all(8.0),
+      padding:
+          const EdgeInsets.symmetric(horizontal: _sidePadding, vertical: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -515,25 +518,20 @@ class _FileManagerViewState extends State<FileManagerView> {
     );
   }
 
+  // Adadesk: a time and a size always have the same length, so the name has all
+  // the rest of the list.
   void _handleColumnPorportions() {
-    final windowWidthNow = MediaQuery.of(context).size.width;
-    if (_windowWidthPrev == null) {
-      _windowWidthPrev = windowWidthNow;
-      final defaultColumnWidth = windowWidthNow * 0.115;
-      _fileTransferMinimumWidth = defaultColumnWidth / 3;
-      _nameColWidth.value = defaultColumnWidth;
-      _modifiedColWidth.value = defaultColumnWidth;
-      _sizeColWidth.value = defaultColumnWidth;
+    final width = MediaQuery.of(context).size.width;
+    // As the lists share the window above, with the two dividers.
+    final list = width * (isWeb ? 5 / 8 : 5 / 13) - 2 * _sidePadding - 6;
+    if (_listWidthPrev == list) return;
+    if (_listWidthPrev == null) {
+      _modifiedColWidth.value = 112;
+      _sizeColWidth.value = 72;
     }
-
-    if (_windowWidthPrev != windowWidthNow) {
-      final difference = windowWidthNow / _windowWidthPrev!;
-      _windowWidthPrev = windowWidthNow;
-      _fileTransferMinimumWidth *= difference;
-      _nameColWidth.value *= difference;
-      _modifiedColWidth.value *= difference;
-      _sizeColWidth.value *= difference;
-    }
+    _listWidthPrev = list;
+    _nameColWidth.value = max(_fileTransferMinimumWidth,
+        list - _modifiedColWidth.value - _sizeColWidth.value);
   }
 
   void onLocationFocusChanged() {
@@ -1135,13 +1133,14 @@ class _FileManagerViewState extends State<FileManagerView> {
                 return element.name.contains(_searchText.value);
               }).toList(growable: false)
             : entries;
+        final parents = PathUtil.split(controller.directory.value.path,
+            controller.options.value.isWindows);
         // Keep rows lazy so large directories only build visible list items.
         final rows = filteredEntries.map((entry) {
           final sizeStr =
-              entry.isFile ? readableFileSize(entry.size.toDouble()) : "";
-          final lastModifiedStr = entry.isDrive
-              ? " "
-              : "${entry.lastModified().toString().replaceAll(".000", "")}   ";
+              entry.isFile ? adaFileSize(entry.size.toDouble()) : "";
+          final lastModifiedStr =
+              entry.isDrive ? " " : adaFileTime(entry.lastModified());
           var secondaryPosition = RelativeRect.fromLTRB(0, 0, 0, 0);
           onTap() {
             _keyboardNode.requestFocus();
@@ -1244,7 +1243,11 @@ class _FileManagerViewState extends State<FileManagerView> {
                                                         .labelColor),
                                               ),
                                         Expanded(
-                                            child: Text(entry.name.nonBreaking,
+                                            child: Text(
+                                                entry.isFile
+                                                    ? entry.name.nonBreaking
+                                                    : adaFolderName(
+                                                        entry.name, parents),
                                                 style: TextStyle(
                                                     color: selectedItems.items
                                                             .contains(entry)
@@ -1300,7 +1303,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                                     sizeStr,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                        fontSize: 10,
+                                        fontSize: 12,
                                         color:
                                             selectedItems.items.contains(entry)
                                                 ? Colors.white70
@@ -1610,15 +1613,15 @@ class _FileManagerViewState extends State<FileManagerView> {
   }
 
   Widget buildBread() {
-    final items = getPathBreadCrumbItems(isLocal, (list) {
+    openParts(List<String> list) {
       var path = "";
       for (var item in list) {
         path = PathUtil.join(path, item, controller.options.value.isWindows);
       }
       controller.openDirectory(path);
-    });
+    }
 
-    return items.isEmpty
+    return controller.directory.value.path.isEmpty
         ? Offstage()
         : Row(
             key: _locationBarKey,
@@ -1634,11 +1637,20 @@ class _FileManagerViewState extends State<FileManagerView> {
                         sc.jumpTo(sc.offset + e.scrollDelta.dy / scale);
                       }
                     },
-                    child: BreadCrumb(
-                      items: items,
-                      divider: const Icon(Icons.keyboard_arrow_right_rounded),
-                      overflow: ScrollableOverflow(
-                        controller: _breadCrumbScroller,
+                    child: LayoutBuilder(
+                      builder: (context, box) => Tooltip(
+                        waitDuration: Duration(milliseconds: 500),
+                        message: controller.directory.value.path,
+                        child: BreadCrumb(
+                          items: getPathBreadCrumbItems(
+                              isLocal, openParts, box.maxWidth),
+                          divider: const Icon(
+                              Icons.keyboard_arrow_right_rounded,
+                              size: _pathArrow),
+                          overflow: ScrollableOverflow(
+                            controller: _breadCrumbScroller,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1734,8 +1746,11 @@ class _FileManagerViewState extends State<FileManagerView> {
               ]);
   }
 
+  static const _pathArrow = 18.0;
+
+  /// As many of the last parts of the path as fit [room] whole.
   List<BreadCrumbItem> getPathBreadCrumbItems(
-      bool isLocal, void Function(List<String>) onPressed) {
+      bool isLocal, void Function(List<String>) onPressed, double room) {
     final path = controller.directory.value.path;
     final breadCrumbList = List<BreadCrumbItem>.empty(growable: true);
     final isWindows = controller.options.value.isWindows;
@@ -1749,23 +1764,50 @@ class _FileManagerViewState extends State<FileManagerView> {
               .marginSymmetric(horizontal: 4)));
     } else {
       final list = PathUtil.split(path, isWindows);
-      breadCrumbList.addAll(
-        list.asMap().entries.map(
-              (e) => BreadCrumbItem(
-                content: TextButton(
-                  child: Text(e.value),
-                  style: ButtonStyle(
-                    minimumSize: MaterialStateProperty.all(
-                      Size(0, 0),
-                    ),
-                  ),
-                  onPressed: () => onPressed(
-                    list.sublist(0, e.key + 1),
-                  ),
-                ).marginSymmetric(horizontal: 4),
+      final names = [
+        for (final (i, name) in list.indexed)
+          adaFolderName(name, list.sublist(0, i))
+      ];
+      final style = adaText(14, 600, null);
+      final scaler = MediaQuery.textScalerOf(context);
+      const side = 5.0;
+      double widthOf(String name) {
+        final painter = TextPainter(
+            text: TextSpan(text: name, style: style),
+            textScaler: scaler,
+            textDirection: TextDirection.ltr)
+          ..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width.ceilToDouble() + 2 * side;
+      }
+
+      final more = widthOf('…') + _pathArrow;
+      final start = adaPathStart([
+        for (final (i, name) in names.indexed)
+          widthOf(name) + (i == 0 ? 0 : _pathArrow)
+      ], room, more);
+      BreadCrumbItem part(String name, int count) => BreadCrumbItem(
+            content: TextButton(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: max(0, room - (start > 0 ? more : 0) - 2 * side)),
+                child: Text(name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
               ),
+              style: ButtonStyle(
+                minimumSize: MaterialStateProperty.all(Size(0, 0)),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: MaterialStateProperty.all(
+                    EdgeInsets.symmetric(horizontal: side, vertical: 8)),
+              ),
+              onPressed: () => onPressed(list.sublist(0, count)),
             ),
-      );
+          );
+      breadCrumbList.addAll([
+        if (start > 0) part('…', start),
+        for (var i = start; i < names.length; i++) part(names[i], i + 1),
+      ]);
     }
     return breadCrumbList;
   }

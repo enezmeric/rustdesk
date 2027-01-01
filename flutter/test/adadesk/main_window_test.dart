@@ -12,6 +12,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart' show RxT;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
@@ -43,6 +44,7 @@ import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/pages/file_manager_page.dart';
 import 'package:flutter_hbb/desktop/pages/install_page.dart';
 import 'package:flutter_hbb/desktop/pages/server_page.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
@@ -50,6 +52,7 @@ import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
+import 'package:flutter_hbb/models/file_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
@@ -1949,6 +1952,97 @@ void main() {
       expect(find.text(_tr('Accept and Install')), findsOneWidget);
       await _close(tester);
     }
+  });
+
+  testWidgets('lists of files', (tester) async {
+    desktopType = DesktopType.fileTransfer;
+    addTearDown(() => desktopType = null);
+    const long = r'C:\Users\sinama\Desktop\Uzun bir klasör adı 2026-2027';
+    final sides = [
+      gFFI.fileModel.localController,
+      gFFI.fileModel.remoteController
+    ];
+    void show(String path, List<Entry> entries) {
+      for (final side in sides) {
+        side.options.value.isWindows = true;
+        side.directory.value = FileDirectory()
+          ..path = path
+          ..entries = entries
+          ..format(true);
+      }
+    }
+
+    final time = DateTime(2027, 1, 1, 18, 55, 7).millisecondsSinceEpoch ~/ 1000;
+    Entry entry(String name, int type, int size) => Entry()
+      ..name = name
+      ..entryType = type
+      ..size = size
+      ..modifiedTime = time;
+    for (final (width, name) in [
+      (1024.0, 'dosya-1024'),
+      (800.0, 'dosya-800'),
+      (1600.0, 'dosya-1600')
+    ]) {
+      show(r'C:\Users\sinama\Desktop', [
+        entry('AdaDesk.exe', 4, (24.73 * 1024 * 1024).round()),
+        entry('deneme-belge.txt', 4, 16),
+      ]);
+      await _pump(tester, Size(width, 700), Brightness.light,
+          name: name,
+          home: Scaffold(
+              body: Row(children: [
+            for (final side in sides)
+              Expanded(
+                  flex: 5,
+                  child: FileManagerView(side, gFFI, MouseFocusScope.none.obs)),
+            const Spacer(flex: 3),
+          ])));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Masaüstü'), findsNWidgets(2));
+      expect(find.text('16 B'), findsNWidgets(2));
+      expect(find.text('24,7 MB'), findsNWidgets(2));
+      // Nothing of a row is cut.
+      if (width >= 1024) {
+        for (final text in [
+          'deneme-belge.txt',
+          '01.01.2027 18:55',
+          '24,7 MB'
+        ]) {
+          final shown = tester.renderObject<RenderParagraph>(find.descendant(
+              of: find
+                  .text(text == 'deneme-belge.txt' ? text.nonBreaking : text)
+                  .first,
+              matching: find.byType(RichText)));
+          expect(shown.getMaxIntrinsicWidth(double.infinity),
+              lessThanOrEqualTo(shown.size.width),
+              reason: '$text at $width');
+        }
+      }
+
+      show(long, [entry('Alt klasör', 3, 0)]);
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      // Only the end of the path, and the rest is one click away.
+      expect(find.textContaining('Uzun bir'), findsNWidgets(2));
+      if (width == 800) expect(find.text('…'), findsNWidgets(2));
+    }
+    await _close(tester);
+    for (final side in sides) {
+      side.directory.value = FileDirectory();
+    }
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('state of a file transfer', (tester) async {
+    await _pump(tester, const Size(300, 300), Brightness.light,
+        home: const SizedBox());
+    final job = JobProgress()
+      ..type = JobType.transfer
+      ..state = JobState.done
+      ..fileCount = 1
+      ..totalSize = 16;
+    expect(job.getStatus(), 'Tamamlandı, 1/1 dosya, 16 B');
+    await _close(tester);
   });
 
   testWidgets('setup window over an installation', (tester) async {

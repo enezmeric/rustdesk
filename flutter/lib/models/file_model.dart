@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/adadesk/files.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/utils/download_paths.dart';
@@ -1902,10 +1903,10 @@ class JobProgress {
       handledFileCount = fileCount;
       finishedSize = totalSize;
     }
-    final filesStr = "$handledFileCount/$fileCount files";
-    final sizeStr = totalSize > 0 ? readableFileSize(totalSize.toDouble()) : "";
+    final filesStr = "$handledFileCount/$fileCount ${translate('files')}";
+    final sizeStr = totalSize > 0 ? adaFileSize(totalSize.toDouble()) : "";
     final sizePercentStr = totalSize > 0 && finishedSize > 0
-        ? "${readableFileSize(finishedSize.toDouble())} / ${readableFileSize(totalSize.toDouble())}"
+        ? "${adaFileSize(finishedSize.toDouble())} / ${adaFileSize(totalSize.toDouble())}"
         : "";
     if (type == JobType.deleteFile) {
       return display();
