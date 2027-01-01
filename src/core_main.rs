@@ -150,6 +150,19 @@ pub fn core_main() -> Option<CoreMainAction> {
         args.push("--install".to_owned());
         flutter_args.push("--install".to_string());
     }
+    // Adadesk: the setup window may be open beside another one; it offers the update.
+    #[cfg(windows)]
+    if args.is_empty()
+        && !_is_elevate
+        && !_is_run_as_system
+        && !_is_quick_support
+        && crate::adadesk::is_update_over_open_window()
+    {
+        match crate::run_me(vec!["--install"]) {
+            Ok(_) => return None,
+            Err(err) => log::error!("Failed to open the setup: {err}"),
+        }
+    }
     if args.contains(&"--noinstall".to_string()) {
         args.clear();
     }

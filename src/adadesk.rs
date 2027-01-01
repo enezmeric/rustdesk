@@ -56,6 +56,19 @@ pub fn version() -> &'static str {
         .unwrap_or(crate::VERSION)
 }
 
+/// Whether a newer copy that is not installed was started while the window of the installed one is
+/// open. The runner would only bring that window to the front, and nothing would say that there is
+/// an update.
+#[cfg(windows)]
+pub fn is_update_over_open_window() -> bool {
+    use crate::platform;
+    !config::is_disable_installation()
+        && platform::is_installed()
+        && !platform::is_cur_exe_the_installed()
+        && crate::ui_interface::is_installed_lower_version()
+        && platform::is_window_of_installed_open(DISPLAY_NAME)
+}
+
 /// In the config folder of the user once `migrate_view_style` has run.
 const VIEW_MIGRATED_FILE: &str = "ada-view-migrated";
 

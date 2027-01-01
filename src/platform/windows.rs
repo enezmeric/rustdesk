@@ -2801,6 +2801,23 @@ pub fn get_process_executable_path(process_id: DWORD) -> ResultType<PathBuf> {
     }
 }
 
+/// Adadesk: whether the window `title` of the installed program is open, as the runner looks for it.
+pub fn is_window_of_installed_open(title: &str) -> bool {
+    let class = wide_string(FLUTTER_RUNNER_WIN32_WINDOW_CLASS);
+    let title = wide_string(title);
+    let mut process_id: DWORD = 0;
+    unsafe {
+        let window = FindWindowW(class.as_ptr(), title.as_ptr());
+        if window.is_null() {
+            return false;
+        }
+        GetWindowThreadProcessId(window, &mut process_id);
+    }
+    let (_, _, _, exe) = get_install_info();
+    get_process_executable_path(process_id)
+        .is_ok_and(|path| path.to_string_lossy().to_lowercase() == exe.to_lowercase())
+}
+
 pub fn is_foreground_window_elevated() -> ResultType<bool> {
     unsafe {
         let mut process_id: DWORD = 0;
