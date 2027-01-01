@@ -52,11 +52,11 @@ fn fetch(request: &str) -> ResultType<Value> {
         "POST" => Method::POST,
         _ => bail!("unknown method"),
     };
-    let client = crate::hbbs_http::create_http_client_without_redirects(
+    let client = crate::hbbs_http::create_http_client_without_redirects_strict(
         TlsType::NativeTls,
         TIMEOUT,
         TIMEOUT,
-    );
+    )?;
     let mut builder = client.request(method, &request.url);
     for (name, value) in &request.headers {
         builder = builder.header(name, value);
@@ -65,7 +65,6 @@ fn fetch(request: &str) -> ResultType<Value> {
         builder = builder.body(request.body);
     }
     let response = builder.send()?;
-    // Without a usable proxy setting the client is a default one, which follows redirects by itself.
     if !release::is_same_url(&request.url, response.url()) {
         bail!("redirected without being asked");
     }

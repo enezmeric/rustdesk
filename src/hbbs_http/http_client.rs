@@ -13,7 +13,17 @@ use hbb_common::{
 use reqwest::{blocking::Client as SyncClient, Client as AsyncClient};
 
 macro_rules! configure_http_client {
-    ($builder:expr, $tls_type:expr, $danger_accept_invalid_cert:expr, $Client: ty) => {{
+    ($builder:expr, $tls_type:expr, $danger_accept_invalid_cert:expr, $Client: ty) => {
+        configure_http_client!(
+            $builder,
+            $tls_type,
+            $danger_accept_invalid_cert,
+            $Client,
+            <$Client>::new()
+        )
+    };
+    // Adadesk: `$fallback` is what to do when the client cannot be made as asked for.
+    ($builder:expr, $tls_type:expr, $danger_accept_invalid_cert:expr, $Client: ty, $fallback: expr) => {{
         // https://github.com/rustdesk/rustdesk/issues/11569
         // https://docs.rs/reqwest/latest/reqwest/struct.ClientBuilder.html#method.no_proxy
         let mut builder = $builder.no_proxy();
@@ -71,27 +81,33 @@ macro_rules! configure_http_client {
                                 }
                             }
                             builder = builder.proxy(p);
-                            builder.build().unwrap_or_else(|e| {
-                                info!("Failed to create a proxied client: {}", e);
-                                <$Client>::new()
-                            })
+                            match builder.build() {
+                                Ok(client) => client,
+                                Err(e) => {
+                                    info!("Failed to create a proxied client: {}", e);
+                                    $fallback
+                                }
+                            }
                         }
                         Err(e) => {
                             info!("Failed to set up proxy: {}", e);
-                            <$Client>::new()
+                            $fallback
                         }
                     }
                 }
                 Err(e) => {
                     info!("Failed to configure proxy: {}", e);
-                    <$Client>::new()
+                    $fallback
                 }
             }
         } else {
-            builder.build().unwrap_or_else(|e| {
-                info!("Failed to create a client: {}", e);
-                <$Client>::new()
-            })
+            match builder.build() {
+                Ok(client) => client,
+                Err(e) => {
+                    info!("Failed to create a client: {}", e);
+                    $fallback
+                }
+            }
         };
 
         client
@@ -117,6 +133,27 @@ pub fn create_http_client_without_redirects(
         .connect_timeout(connect_timeout)
         .timeout(timeout);
     configure_http_client!(builder, tls_type, false, SyncClient)
+}
+
+/// Adadesk: the same for requests whose answer is not signed: an error instead of a default client,
+/// which would go past the proxy and follow redirects.
+#[cfg(windows)]
+pub fn create_http_client_without_redirects_strict(
+    tls_type: TlsType,
+    connect_timeout: std::time::Duration,
+    timeout: std::time::Duration,
+) -> ResultType<SyncClient> {
+    let builder = SyncClient::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(connect_timeout)
+        .timeout(timeout);
+    Ok(configure_http_client!(
+        builder,
+        tls_type,
+        false,
+        SyncClient,
+        bail!("the HTTP client could not be made, see the line above")
+    ))
 }
 
 pub fn create_http_client_async(
