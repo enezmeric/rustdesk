@@ -1209,7 +1209,8 @@ void main() {
       await tester.tap(find.text('Kabul et'));
       await _settle(tester);
       expect(_bind.calls, ['cmLoginRes 2 true']);
-      expect(_windowCalls, contains('minimize'));
+      // It stays in sight, smaller.
+      expect(_windowCalls, isNot(contains('minimize')));
       expect(_windowSize!.width, 300);
       expect(_windowSize!.height, lessThan(230));
       expect(_requests, ['GET /akis.json']);
@@ -1236,6 +1237,9 @@ void main() {
       expect(_bind.calls.last, 'cmSwitchPermission 2 file true');
       await _fit(tester);
       await _save(tester, boundary, 'gercek-bagli-izinler-$name');
+      // No time for the taskbar either.
+      await tester.pump(const Duration(seconds: 4));
+      expect(_windowCalls, isNot(contains('minimize')));
 
       // A second one; the first ends without a card.
       await _connection(tester, 3, authorized: true, file: true, name: 'Ofis');
@@ -1321,6 +1325,12 @@ void main() {
     expect(find.text('Kabul et').hitTestable(), findsOneWidget);
     _bind.calls.clear();
     await tester.tap(find.text('Kabul et'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    // The second click of a double click.
+    await tester.tap(find.text(_tr('Disconnect')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
     final client = gFFI.serverModel.clients.first
       ..fromSwitch = true
       ..inVoiceCall = true;

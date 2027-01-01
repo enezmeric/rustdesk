@@ -224,14 +224,8 @@ class ConnectionManagerState extends State<ConnectionManager>
   @override
   Widget build(BuildContext context) {
     final serverModel = Provider.of<ServerModel>(context);
-    pointerHandler(PointerEvent e) {
-      if (serverModel.cmHiddenTimer != null) {
-        serverModel.cmHiddenTimer!.cancel();
-        serverModel.cmHiddenTimer = null;
-        debugPrint("CM hidden timer has been canceled");
-      }
-    }
-
+    // Adadesk: the window no longer goes to the taskbar by itself, so there is
+    // no timer to stop here.
     if (serverModel.clients.isEmpty) AdaCmWindow.instance.select(null);
 
     return serverModel.clients.isEmpty
@@ -245,10 +239,7 @@ class ConnectionManagerState extends State<ConnectionManager>
               ),
             ],
           )
-        : Listener(
-            onPointerDown: pointerHandler,
-            onPointerMove: pointerHandler,
-            child: DesktopTab(
+        : DesktopTab(
               showTitle: false,
               showMaximize: false,
               showMinimize: true,
@@ -323,8 +314,7 @@ class ConnectionManagerState extends State<ConnectionManager>
                   );
                 },
               ),
-            ),
-          );
+            );
   }
 
   Widget buildSidePage() {
@@ -671,6 +661,15 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
 
 const double buttonBottomMargin = 8;
 
+/// Adadesk: "Disconnect" comes where "Accept" was, so the second click of a
+/// double click must not end what the first one has accepted.
+({int id, DateTime time})? _accepted;
+
+bool _wasJustAccepted(int id) =>
+    _accepted?.id == id &&
+    DateTime.now().difference(_accepted!.time).abs() <
+        const Duration(milliseconds: 700);
+
 class _CmControlPanel extends StatelessWidget {
   final Client client;
 
@@ -810,7 +809,6 @@ class _CmControlPanel extends StatelessWidget {
             kind: AdaButtonKind.secondary,
             onClick: () {
               handleElevate(context);
-              windowManager.minimize();
             },
             icon: Icons.security_rounded,
             text: 'Elevate',
@@ -830,7 +828,9 @@ class _CmControlPanel extends StatelessWidget {
             Expanded(
               child: buildButton(context,
                   kind: AdaButtonKind.dangerFilled,
-                  onClick: handleDisconnect,
+                  onClick: () {
+                    if (!_wasJustAccepted(client.id)) handleDisconnect();
+                  },
                   text: 'Disconnect'),
             ),
           ],
@@ -878,7 +878,6 @@ class _CmControlPanel extends StatelessWidget {
                 onTap: () => checkClickTime(client.id, () {
                   handleAccept(context);
                   handleElevate(context);
-                  windowManager.minimize();
                 }),
               ),
             ),
@@ -886,7 +885,6 @@ class _CmControlPanel extends StatelessWidget {
           ? null
           : () => checkClickTime(client.id, () {
                 handleAccept(context);
-                windowManager.minimize();
               }),
       onReject: () => checkClickTime(client.id, handleDisconnect),
     ).marginOnly(left: 5, right: 5, bottom: buttonBottomMargin);
@@ -942,6 +940,7 @@ class _CmControlPanel extends StatelessWidget {
 
   void handleAccept(BuildContext context) {
     final model = Provider.of<ServerModel>(context, listen: false);
+    _accepted = (id: client.id, time: DateTime.now());
     model.sendLoginResponse(client, true);
   }
 

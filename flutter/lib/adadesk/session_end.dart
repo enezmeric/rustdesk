@@ -235,9 +235,6 @@ class AdaCmSessionEnd extends ChangeNotifier {
       return;
     }
     _duration = duration;
-    // Else the window goes to the taskbar 3 seconds after the start.
-    model.cmHiddenTimer?.cancel();
-    model.cmHiddenTimer = null;
     _timer = Timer(longest, windowManager.close);
     unawaited(windowOnTop(null));
     unawaited(_feedController.count(AdaEvent.sessionEnd));
