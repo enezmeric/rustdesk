@@ -2,7 +2,7 @@
 //! `hbb_common::config` (app name, server, public key).
 
 use base::config::keys;
-use hbb_common::config;
+use hbb_common::{config, log};
 use std::collections::HashMap;
 
 #[cfg(any(windows, test))]
@@ -53,6 +53,42 @@ pub fn version() -> &'static str {
         .and_then(|(_, rest)| rest.split_once('\''))
         .map(|(version, _)| version)
         .unwrap_or(crate::VERSION)
+}
+
+/// In the config folder of the user once `migrate_view_style` has run.
+const VIEW_MIGRATED_FILE: &str = "ada-view-migrated";
+
+/// Up to 1.7.1 a computer connected to was saved with "original", RustDesk's default, which nobody
+/// chose. Once, those are set to fill the window; what is chosen afterwards stays. A file marks it,
+/// not an option: another process with an older copy of the options would save over it.
+pub fn migrate_view_style() {
+    let done = config::Config::path(VIEW_MIGRATED_FILE);
+    if done.exists() {
+        return;
+    }
+    for (id, modified, path) in config::PeerConfig::get_vec_id_modified_time_path(&None) {
+        let mut peer = config::PeerConfig::load(&id);
+        if peer.view_style != "original" {
+            continue;
+        }
+        peer.view_style = "adaptive".to_owned();
+        peer.store(&id);
+        // The list of recent computers is in the order of these times.
+        if let Err(err) = std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(modified))
+        {
+            log::warn!("Failed to keep the time of a saved computer: {err}");
+        }
+    }
+    let saved = done
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&done, ""));
+    if let Err(err) = saved {
+        log::warn!("Failed to save that the view styles are migrated: {err}");
+    }
 }
 
 /// Fills the built-in settings. Called instead of reading `custom.txt`, possibly twice in a process.
