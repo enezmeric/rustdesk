@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/links.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
+import 'package:flutter_hbb/adadesk/window_frame.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
@@ -1542,6 +1543,10 @@ class LastWindowPosition {
   bool? isMaximized;
   bool? isFullscreen;
 
+  /// Adadesk: false for one of a version that also saved a window which the user
+  /// had never moved.
+  bool isChosen = true;
+
   LastWindowPosition(this.width, this.height, this.offsetWidth,
       this.offsetHeight, this.isMaximized, this.isFullscreen);
 
@@ -1562,6 +1567,7 @@ class LastWindowPosition {
       "offsetHeight": offsetHeight,
       "isMaximized": isMaximized,
       "isFullscreen": isFullscreen,
+      "isChosen": isChosen,
     };
   }
 
@@ -1577,7 +1583,8 @@ class LastWindowPosition {
     try {
       final m = jsonDecode(content);
       return LastWindowPosition(m["width"], m["height"], m["offsetWidth"],
-          m["offsetHeight"], m["isMaximized"], m["isFullscreen"]);
+          m["offsetHeight"], m["isMaximized"], m["isFullscreen"])
+        ..isChosen = m["isChosen"] == true;
     } catch (e) {
       debugPrintStack(
           label:
@@ -1725,8 +1732,8 @@ Future _saveSessionWindowPosition(WindowType windowType, int windowId,
           id: peerId, k: windowFramePrefix + windowType.name);
       var lpos = LastWindowPosition.loadFromString(peerPos);
       return LastWindowPosition(
-              lpos?.width ?? pos.offsetWidth,
-              lpos?.height ?? pos.offsetHeight,
+              lpos?.width ?? pos.width,
+              lpos?.height ?? pos.height,
               lpos?.offsetWidth ?? pos.offsetWidth,
               lpos?.offsetHeight ?? pos.offsetHeight,
               isMaximized,
@@ -1838,6 +1845,21 @@ Future<Offset?> _adjustRestoreMainWindowOffset(
   }
 }
 
+/// Adadesk: empty but on Windows; only there are the saved frames physical
+/// pixels, as the screens are.
+Future<List<AdaScreen>> _adaScreens() async {
+  if (!isWindows) return const [];
+  try {
+    return [
+      for (final s in await window_size.getScreenList())
+        (frame: s.frame, work: s.visibleFrame, scale: s.scaleFactor)
+    ];
+  } catch (e) {
+    debugPrint('Failed to read the screens: $e');
+    return const [];
+  }
+}
+
 /// Restore window position and size on start
 /// Note that windowId must be provided if it's subwindow
 //
@@ -1855,8 +1877,31 @@ Future<bool> restoreWindowPosition(WindowType type,
     return false;
   }
 
+  final screens = await _adaScreens();
+  // Adadesk: see adaIsFirstFrame.
+  LastWindowPosition? load(String pos) {
+    final saved = LastWindowPosition.loadFromString(pos);
+    if (saved == null ||
+        saved.isChosen ||
+        type != WindowType.RemoteDesktop ||
+        saved.isMaximized == true ||
+        saved.isFullscreen == true) {
+      return saved;
+    }
+    final (left, top) = (saved.offsetWidth, saved.offsetHeight);
+    final (width, height) = (saved.width, saved.height);
+    return left != null &&
+            top != null &&
+            width != null &&
+            height != null &&
+            adaIsFirstFrame(Rect.fromLTWH(left, top, width, height),
+                screens.map((s) => s.frame))
+        ? null
+        : saved;
+  }
+
   bool isRemotePeerPos = false;
-  String? pos;
+  LastWindowPosition? lpos;
   // No need to check mainGetLocalBoolOptionSync(kOptionOpenNewConnInTabs)
   // Though "open in tabs" is true and the new window restore peer position, it's ok.
   if ((type == WindowType.RemoteDesktop || type == WindowType.ViewCamera) &&
@@ -1864,14 +1909,11 @@ Future<bool> restoreWindowPosition(WindowType type,
       peerId != null) {
     final peerPos = bind.mainGetPeerFlutterOptionSync(
         id: peerId, k: windowFramePrefix + type.name);
-    if (peerPos.isNotEmpty) {
-      pos = peerPos;
-    }
-    isRemotePeerPos = pos != null;
+    lpos = load(peerPos);
+    isRemotePeerPos = lpos != null;
   }
-  pos ??= bind.getLocalFlutterOption(k: windowFramePrefix + type.name);
+  lpos ??= load(bind.getLocalFlutterOption(k: windowFramePrefix + type.name));
 
-  var lpos = LastWindowPosition.loadFromString(pos);
   if (lpos == null) {
     debugPrint("No window position saved, trying to center the window.");
     switch (type) {
@@ -1919,13 +1961,19 @@ Future<bool> restoreWindowPosition(WindowType type,
     }
   }
 
-  final size = await _adjustRestoreMainWindowSize(lpos.width, lpos.height);
-  final offsetLeftTop = await _adjustRestoreMainWindowOffset(
+  var size = await _adjustRestoreMainWindowSize(lpos.width, lpos.height);
+  var offsetLeftTop = await _adjustRestoreMainWindowOffset(
     lpos.offsetWidth,
     lpos.offsetHeight,
     size.width,
     size.height,
   );
+  if (offsetLeftTop != null) {
+    // Adadesk: with its buttons in sight.
+    final frame = adaFrameOnScreen(offsetLeftTop & size, screens);
+    offsetLeftTop = frame.topLeft;
+    size = frame.size;
+  }
   debugPrint(
       "restore lpos: ${size.width}/${size.height}, offset:${offsetLeftTop?.dx}/${offsetLeftTop?.dy}, isMaximized: ${lpos.isMaximized}, isFullscreen: ${lpos.isFullscreen}");
 
