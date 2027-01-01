@@ -2021,6 +2021,7 @@ pub fn uninstall_me(kill_self: bool) -> ResultType<()> {
     // Adadesk: from here, not from the script: an elevated one may run as another user, and it ends
     // this process.
     crate::adadesk::upgrade::forget_notice_id();
+    crate::adadesk::upgrade::remove_unpacked_files();
     run_cmds(cmds, true, "uninstall")
 }
 

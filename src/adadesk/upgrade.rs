@@ -3,9 +3,12 @@
 //! that they are tested on any system.
 
 #[cfg(windows)]
-pub use self::shell::{after_start, forget_notice_id, is_uninstall_shortcut_turkish};
+pub use self::shell::{
+    after_start, forget_notice_id, is_uninstall_shortcut_turkish, remove_unpacked_files,
+};
 
 use super::release::{FOLDER, PARTIAL_FILE};
+use std::{fs, path::Path};
 
 /// The icon of our notification, as the Flutter asset it is shipped as. Windows wants a picture file,
 /// the one in the exe does not do.
@@ -67,11 +70,35 @@ pub fn language_in(config: &str) -> String {
         .unwrap_or_else(|| "tr".to_owned())
 }
 
+/// Written by the packer into the folder it unpacks to, see libs/portable/src/main.rs.
+const UNPACKED_MARK: &str = "meta.toml";
+
+/// Deletes `folder` if it is what the setup file has unpacked and no program runs from it. Returns
+/// whether it is gone.
+///
+/// It is renamed first: Windows refuses that while any file below is open, so nothing is taken from
+/// a program that runs, and a folder that is half deleted is never found under its old name.
+fn remove_unpacked_folder(folder: &Path) -> std::io::Result<bool> {
+    // Not through a link, which may lead anywhere.
+    if !fs::symlink_metadata(folder).is_ok_and(|data| data.is_dir())
+        || !folder.join(UNPACKED_MARK).is_file()
+    {
+        return Ok(false);
+    }
+    let unwanted = folder.with_extension("silinecek");
+    if fs::symlink_metadata(&unwanted).is_ok() {
+        fs::remove_dir_all(&unwanted)?;
+    }
+    fs::rename(folder, &unwanted)?;
+    fs::remove_dir_all(&unwanted)?;
+    Ok(true)
+}
+
 #[cfg(windows)]
 mod shell {
     use super::{
         super::{update, version, DISPLAY_NAME},
-        NOTICE_ICON,
+        remove_unpacked_folder, NOTICE_ICON,
     };
     use crate::{
         client::translate,
@@ -158,6 +185,24 @@ mod shell {
                 log::warn!("Failed to remove the id of the notifications: {err}")
             }
             _ => {}
+        }
+    }
+
+    /// Takes away the files of the setup file, which it unpacks for the user who starts it. To be
+    /// called as that user: with more rights it would delete in a folder the user controls.
+    pub fn remove_unpacked_files() {
+        let Some(parent) = std::env::var_os("LOCALAPPDATA") else {
+            return;
+        };
+        let folder = Path::new(&parent).join(crate::get_app_name().to_lowercase());
+        // The copy that is uninstalling may itself be the unpacked one.
+        if std::env::current_exe().is_ok_and(|exe| exe.starts_with(&folder)) {
+            return;
+        }
+        match remove_unpacked_folder(&folder) {
+            Ok(true) => log::info!("Removed the unpacked setup files"),
+            Ok(false) => {}
+            Err(err) => log::info!("The unpacked setup files stay: {err}"),
         }
     }
 
@@ -274,6 +319,32 @@ if exist \"C:\\M\\AdaDesk'i Kaldır.lnk\" if exist \"C:\\M\\Uninstall AdaDesk.ln
         // Whatever the language, the name that stays is never deleted.
         assert!(english.ends_with("del /f /q \"C:\\M\\AdaDesk'i Kaldır.lnk\"\n"));
         assert!(!english.contains("del /f /q \"C:\\M\\Uninstall"));
+    }
+
+    #[test]
+    fn test_remove_unpacked_folder() {
+        let root = std::env::temp_dir().join(format!("adadesk-unpacked-{}", std::process::id()));
+        let folder = root.join("adadesk");
+        fs::create_dir_all(folder.join("data")).unwrap();
+        fs::write(folder.join("data/app.so"), "x").unwrap();
+        // Somebody else's folder, or none at all.
+        assert!(!remove_unpacked_folder(&folder).unwrap() && folder.exists());
+        assert!(!remove_unpacked_folder(&root.join("other")).unwrap());
+        fs::write(folder.join(UNPACKED_MARK), "timestamp = 1").unwrap();
+        // What an earlier attempt has left is in nobody's way.
+        fs::create_dir_all(root.join("adadesk.silinecek/data")).unwrap();
+        assert!(remove_unpacked_folder(&folder).unwrap());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn test_unpacked_mark() {
+        assert!(
+            include_str!("../../libs/portable/src/main.rs").contains(&format!(
+                "const APP_METADATA_CONFIG: &str = \"{UNPACKED_MARK}\";"
+            ))
+        );
     }
 
     #[test]
