@@ -1545,7 +1545,10 @@ if defined ADADESK_NOT_COPIED {copy}"
 
 /// Adadesk: up to 1.5.5.5 the shortcuts were spelled "Adadesk". To Windows that is the same name, so
 /// they are renamed where they are: never a second one, and none that the user has deleted.
-fn rename_shortcuts_cmd(start_menu: &str, path: &str) -> String {
+///
+/// Up to 1.6 the uninstall shortcut was English in every language. If it is not known whether the
+/// program `is_turkish`, its name stays.
+fn rename_shortcuts_cmd(start_menu: &str, path: &str, is_turkish: Option<bool>) -> String {
     let old = crate::get_app_name();
     let new = crate::adadesk::DISPLAY_NAME;
     [
@@ -1566,15 +1569,10 @@ fn rename_shortcuts_cmd(start_menu: &str, path: &str) -> String {
         )
     })
     .chain(
-        // Up to 1.6 the uninstall shortcut was English in every language. Without a language its
-        // name stays.
-        crate::adadesk::upgrade::is_uninstall_shortcut_turkish()
-            .into_iter()
-            .flat_map(|is_turkish| {
-                [start_menu, path].map(|dir| {
-                    crate::adadesk::upgrade::rename_uninstall_shortcut_cmd(dir, is_turkish)
-                })
-            }),
+        is_turkish.into_iter().flat_map(|is_turkish| {
+            [start_menu, path]
+                .map(|dir| crate::adadesk::upgrade::rename_uninstall_shortcut_cmd(dir, is_turkish))
+        }),
     )
     .collect()
 }
@@ -3613,6 +3611,8 @@ pub fn update_me(debug: bool) -> ResultType<()> {
     }
     let is_msi = is_msi_installed().ok();
     let reg_msi_key = get_reg_msi_key(&subkey, is_msi)?;
+    // Adadesk: it comes from a file of the user, so before anything is closed.
+    let is_turkish = crate::adadesk::upgrade::is_uninstall_shortcut_turkish();
 
     let app_exe_name = &format!("{}.exe", &app_name);
     // NOTE: The pids below are matched by command line, which can silently come
@@ -3757,7 +3757,9 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     //
     // Adadesk: `ping` waits two seconds for the files of the processes just killed. The broker runs
     // from the same folder. If a file could not be replaced the service is started all the same, but
-    // the script fails, so that it is in the log.
+    // the script fails, so that it is in the log. The service and the tray learn it from a file, which
+    // is therefore written before either is started.
+    let (clear_partial, mark_partial) = crate::adadesk::upgrade::partial_update_cmds(&path);
     let cmds = format!(
         "
 chcp 65001
@@ -3767,7 +3769,9 @@ taskkill /F /IM {broker_exe}
 ping -n 3 127.0.0.1 > nul
 {reg_cmd}
 {rename_shortcuts}
+{clear_partial}
 {copy_exe}
+{mark_partial}
 {rename_exe}
 {remove_meta_toml}
 {restore_service_cmd}
@@ -3779,7 +3783,7 @@ if defined ADADESK_NOT_COPIED exit /b 1
         app_name = app_name,
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
         copy_exe = copy_exe_again_cmd(&src_exe, &exe, &path)?,
-        rename_shortcuts = rename_shortcuts_cmd(&start_menu, &path),
+        rename_shortcuts = rename_shortcuts_cmd(&start_menu, &path, is_turkish),
         rename_exe = rename_exe_cmd(&src_exe, &path)?,
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
         sleep = if debug { "timeout 300" } else { "" },

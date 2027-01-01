@@ -191,7 +191,7 @@ void main() {
           ('idle', 'AdaDesk 1.5.5.4 yayımlandı.', 'Güncelle'),
           (
             'waiting',
-            'Güncelleme hazır. Pencere kapanınca kurulur.',
+            'Güncelleme hazır. Uygun olunca kurulur.',
             'Şimdi kur'
           ),
         ]) {
@@ -255,7 +255,7 @@ void main() {
       expect(find.text('Yeni sürüm var'), findsNothing);
       expect(find.text('İndiriliyor… %7'), findsOneWidget);
       await show(tester, _json('waiting'), compact: true);
-      expect(find.text('Güncelleme hazır. Pencere kapanınca kurulur.'),
+      expect(find.text('Güncelleme hazır. Uygun olunca kurulur.'),
           findsOneWidget);
       expect(find.text('Şimdi kur'), findsOneWidget);
       for (final reason in ['network', 'signature', 'none', 'wait']) {

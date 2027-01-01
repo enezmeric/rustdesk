@@ -5,6 +5,12 @@
 #[cfg(windows)]
 pub use self::shell::{after_start, is_uninstall_shortcut_turkish};
 
+use super::release::{FOLDER, PARTIAL_FILE};
+
+/// The icon of our notification, as the Flutter asset it is shipped as. Windows wants a picture file,
+/// the one in the exe does not do.
+const NOTICE_ICON: &str = "assets/adadesk/simge.png";
+
 /// Without ".lnk". `is_turkish` is the language of the program when it is installed.
 pub fn uninstall_shortcut(is_turkish: bool) -> String {
     let name = super::DISPLAY_NAME;
@@ -16,28 +22,39 @@ pub fn uninstall_shortcut(is_turkish: bool) -> String {
 }
 
 /// Gives the shortcut in `dir` the name for this language. The one with the other name goes away, and
-/// one that the user has deleted does not come back.
+/// one that the user has deleted does not come back. If renaming fails, the old one stays.
 pub fn rename_uninstall_shortcut_cmd(dir: &str, is_turkish: bool) -> String {
     let old = uninstall_shortcut(!is_turkish);
     let new = uninstall_shortcut(is_turkish);
     format!(
         "if exist \"{dir}\\{old}.lnk\" if not exist \"{dir}\\{new}.lnk\" ren \"{dir}\\{old}.lnk\" \"{new}.lnk\"
-if exist \"{dir}\\{old}.lnk\" del /f /q \"{dir}\\{old}.lnk\"
+if exist \"{dir}\\{new}.lnk\" if exist \"{dir}\\{old}.lnk\" del /f /q \"{dir}\\{old}.lnk\"
 "
+    )
+}
+
+/// For the script of an update into `path`: before the files are copied, and after it but before
+/// anything is started again. They leave `release::PARTIAL_FILE` there if some file could not be
+/// replaced, and take away that of an earlier update, so that neither the service nor the tray takes a half new installation for a new one.
+pub fn partial_update_cmds(path: &str) -> (String, String) {
+    let folder = format!("{path}\\{FOLDER}");
+    let file = format!("{folder}\\{PARTIAL_FILE}");
+    (
+        format!("if exist \"{file}\" del /f /q \"{file}\""),
+        format!("if defined ADADESK_NOT_COPIED if exist \"{folder}\" type nul > \"{file}\""),
     )
 }
 
 /// Whether the program speaks Turkish: `language` is its option, where "" and "default" follow
 /// Windows, whose language is `locale`. As `updateAdaLanguage` in flutter/lib/adadesk/app_state.dart.
-pub fn is_turkish(language: &str, locale: &str) -> bool {
+/// `None` if it follows a `locale` that is not known.
+pub fn is_turkish(language: &str, locale: Option<&str>) -> Option<bool> {
     let language = match language {
-        "" | "default" => locale,
+        "" | "default" => locale?,
         language => language,
     };
-    language
-        .split(['-', '_', '.'])
-        .next()
-        .is_some_and(|language| language.eq_ignore_ascii_case("tr"))
+    let language = language.split(['-', '_', '.']).next()?;
+    Some(language.eq_ignore_ascii_case("tr"))
 }
 
 /// The option of the language in the local config file of a user. Turkish until the user chooses, as
@@ -52,27 +69,43 @@ pub fn language_in(config: &str) -> String {
 
 #[cfg(windows)]
 mod shell {
-    use super::super::{update, version, DISPLAY_NAME};
+    use super::{
+        super::{update, version, DISPLAY_NAME},
+        NOTICE_ICON,
+    };
     use crate::{
         client::translate,
         platform::{get_active_user_home, is_cur_exe_the_installed, is_root},
     };
     use hbb_common::{
+        bail,
         config::{Config, LocalConfig},
         log, ResultType,
     };
     use std::{
-        fs::{self, File},
+        fs::{self, File, OpenOptions},
         io::{ErrorKind, Read},
+        os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
+        path::Path,
+        sync::mpsc::channel,
+        time::Duration,
     };
-    use tauri_winrt_notification::{Duration, Sound, Toast};
-    use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+    use tauri_winrt_notification::{Duration as ToastDuration, Sound, Toast};
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{GetFileType, FILE_TYPE_DISK, SECURITY_IDENTIFICATION},
+        UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST},
+    };
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
     /// In the config folder of the user: the version that has last been started there.
     const STARTED_FILE: &str = "son-surum.txt";
     /// A local config file is a few KB.
     const MAX_CONFIG_BYTES: u64 = 256 * 1024;
+    /// For reading it: the user can make that take forever, and an update must not wait for it.
+    const CONFIG_TIMEOUT: Duration = Duration::from_secs(2);
+    /// Before a notification that has failed is tried once more.
+    const NOTICE_PAUSE: Duration = Duration::from_secs(3);
 
     /// For the tray of the installed program, which runs as the user and is started again at the end
     /// of every installation and update. Once per version and user it tells the shell that icons have
@@ -92,17 +125,26 @@ mod shell {
         if let Err(err) = fs::write(&file, version()) {
             log::warn!("Failed to save the started version: {err}");
         }
+        // Well before the notification: Windows may not know an id that is brand new.
+        if let Err(err) = register_notice_id() {
+            log::warn!("Failed to register the id of the notifications: {err}");
+        }
         log::info!("First start of {}, refreshing the icons", version());
         unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
         if update::has_just_updated() {
-            if let Err(err) = show_updated() {
+            let shown = show_updated().or_else(|err| {
+                log::warn!("Failed to show that the update is done, trying again: {err}");
+                std::thread::sleep(NOTICE_PAUSE);
+                show_updated()
+            });
+            if let Err(err) = shown {
                 log::warn!("Failed to show that the update is done: {err}");
             }
         }
     }
 
     /// Windows writes the name and the icon registered for the id above a notification.
-    fn show_updated() -> ResultType<()> {
+    fn register_notice_id() -> ResultType<()> {
         let id = crate::get_app_name();
         let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
             .create_subkey(format!("Software\\Classes\\AppUserModelId\\{id}"))?;
@@ -110,30 +152,44 @@ mod shell {
         let exe = std::env::current_exe()?;
         let icon = exe
             .parent()
-            .map(|folder| folder.join(r"data\flutter_assets\assets\icon.png"))
+            .map(|folder| {
+                folder
+                    .join(r"data\flutter_assets")
+                    .join(NOTICE_ICON.replace('/', r"\"))
+            })
             .filter(|icon| icon.exists());
         if let Some(icon) = icon {
             key.set_value("IconUri", &icon.as_os_str())?;
         }
-        Toast::new(&id)
+        Ok(())
+    }
+
+    fn show_updated() -> ResultType<()> {
+        Toast::new(&crate::get_app_name())
             .title(&translate("Updated successfully!".to_owned()))
             .text1(&format!("{DISPLAY_NAME} {}", version()))
             .sound(Some(Sound::Default))
-            .duration(Duration::Short)
+            .duration(ToastDuration::Short)
             .show()?;
         Ok(())
     }
 
-    /// The language for `uninstall_shortcut`. `None` when it is not known, because nobody is logged in
-    /// while the service updates.
+    /// The language for `uninstall_shortcut`. `None` when it is not known: while the service updates,
+    /// nobody is logged in, or the program follows the Windows of the user, whose language SYSTEM does
+    /// not see. Takes up to `CONFIG_TIMEOUT`.
     pub fn is_uninstall_shortcut_turkish() -> Option<bool> {
-        let language = if is_root() {
-            user_language()?
-        } else {
-            LocalConfig::get_option("lang")
+        if !is_root() {
+            let locale = sys_locale::get_locale().unwrap_or_default();
+            return super::is_turkish(&LocalConfig::get_option("lang"), Some(&locale));
+        }
+        // A thread that hangs is left behind, it ends with this process.
+        let (sender, receiver) = channel();
+        std::thread::spawn(move || sender.send(user_language()).ok());
+        let Ok(language) = receiver.recv_timeout(CONFIG_TIMEOUT) else {
+            log::warn!("The language of the user could not be read in time");
+            return None;
         };
-        let locale = sys_locale::get_locale().unwrap_or_default();
-        Some(super::is_turkish(&language, &locale))
+        super::is_turkish(&language?, None)
     }
 
     /// The service updates as SYSTEM, whose own config knows nothing of the user's choice. From the
@@ -145,18 +201,33 @@ mod shell {
             .join(&name)
             .join("config")
             .join(format!("{name}_local.toml"));
-        let mut config = String::new();
-        match File::open(&file)
-            .and_then(|file| file.take(MAX_CONFIG_BYTES).read_to_string(&mut config))
-        {
-            Ok(_) => {}
-            Err(err) if err.kind() == ErrorKind::NotFound => {}
+        match read_config(&file) {
+            Ok(config) => Some(super::language_in(&config)),
             Err(err) => {
                 log::warn!("Failed to read the language of the user: {err}");
-                return None;
+                None
             }
         }
-        Some(super::language_in(&config))
+    }
+
+    /// "" if there is none. The user decides where the path leads: a pipe there must neither get to
+    /// act as SYSTEM nor be read.
+    fn read_config(path: &Path) -> ResultType<String> {
+        let file: File = match OpenOptions::new()
+            .read(true)
+            .security_qos_flags(SECURITY_IDENTIFICATION.0)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(String::new()),
+            Err(err) => return Err(err.into()),
+        };
+        if unsafe { GetFileType(HANDLE(file.as_raw_handle())) } != FILE_TYPE_DISK {
+            bail!("not a file on a disk");
+        }
+        let mut config = String::new();
+        file.take(MAX_CONFIG_BYTES).read_to_string(&mut config)?;
+        Ok(config)
     }
 }
 
@@ -179,7 +250,7 @@ mod tests {
         assert_eq!(
             rename_uninstall_shortcut_cmd("C:\\M", true),
             "if exist \"C:\\M\\Uninstall AdaDesk.lnk\" if not exist \"C:\\M\\AdaDesk'i Kaldır.lnk\" ren \"C:\\M\\Uninstall AdaDesk.lnk\" \"AdaDesk'i Kaldır.lnk\"
-if exist \"C:\\M\\Uninstall AdaDesk.lnk\" del /f /q \"C:\\M\\Uninstall AdaDesk.lnk\"
+if exist \"C:\\M\\AdaDesk'i Kaldır.lnk\" if exist \"C:\\M\\Uninstall AdaDesk.lnk\" del /f /q \"C:\\M\\Uninstall AdaDesk.lnk\"
 "
         );
         let english = rename_uninstall_shortcut_cmd("C:\\M", false);
@@ -190,22 +261,51 @@ if exist \"C:\\M\\Uninstall AdaDesk.lnk\" del /f /q \"C:\\M\\Uninstall AdaDesk.l
     }
 
     #[test]
+    fn test_partial_update() {
+        let (before, after) = partial_update_cmds("C:\\P (x86)\\A");
+        assert_eq!(
+            before,
+            r#"if exist "C:\P (x86)\A\guncelleme\yarim.txt" del /f /q "C:\P (x86)\A\guncelleme\yarim.txt""#
+        );
+        assert_eq!(
+            after,
+            r#"if defined ADADESK_NOT_COPIED if exist "C:\P (x86)\A\guncelleme" type nul > "C:\P (x86)\A\guncelleme\yarim.txt""#
+        );
+    }
+
+    /// Without the file Windows would show the notification with no icon, and nobody would be told.
+    #[test]
+    fn test_notice_icon() {
+        assert_eq!(NOTICE_ICON, "assets/adadesk/simge.png");
+        let icon = include_bytes!("../../flutter/assets/adadesk/simge.png");
+        assert!(icon.starts_with(b"\x89PNG\r\n\x1a\n"));
+        // The whole folder is shipped.
+        let pubspec = include_str!("../../flutter/pubspec.yaml");
+        assert!(pubspec.lines().any(|line| line == "    - assets/adadesk/"));
+    }
+
+    #[test]
     fn test_is_turkish() {
         for (language, locale, expected) in [
-            ("tr", "en-US", true),
-            ("en", "tr-TR", false),
-            ("de", "tr-TR", false),
-            ("", "tr-TR", true),
-            ("", "en-US", false),
-            ("default", "tr", true),
-            ("default", "de-DE", false),
-            ("", "", false),
-            ("", "trv-TW", false),
+            ("tr", Some("en-US"), Some(true)),
+            ("en", Some("tr-TR"), Some(false)),
+            ("de", Some("tr-TR"), Some(false)),
+            ("", Some("tr-TR"), Some(true)),
+            ("", Some("en-US"), Some(false)),
+            ("default", Some("tr"), Some(true)),
+            ("default", Some("de-DE"), Some(false)),
+            ("", Some(""), Some(false)),
+            ("", Some("trv-TW"), Some(false)),
+            // SYSTEM does not know the language of the user's Windows.
+            ("tr", None, Some(true)),
+            ("en", None, Some(false)),
+            ("", None, None),
+            ("default", None, None),
         ] {
             assert_eq!(
                 is_turkish(language, locale),
                 expected,
-                "{language} {locale}"
+                "{language} {locale:?}"
             );
         }
     }

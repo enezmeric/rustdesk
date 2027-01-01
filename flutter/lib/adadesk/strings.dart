@@ -117,9 +117,10 @@ class AdaStrings {
       'Kuruluyor… $kAdaDisplayName birazdan yeniden açılacak.',
       'Installing… $kAdaDisplayName will open again in a moment.');
 
-  /// The card stands in the very window the service waits for.
-  String get updateReady => _t('Güncelleme hazır. Pencere kapanınca kurulur.',
-      'The update is ready. It will be installed once this window is closed.');
+  /// Says no more than that: the service waits for this window to close, but
+  /// also for connections to end or for the time after a failed attempt.
+  String get updateReady => _t('Güncelleme hazır. Uygun olunca kurulur.',
+      'The update is ready. It will be installed when the time is right.');
   String get installNow => _t('Şimdi kur', 'Install now');
   String get updateClosesSessions => _t(
       'Açık bağlantıların kapanacak.', 'Your open connections will be closed.');

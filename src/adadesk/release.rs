@@ -20,6 +20,12 @@ pub const MAX_RELEASE_BYTES: u64 = 4 * 1024;
 pub const MAX_SETUP_BYTES: u64 = 200 * 1024 * 1024;
 pub const MAX_REDIRECTS: usize = 3;
 
+/// Below the installed program, where only administrators may write: the setup file and what the
+/// last attempt was.
+pub const FOLDER: &str = "guncelleme";
+/// There while the last update has not replaced every file, see `upgrade::partial_update_cmds`.
+pub const PARTIAL_FILE: &str = "yarim.txt";
+
 /// Seconds between two automatic attempts to install the same version.
 pub const ATTEMPT_INTERVAL: i64 = 6 * 60 * 60;
 
@@ -214,15 +220,21 @@ pub fn may_attempt(last: Option<(&str, i64)>, version: &str, now: i64) -> bool {
 }
 
 /// How the `last` attempt (version and time in seconds) has ended, asked by the version `running` now:
-/// `Some(true)` if it is the one that was installed, `Some(false)` if the older one is still there.
+/// `Some(true)` if it is the one that was installed, `Some(false)` if the older one is still there or
+/// if it is mixed with the new one (`is_partial`): the version alone is only that of one file.
 /// `None` if there was no attempt just now.
-pub fn outcome(last: Option<(&str, i64)>, running: &str, now: i64) -> Option<bool> {
+pub fn outcome(
+    last: Option<(&str, i64)>,
+    running: &str,
+    now: i64,
+    is_partial: bool,
+) -> Option<bool> {
     let (tried, time) = last?;
     if !(0..=SETUP_TIME).contains(&(now - time)) {
         return None;
     }
     match compare(tried, running)? {
-        Ordering::Equal => Some(true),
+        Ordering::Equal => Some(!is_partial),
         Ordering::Greater => Some(false),
         Ordering::Less => None,
     }
@@ -528,17 +540,24 @@ mod tests {
     #[test]
     fn test_outcome() {
         let now = 1_800_000_000;
-        let after = |seconds| outcome(Some(("1.6.1", now - seconds)), "1.6.1", now);
+        let after = |seconds| outcome(Some(("1.6.1", now - seconds)), "1.6.1", now, false);
         assert_eq!(after(0), Some(true));
         assert_eq!(after(SETUP_TIME), Some(true));
         assert_eq!(after(SETUP_TIME + 1), None);
         assert_eq!(after(-1), None);
-        let of = |tried| outcome(Some((tried, now - 30)), "1.6.1", now);
+        let of = |tried| outcome(Some((tried, now - 30)), "1.6.1", now, false);
         assert_eq!(of("1.7"), Some(false));
         // Installed by hand over a version that was tried.
         assert_eq!(of("1.6"), None);
         assert_eq!(of("x"), None);
-        assert_eq!(outcome(None, "1.6.1", now), None);
+        assert_eq!(outcome(None, "1.6.1", now, false), None);
+        // The library is new, but some other file is not.
+        let partial = |tried, time| outcome(Some((tried, time)), "1.6.1", now, true);
+        assert_eq!(partial("1.6.1", now - 30), Some(false));
+        assert_eq!(partial("1.7", now - 30), Some(false));
+        assert_eq!(partial("1.6", now - 30), None);
+        assert_eq!(partial("1.6.1", now - SETUP_TIME - 1), None);
+        assert_eq!(outcome(None, "1.6.1", now, true), None);
     }
 
     #[test]

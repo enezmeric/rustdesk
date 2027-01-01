@@ -3,7 +3,7 @@
 //! process of the user is used here but "now"; the version file, its signature and the setup file
 //! are fetched and checked by this process itself.
 
-use super::release::{self, Release};
+use super::release::{self, Release, FOLDER, PARTIAL_FILE};
 use crate::{
     platform::{get_current_process_session_id, is_cur_exe_the_installed, is_root},
     update_hash::sha256_reader_hex,
@@ -42,7 +42,6 @@ use winapi::um::{
 const OPTION: &str = "kendiliginden-guncelle";
 /// "N" is the switch of organisations: then no request at all goes to our site.
 const SITE_OPTION: &str = "kktc-kutu";
-const FOLDER: &str = "guncelleme";
 const ATTEMPT_FILE: &str = "durum.json";
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -320,6 +319,11 @@ fn work(requests: Receiver<()>) {
         if !asked && !is_pending && !is_automatic() {
             if is_due {
                 next_check = Instant::now() + LOOK_INTERVAL;
+            }
+            // Nothing is going to happen by itself any more, so the card must not promise it.
+            let mut state = state();
+            if state.stage == Stage::Waiting {
+                state.set(Stage::Idle);
             }
             continue;
         }
@@ -659,16 +663,20 @@ fn is_quiet_moment(folder: &Path, release: &Release) -> bool {
     release::may_attempt(last, release.version(), get_time() / 1000)
 }
 
-/// Whether this version has just been installed by the service. For the tray, which may only read.
+/// Whether this version has just been installed by the service, with all its files. For the tray,
+/// which may only read.
 pub fn has_just_updated() -> bool {
     last_outcome().is_some_and(|(is_installed, _)| is_installed)
 }
 
 /// The setup has stopped the service that started it. If that one comes back instead of the new
-/// version, who has pressed the button gets to know.
+/// version, or a mixture of both, who has pressed the button gets to know.
 fn report_failed_setup() {
     if let Some((false, attempt)) = last_outcome() {
-        log::error!("Adadesk update: {} was not installed", attempt.version);
+        log::error!(
+            "Adadesk update: {} was not installed, or not all of it",
+            attempt.version
+        );
         if attempt.wanted {
             state().set_error(INSTALL);
         }
@@ -676,9 +684,12 @@ fn report_failed_setup() {
 }
 
 fn last_outcome() -> Option<(bool, Attempt)> {
-    let attempt = last_attempt(&std::env::current_exe().ok()?.parent()?.join(FOLDER))?;
+    let folder = std::env::current_exe().ok()?.parent()?.join(FOLDER);
+    let attempt = last_attempt(&folder)?;
+    let is_partial = folder.join(PARTIAL_FILE).exists();
     let now = get_time() / 1000;
-    let is_installed = release::outcome(Some(attempt.version_and_time()), super::version(), now)?;
+    let last = Some(attempt.version_and_time());
+    let is_installed = release::outcome(last, super::version(), now, is_partial)?;
     Some((is_installed, attempt))
 }
 
