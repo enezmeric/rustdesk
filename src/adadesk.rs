@@ -63,6 +63,12 @@ pub fn init() {
         &config::DEFAULT_SETTINGS,
         &[(keys::OPTION_APPROVE_MODE, "click")],
     );
+    // The other screen fills the window, its proportions kept; RustDesk shows it at its own size,
+    // a small one in the middle of black. Computers connected to before keep what is saved for them.
+    insert(
+        &config::DEFAULT_DISPLAY_SETTINGS,
+        &[(keys::OPTION_VIEW_STYLE, "adaptive")],
+    );
 
     // Forced. These only make the settings tell the truth, see `OFFICIAL_UPDATES`.
     insert(
@@ -166,5 +172,17 @@ mod tests {
             assert_eq!(config::LocalConfig::get_option(key), "N");
         }
         assert!(!crate::get_webrtc_enabled() && !crate::get_ipv6_punch_enabled());
+        // The picture fits the window until the user chooses otherwise.
+        let view = || config::UserDefaultConfig::load().get(keys::OPTION_VIEW_STYLE);
+        let choose = |style: &str| {
+            config::UserDefaultConfig::load()
+                .set(keys::OPTION_VIEW_STYLE.to_owned(), style.to_owned())
+        };
+        choose("");
+        assert_eq!(view(), "adaptive");
+        choose("original");
+        assert_eq!(view(), "original");
+        choose("adaptive");
+        assert_eq!(view(), "adaptive");
     }
 }
