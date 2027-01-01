@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -43,8 +44,11 @@ import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/pages/install_page.dart';
 import 'package:flutter_hbb/desktop/pages/server_page.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
+import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
+import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 
@@ -62,6 +66,11 @@ class _Bind implements RustdeskImpl {
   /// Whether a service, or this process in its place, answers.
   bool isSynced = true;
   final builtin = <String, String>{};
+
+  final flutterOptions = <String, String>{};
+
+  /// What is switched on for a session.
+  final toggles = <String>{};
 
   /// Sessions from other computers, and whether their mouse is moving.
   int sessions = 0;
@@ -90,7 +99,8 @@ class _Bind implements RustdeskImpl {
       'cmSwitchPermission',
       'mainStoreFav',
       'mainRemovePeer',
-      'setLocalFlutterOption'
+      'setLocalFlutterOption',
+      'sessionToggleOption'
     }.contains(name)) {
       calls.add('$name ${args.values.whereType<Object>().join(' ')}');
     }
@@ -115,6 +125,10 @@ class _Bind implements RustdeskImpl {
         }.contains(args['key'])
             ? 'Y'
             : '';
+      case 'getLocalFlutterOption':
+        return flutterOptions[args['k']] ?? '';
+      case 'sessionGetToggleOption':
+        return Future<bool?>.value(toggles.contains(args['arg']));
       case 'mainIsUsingPublicServer':
         return Future.value(true);
       case 'mainGetVersion':
@@ -190,12 +204,17 @@ class _Bind implements RustdeskImpl {
       'Future<int>' => Future.value(0),
       'Future<String>' => Future.value(''),
       'Future<List<String>>' => Future.value(<String>[]),
+      'String?' || 'bool?' || 'int?' => null,
+      'Future<bool?>' => Future<bool?>.value(),
+      'Future<int?>' => Future<int?>.value(),
+      'Future<String?>' => Future<String?>.value(),
+      'Future<Int32List?>' => Future<Int32List?>.value(),
       _ => Future<void>.value(),
     };
   }
 
   static final _types = {
-    for (final m in RegExp(r'^  ([\w<>]+) (\w+)\(', multiLine: true)
+    for (final m in RegExp(r'^  ([\w<>?]+) (\w+)\(', multiLine: true)
         .allMatches(File('lib/generated_bridge.dart').readAsStringSync()))
       m[2]!: m[1]!
   };
@@ -1433,6 +1452,91 @@ void main() {
       expect(tester.takeException(), isNull);
       await _disconnected(tester, id);
     }
+    await _close(tester);
+  });
+
+  testWidgets('toolbar of a session', (tester) async {
+    // A session window is not the main one.
+    desktopType = DesktopType.remote;
+    addTearDown(() => desktopType = null);
+    initSharedStates('148302577');
+    gFFI
+      ..id = '148302577'
+      ..connType = ConnType.defaultConn;
+    gFFI.ffiModel.pi.isSet.value = true;
+    // Left closed by an earlier session.
+    _bind.toggles.add(kOptionCollapseToolbar);
+    addTearDown(() {
+      _bind.toggles.clear();
+      _bind.flutterOptions.clear();
+    });
+    late void Function(bool) enterImage;
+    Future<GlobalKey> open(ToolbarState state, Brightness brightness) =>
+        _pump(tester, const Size(900, 300), brightness,
+            home: Scaffold(
+              body: ChangeNotifierProvider.value(
+                value: gFFI.recordingModel,
+                child: RemoteToolbar(
+                  key: ObjectKey(state),
+                  id: '148302577',
+                  ffi: gFFI,
+                  state: state,
+                  onEnterOrLeaveImageSetter: (_, f) =>
+                      enterImage = f as void Function(bool),
+                  onEnterOrLeaveImageCleaner: (_) {},
+                  setRemoteState: (f) => f(),
+                ),
+              ),
+            ));
+    final end = find.text('Bağlantıyı kes'), send = find.text('Dosya gönder');
+    for (final (name, brightness) in const [
+      ('acik', Brightness.light),
+      ('koyu', Brightness.dark)
+    ]) {
+      _bind.calls.clear();
+      final state = ToolbarState();
+      final boundary = await open(state, brightness);
+      expect(tester.takeException(), isNull);
+      expect(state.pin, isTrue);
+      expect(_bind.calls.single, contains(kOptionCollapseToolbar));
+      // "End" is the last one, and nothing closes by itself.
+      for (final button in [end, send]) {
+        expect(button.hitTestable(), findsOneWidget);
+      }
+      expect(tester.getCenter(end).dx, greaterThan(tester.getCenter(send).dx));
+      enterImage(true);
+      await tester.pump(const Duration(seconds: 6));
+      await _settle(tester);
+      expect(end.hitTestable(), findsOneWidget);
+      await _save(tester, boundary, 'gercek-cubuk-$name');
+      _bind.calls.clear();
+      await tester.tap(send);
+      await _settle(tester);
+      expect(_bind.calls, contains(startsWith('mainHandleRelayId 148302577')));
+      // Closed by hand it is one word.
+      await tester.tap(find.byIcon(Icons.expand_less));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(end, findsNothing);
+      expect(find.byIcon(Icons.fullscreen), findsNothing);
+      await _save(tester, boundary, 'gercek-cubuk-kapali-$name');
+      await tester.tap(find.text('Menü'));
+      await _settle(tester);
+      expect(end.hitTestable(), findsOneWidget);
+      await _close(tester);
+    }
+
+    // Who has taken the pin off keeps the old way.
+    _bind.toggles.clear();
+    _bind.flutterOptions[kOptionRemoteMenubarState] = '{"pin":false}';
+    final state = ToolbarState();
+    await open(state, Brightness.light);
+    expect(state.pin, isFalse);
+    expect(end.hitTestable(), findsOneWidget);
+    enterImage(true);
+    await tester.pump(const Duration(seconds: 6));
+    await _settle(tester);
+    expect(find.text('Menü'), findsOneWidget);
     await _close(tester);
   });
 

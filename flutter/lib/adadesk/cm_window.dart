@@ -115,8 +115,8 @@ class AdaCmFit extends StatelessWidget {
       builder: (context, constraints) => SingleChildScrollView(
         child: _Measure(
           // The title bar and the borders around this place.
-          onHeight: (height) => AdaCmWindow.instance._measured(
-              connection, height + window - constraints.maxHeight),
+          onHeight: (height) => AdaCmWindow.instance
+              ._measured(connection, height + window - constraints.maxHeight),
           child: child,
         ),
       ),

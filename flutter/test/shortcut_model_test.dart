@@ -252,7 +252,9 @@ void main() {
       binding.option = option;
       await showControls();
       expect(find.text(label), findsNothing);
-      expect(find.text('Transfer file'), findsOneWidget);
+      expect(find.text('Insert Lock'), findsOneWidget);
+      // Adadesk: a button of the toolbar itself.
+      expect(find.text('Transfer file'), findsNothing);
     });
   }
 

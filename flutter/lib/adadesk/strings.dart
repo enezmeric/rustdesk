@@ -272,6 +272,10 @@ class AdaStrings {
     ].join(' ')}';
   }
 
+  // Toolbar of a session
+  String get sendFile => _t('Dosya gönder', 'Send file');
+  String get menu => _t('Menü', 'Menu');
+
   // Connection request
   String get accept => _t('Kabul et', 'Accept');
   String get reject => _t('Reddet', 'Reject');

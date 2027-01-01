@@ -444,6 +444,26 @@ void showWaylandKeyboardInputWarningDialog(
   unawaited(dialogFuture.whenComplete(() => dialogClosed = true));
 }
 
+/// Another kind of connection to the computer of this session.
+// https://github.com/rustdesk/rustdesk/pull/9731
+// Does not work for connection established by "accept".
+void connectFromSession(BuildContext context, String id, FFI ffi,
+    {bool isFileTransfer = false,
+    bool isViewCamera = false,
+    bool isTcpTunneling = false,
+    bool isTerminal = false}) {
+  final connToken = bind.sessionGetConnToken(sessionId: ffi.sessionId);
+  connect(context, id,
+      loginMethod: bind.sessionGetCommonSync(
+              sessionId: ffi.sessionId, key: 'login_method', param: '') ??
+          '',
+      isFileTransfer: isFileTransfer,
+      isViewCamera: isViewCamera,
+      isTerminal: isTerminal,
+      isTcpTunneling: isTcpTunneling,
+      connToken: connToken);
+}
+
 List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
   final ffiModel = ffi.ffiModel;
   final pi = ffiModel.pi;
@@ -574,31 +594,17 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
         actionId: kShortcutActionResetCanvas));
   }
 
-  // https://github.com/rustdesk/rustdesk/pull/9731
-  // Does not work for connection established by "accept".
   connectWithToken(
-      {bool isFileTransfer = false,
-      bool isViewCamera = false,
-      bool isTcpTunneling = false,
-      bool isTerminal = false}) {
-    final connToken = bind.sessionGetConnToken(sessionId: ffi.sessionId);
-    connect(context, id,
-        loginMethod: bind.sessionGetCommonSync(
-                sessionId: ffi.sessionId, key: 'login_method', param: '') ??
-            '',
-        isFileTransfer: isFileTransfer,
-        isViewCamera: isViewCamera,
-        isTerminal: isTerminal,
-        isTcpTunneling: isTcpTunneling,
-        connToken: connToken);
-  }
+          {bool isViewCamera = false,
+          bool isTcpTunneling = false,
+          bool isTerminal = false}) =>
+      connectFromSession(context, id, ffi,
+          isViewCamera: isViewCamera,
+          isTcpTunneling: isTcpTunneling,
+          isTerminal: isTerminal);
 
   if (isDefaultConn && isDesktop) {
-    v.add(
-      TTextMenu(
-          child: Text(translate('Transfer file')),
-          onPressed: () => connectWithToken(isFileTransfer: true)),
-    );
+    // Adadesk: the file transfer is a button of the toolbar itself.
     if (bind.mainGetBuildinOption(key: kOptionHideToolbarViewCamera) != 'Y' &&
         !isViewCameraMenuHidden()) {
       v.add(
@@ -648,7 +654,8 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
     );
   }
   // divider
-  if (isDefaultConn && (isDesktop || isWebDesktop)) {
+  // Adadesk: not as the first entry.
+  if (isDefaultConn && (isDesktop || isWebDesktop) && v.isNotEmpty) {
     v.add(TTextMenu(child: Offstage(), onPressed: () {}, divider: true));
   }
   // ctrlAltDel

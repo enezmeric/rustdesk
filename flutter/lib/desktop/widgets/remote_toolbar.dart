@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
@@ -252,7 +253,9 @@ class ToolbarState {
   bool _isInitializing = false;
 
   ToolbarState() {
-    _pin = RxBool(false);
+    // Adadesk: pinned until the user says otherwise; only a click on the pin
+    // is ever saved.
+    _pin = RxBool(true);
     final s = bind.getLocalFlutterOption(k: kOptionRemoteMenubarState);
     if (s.isEmpty) {
       return;
@@ -261,7 +264,7 @@ class ToolbarState {
     try {
       final m = jsonDecode(s);
       if (m != null) {
-        _pin = RxBool(m['pin'] ?? false);
+        _pin = RxBool(m['pin'] ?? true);
       }
     } catch (e) {
       debugPrint('Failed to decode toolbar state ${e.toString()}');
@@ -285,7 +288,15 @@ class ToolbarState {
             sessionId: sessionId, arg: kOptionHideToolbar),
       ]);
 
-      collapse.value = results[0] ?? false;
+      // Adadesk: a pinned toolbar starts open, whatever an earlier session with
+      // this computer has left.
+      if (pin && results[0] == true) {
+        bind.sessionToggleOption(
+            sessionId: sessionId, value: kOptionCollapseToolbar);
+        collapse.value = false;
+      } else {
+        collapse.value = results[0] ?? false;
+      }
       hide.value = results[1] ?? false;
     } finally {
       _isInitializing = false;
@@ -857,7 +868,16 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
-    toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
+    // Adadesk: with their names, turned with a toolbar at the side.
+    final quarterTurns = _monitorMenuQuarterTurns(edge);
+    if (widget.ffi.connType == ConnType.defaultConn && isDesktop) {
+      toolbarItems.add(RotatedBox(
+          quarterTurns: quarterTurns,
+          child: _SendFileMenu(id: widget.id, ffi: widget.ffi)));
+    }
+    toolbarItems.add(RotatedBox(
+        quarterTurns: quarterTurns,
+        child: _CloseMenu(id: widget.id, ffi: widget.ffi)));
     final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
     // innerAxis: how the toolbar icons themselves flow.
     // outerAxis: how the toolbar block and the handle stack against each other
@@ -3011,6 +3031,25 @@ class _RecordMenu extends StatelessWidget {
   }
 }
 
+class _SendFileMenu extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+  const _SendFileMenu({Key? key, required this.id, required this.ffi})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return _TextMenuButton(
+      icon: Icons.upload_file_rounded,
+      label: AdaStrings.current.sendFile,
+      onPressed: () =>
+          connectFromSession(context, id, ffi, isFileTransfer: true),
+      color: _ToolbarTheme.blueColor,
+      hoverColor: _ToolbarTheme.hoverBlueColor,
+    );
+  }
+}
+
 class _CloseMenu extends StatelessWidget {
   final String id;
   final FFI ffi;
@@ -3019,18 +3058,81 @@ class _CloseMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _IconMenuButton(
-      assetName: 'assets/close.svg',
-      tooltip: 'Close',
+    final c = AdaColors.of(context);
+    return _TextMenuButton(
+      icon: Icons.close_rounded,
+      label: translate('Disconnect'),
       onPressed: () async {
         if (await showConnEndAuditDialogCloseCanceled(ffi: ffi)) {
           return;
         }
         closeConnection(id: id);
       },
-      color: _ToolbarTheme.redColor,
-      hoverColor: _ToolbarTheme.hoverRedColor,
+      color: c.danger,
+      hoverColor: c.dangerHover,
+      ink: c.onDanger,
     );
+  }
+}
+
+/// Adadesk: a button of the toolbar with its name.
+class _TextMenuButton extends StatefulWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color hoverColor;
+  final Color ink;
+  final VoidCallback onPressed;
+  const _TextMenuButton({
+    Key? key,
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.hoverColor,
+    required this.onPressed,
+    this.ink = Colors.white,
+  }) : super(key: key);
+
+  @override
+  State<_TextMenuButton> createState() => _TextMenuButtonState();
+}
+
+class _TextMenuButtonState extends State<_TextMenuButton> {
+  bool hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuBar(children: [
+      SizedBox(
+        height: _ToolbarTheme.buttonSize,
+        child: MenuItemButton(
+          style: ButtonStyle(
+              minimumSize: const MaterialStatePropertyAll(Size.zero),
+              backgroundColor: MaterialStatePropertyAll(Colors.transparent),
+              padding: MaterialStatePropertyAll(EdgeInsets.zero),
+              overlayColor: MaterialStatePropertyAll(Colors.transparent)),
+          onHover: (value) => setState(() {
+            hover = value;
+          }),
+          onPressed: widget.onPressed,
+          child: Container(
+            height: _ToolbarTheme.buttonSize,
+            padding: const EdgeInsets.only(left: 8, right: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(_ToolbarTheme.iconRadius),
+              color: hover ? widget.hoverColor : widget.color,
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(widget.icon, size: 18, color: widget.ink),
+              const SizedBox(width: 6),
+              Text(widget.label, style: adaText(13, 700, widget.ink)),
+            ]),
+          ),
+        ),
+      ).marginSymmetric(
+          horizontal: _ToolbarTheme.buttonHMargin,
+          vertical: _ToolbarTheme.buttonVMargin),
+    ]);
   }
 }
 
@@ -3531,7 +3633,8 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
     );
   }
 
-  Widget _buildDraggable(BuildContext context) {
+  /// [child] is what can be dragged, by default the grip.
+  Widget _buildDraggable(BuildContext context, {Widget? child}) {
     return Listener(
       onPointerDown: (event) => _lastPointerDown = event.position,
       child: Draggable(
@@ -3540,11 +3643,12 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
         // floats away from the top while dragging and the toolbar looks
         // unmoored. When multi-edge is on we need 2D drag for snap-to-edge.
         axis: widget.multiEdgeEnabled ? null : Axis.horizontal,
-        child: Icon(
-          widget.isHorizontal ? Icons.drag_indicator : Icons.drag_handle,
-          size: 20,
-          color: MyTheme.color(context).drag_indicator,
-        ),
+        child: child ??
+            Icon(
+              widget.isHorizontal ? Icons.drag_indicator : Icons.drag_handle,
+              size: 20,
+              color: MyTheme.color(context).drag_indicator,
+            ),
         feedback: widget,
         onDragStarted: () {
           widget.markDragEpoch();
@@ -3593,6 +3697,33 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
     }
 
     final axis = widget.isHorizontal ? Axis.horizontal : Axis.vertical;
+    // Adadesk: closed, the handle is one word and an arrow; it can still be
+    // dragged. Everything else is there once it is open.
+    final ink = AdaColors.of(context).text;
+    final menu = _buildDraggable(
+      context,
+      child: buttonWrapper(
+        () => widget.toolbarState.switchCollapse(widget.sessionId),
+        Tooltip(
+          message: translate('Show Toolbar'),
+          child: Flex(
+            direction: axis,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RotatedBox(
+                quarterTurns: _monitorMenuQuarterTurns(widget.edge.value),
+                child:
+                    Text(AdaStrings.current.menu, style: adaText(13, 700, ink)),
+              ),
+              Icon(_toolbarCollapseIcon(widget.edge.value, true),
+                  size: iconSize, color: ink),
+            ],
+          ).paddingSymmetric(
+              horizontal: widget.isHorizontal ? 10 : 0,
+              vertical: widget.isHorizontal ? 0 : 10),
+        ),
+      ),
+    );
     final child = Flex(
       direction: axis,
       mainAxisSize: MainAxisSize.min,
@@ -3679,11 +3810,24 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
           ),
           borderRadius: widget.borderRadius,
         ),
-        child: SizedBox(
-          height: widget.isHorizontal ? 20 : null,
-          width: widget.isHorizontal ? null : 20,
-          child: child,
-        ),
+        child: Obx(() {
+          final isClosed = collapse.isTrue && !isWebDesktop; // Adadesk
+          final size = isClosed ? 26.0 : 20.0;
+          return SizedBox(
+            height: widget.isHorizontal ? size : null,
+            width: widget.isHorizontal ? null : size,
+            child: isClosed
+                ? Flex(
+                    direction: axis,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                        _MinimizedMonitorSwitchButton(
+                            id: widget.id, ffi: widget.ffi),
+                        menu,
+                      ])
+                : child,
+          );
+        }),
       ),
     );
   }
