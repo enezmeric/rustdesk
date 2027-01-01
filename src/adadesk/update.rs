@@ -40,7 +40,8 @@ use winapi::um::{
 
 /// "N" switches the automatic updates off.
 const OPTION: &str = "kendiliginden-guncelle";
-/// "N" is the switch of organisations: then no request at all goes to our site.
+/// "N" is the switch of organisations: no promotion, counting or updates. Who was connected is told
+/// all the same, see `report.rs`.
 const SITE_OPTION: &str = "kktc-kutu";
 const ATTEMPT_FILE: &str = "durum.json";
 
@@ -274,7 +275,7 @@ fn ask(sender: &Sender<()>) {
     }
 }
 
-pub fn is_site_off() -> bool {
+fn is_site_off() -> bool {
     Config::get_option(SITE_OPTION) == "N"
 }
 

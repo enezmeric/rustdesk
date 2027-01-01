@@ -1,22 +1,25 @@
 //! Tells our own site which computer this is and who was connected to it for how long; what exactly
 //! is in `record.rs`. A thread of the process that takes the incoming connections does it: the
 //! `--server` of an installed Adadesk, otherwise the program itself. There is only one at a time, so
-//! nothing is told twice. A connection only puts its record into a queue and never waits for it.
+//! nothing is told twice. A connection only puts its record into a queue and never waits for it: one
+//! thread keeps the records in a file, another one sends them, which may take long.
 //! Nothing that is in a record gets into the log.
 
 use super::{
-    record::{self, Connection, Device, Outcome, Route, Unfinished},
-    release, update, upgrade, version,
+    record::{self, Connection, Device, Journal, Message, Outcome, Route},
+    release, upgrade, version,
 };
 use crate::platform::is_cur_exe_the_installed;
-use hbb_common::{anyhow, bail, config::Config, log, tls::TlsType, ResultType};
-use reqwest::header::{CONTENT_TYPE, USER_AGENT};
+use hbb_common::{
+    anyhow, bail, config::Config, get_time, log, machine_uid, tls::TlsType, ResultType,
+};
+use reqwest::header::{CONTENT_TYPE, RETRY_AFTER, USER_AGENT};
 use std::{
     fs::{self, File},
     io::{ErrorKind, Read},
     sync::{
         mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender},
-        OnceLock,
+        Mutex, MutexGuard, OnceLock,
     },
     time::{Duration, Instant},
 };
@@ -34,11 +37,12 @@ use windows::Win32::{
 };
 use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
 
-/// What does not fit any more is lost, which takes an hour without the site and many connections.
-const QUEUE: usize = 64;
-/// In the config folder of this process, see `Unfinished`.
-const UNFINISHED_FILE: &str = "acik-oturumlar.txt";
-const MAX_UNFINISHED_BYTES: u64 = 256 * 1024;
+/// Emptied at once, it only has to last while the file is written.
+const QUEUE: usize = 256;
+/// In the config folder of this process, see `Journal`.
+const JOURNAL_FILE: &str = "bekleyen-kayitlar.txt";
+/// More than it can get.
+const MAX_JOURNAL_BYTES: u64 = 1024 * 1024;
 /// How often it is written: what is missing at most of the duration after a power cut.
 const SAVE_INTERVAL: Duration = Duration::from_secs(30);
 /// The id comes from the server, which takes a moment when Adadesk is started for the first time.
@@ -58,6 +62,17 @@ enum Event {
 }
 
 static EVENTS: OnceLock<SyncSender<Event>> = OnceLock::new();
+static JOURNAL: Mutex<Journal> = Mutex::new(Journal::new());
+
+fn journal() -> MutexGuard<'static, Journal> {
+    JOURNAL
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn now() -> i64 {
+    get_time() / 1000
+}
 
 /// Called, once or more, where the incoming connections are about to be taken.
 pub fn start() {
@@ -67,7 +82,7 @@ pub fn start() {
     }
     if let Err(err) = std::thread::Builder::new()
         .name("adadesk-record".to_owned())
-        .spawn(move || work(receiver))
+        .spawn(move || keep(receiver))
     {
         log::error!("Adadesk record: failed to start: {err}");
     }
@@ -82,7 +97,7 @@ pub struct Session {
 impl Session {
     /// See `Connection::new`.
     pub fn start(peer: &str, ip: &str, is_relayed: bool, kind: &str) -> Option<Self> {
-        let connection = Connection::new(&Config::get_id(), peer, ip, is_relayed, kind)?;
+        let connection = Connection::new(&Config::get_id(), peer, ip, is_relayed, kind, version())?;
         let since = Instant::now();
         queue(Event::Started(connection.clone(), since));
         Some(Self { connection, since })
@@ -104,144 +119,256 @@ fn queue(event: Event) {
     }
 }
 
-fn work(events: Receiver<Event>) {
-    for body in record::unfinished_in(&read_unfinished()) {
-        tell("end of an earlier connection", body);
+/// Takes the records in and keeps them in the file.
+fn keep(events: Receiver<Event>) {
+    *journal() = Journal::parse(&read_journal(), now());
+    let (wake, wakes) = sync_channel(1);
+    if let Err(err) = std::thread::Builder::new()
+        .name("adadesk-report".to_owned())
+        .spawn(move || Reporter::new().work(wakes))
+    {
+        log::error!("Adadesk record: failed to start sending: {err}");
     }
-    let mut unfinished = Unfinished::default();
-    save_unfinished(&unfinished);
-    let mut next_look = Instant::now() + FIRST_LOOK;
-    let mut known: Option<Device> = None;
-    let mut reported: Option<(Device, Instant)> = None;
     loop {
-        let mut wait = next_look.saturating_duration_since(Instant::now());
-        if !unfinished.is_empty() {
-            wait = wait.min(SAVE_INTERVAL);
-        }
-        match events.recv_timeout(wait) {
+        let event = if journal().has_running() {
+            events.recv_timeout(SAVE_INTERVAL)
+        } else {
+            events.recv().map_err(|_| RecvTimeoutError::Disconnected)
+        };
+        let mut journal = journal();
+        let is_new = match event {
             Ok(Event::Started(connection, since)) => {
-                let body = connection.started(version());
-                unfinished.start(connection, since);
-                save_unfinished(&unfinished);
-                tell("start of a connection", &body);
+                journal.start(connection, since, now());
+                true
             }
             Ok(Event::Ended(connection, duration)) => {
-                unfinished.end(&connection, duration);
-                save_unfinished(&unfinished);
-                let body = connection.ended(version(), duration);
-                tell("end of a connection", &body);
-                unfinished.remove(&connection);
-                save_unfinished(&unfinished);
+                journal.end(connection, duration, now());
+                true
             }
-            Err(RecvTimeoutError::Timeout) => {
-                if !unfinished.is_empty() {
-                    save_unfinished(&unfinished);
-                }
-                if Instant::now() < next_look {
-                    continue;
-                }
-                let device = this_device(known.as_ref());
-                let last = reported
-                    .as_ref()
-                    .map(|(device, time)| (device, time.elapsed()));
-                let mut pause = LOOK_INTERVAL;
-                if device.is_due(last) {
-                    match device
-                        .body(version())
-                        .map(|body| send("device", record::DEVICE_URL, &body))
-                    {
-                        Some(Outcome::Delivered) => {
-                            reported = Some((device.clone(), Instant::now()))
-                        }
-                        Some(Outcome::Refused) => pause = REFUSED_INTERVAL,
-                        Some(Outcome::Failed) | None => {}
-                    }
-                }
-                known = Some(device);
-                next_look = Instant::now() + pause;
-            }
+            Err(RecvTimeoutError::Timeout) => false,
             Err(RecvTimeoutError::Disconnected) => return,
+        };
+        save(&mut journal);
+        drop(journal);
+        if is_new {
+            // If it is full, the other thread is about to look anyway.
+            wake.try_send(()).ok();
         }
-    }
-}
-
-/// With a few tries.
-fn tell(name: &str, body: &str) {
-    let outcome = record::deliver(
-        || send(name, record::CONNECTION_URL, body),
-        std::thread::sleep,
-    );
-    if outcome != Outcome::Delivered {
-        log::warn!("Adadesk record: gave up on the {name}");
     }
 }
 
 /// "" if there is none.
-fn read_unfinished() -> String {
-    let mut text = String::new();
-    match File::open(Config::path(UNFINISHED_FILE)) {
+fn read_journal() -> String {
+    let mut text = Vec::new();
+    match File::open(Config::path(JOURNAL_FILE)) {
         Ok(file) => {
-            if let Err(err) = file.take(MAX_UNFINISHED_BYTES).read_to_string(&mut text) {
-                log::warn!("Adadesk record: failed to read the unfinished connections: {err}");
+            if let Err(err) = file.take(MAX_JOURNAL_BYTES).read_to_end(&mut text) {
+                log::warn!("Adadesk record: failed to read the file: {err}");
             }
         }
         Err(err) if err.kind() == ErrorKind::NotFound => {}
-        Err(err) => {
-            log::warn!("Adadesk record: failed to open the unfinished connections: {err}")
-        }
+        Err(err) => log::warn!("Adadesk record: failed to open the file: {err}"),
     }
-    text
+    String::from_utf8_lossy(&text).into_owned()
 }
 
-/// There is no file while nobody is connected.
-fn save_unfinished(unfinished: &Unfinished) {
-    let path = Config::path(UNFINISHED_FILE);
-    let result = if unfinished.is_empty() {
+/// There is no file while nothing is waiting.
+fn save(journal: &mut Journal) {
+    let lost = journal.trim(now());
+    if lost > 0 {
+        log::warn!("Adadesk record: gave up {lost} connections, too old or too many");
+    }
+    let path = Config::path(JOURNAL_FILE);
+    let text = journal.to_text();
+    let result = if text.is_empty() {
         fs::remove_file(path)
     } else {
-        fs::write(path, unfinished.to_text(version()))
+        // The old one stays whole if the computer is switched off meanwhile.
+        let new = path.with_extension("yeni");
+        fs::write(&new, text).and_then(|_| fs::rename(new, path))
     };
     match result {
         Err(err) if err.kind() != ErrorKind::NotFound => {
-            log::warn!("Adadesk record: failed to save the unfinished connections: {err}")
+            log::warn!("Adadesk record: failed to save the file: {err}")
         }
         _ => {}
     }
 }
 
-/// One try. Like the updates: first Rustls, and if that gets no connection, the TLS of Windows,
-/// which fetches a root certificate that a fresh Windows has not stored yet. Neither of the two
-/// accepts a wrong certificate. The site takes the same record twice for one.
-fn send(name: &str, url: &str, body: &str) -> Outcome {
-    if update::is_site_off() {
-        return Outcome::Refused;
+/// Tells the site, one after the other.
+struct Reporter {
+    known: Option<Device>,
+    reported: Option<(Device, Instant)>,
+    next_look: Instant,
+    /// Before that no connection is told.
+    next_try: Instant,
+    failures: u32,
+    is_limited: bool,
+}
+
+impl Reporter {
+    fn new() -> Self {
+        let next_look = Instant::now() + FIRST_LOOK;
+        Self {
+            known: None,
+            reported: None,
+            next_look,
+            // What is left of an earlier run comes after the device.
+            next_try: next_look,
+            failures: 0,
+            is_limited: false,
+        }
     }
-    let status = match post(url, body, TlsType::Rustls, TIMEOUT) {
+
+    fn work(mut self, wakes: Receiver<()>) {
+        loop {
+            let message = journal().next();
+            let mut next = self.next_look;
+            if message.is_some() {
+                next = next.min(self.next_try);
+            }
+            match wakes.recv_timeout(next.saturating_duration_since(Instant::now())) {
+                // Who is connected has a network, so it may work again. A limit stays one.
+                Ok(()) => {
+                    if !self.is_limited {
+                        self.next_try = Instant::now();
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) if Instant::now() >= self.next_look => self.look(),
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Some(message) = message {
+                        self.tell(&message);
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    /// Whether there is something new about the device.
+    fn look(&mut self) {
+        let device = this_device(self.known.as_ref());
+        let last = self
+            .reported
+            .as_ref()
+            .map(|(device, time)| (device, time.elapsed()));
+        let mut pause = LOOK_INTERVAL;
+        if device.is_due(last) {
+            let (outcome, retry_after) = self.tell_device(&device);
+            pause = match outcome {
+                Outcome::Refused => REFUSED_INTERVAL,
+                Outcome::Limited => record::pause(1, retry_after).max(LOOK_INTERVAL),
+                _ => LOOK_INTERVAL,
+            };
+        }
+        self.known = Some(device);
+        self.next_look = Instant::now() + pause;
+    }
+
+    fn tell_device(&mut self, device: &Device) -> (Outcome, Option<Duration>) {
+        let answer = send("device", record::DEVICE_URL, |secret| {
+            device.body(version(), secret)
+        });
+        if answer.0 == Outcome::Delivered {
+            self.reported = Some((device.clone(), Instant::now()));
+        }
+        answer
+    }
+
+    fn tell(&mut self, message: &Message) {
+        let send = || {
+            send("connection", record::CONNECTION_URL, |secret| {
+                Some(message.body(secret))
+            })
+        };
+        let mut answer = send();
+        if answer.0 == Outcome::UnknownDevice {
+            // The number may have been changed since the connection.
+            let device = Device {
+                id: message.id().to_owned(),
+                ..this_device(self.known.as_ref())
+            };
+            answer = self.tell_device(&device);
+            if answer.0 == Outcome::Delivered {
+                answer = send();
+            }
+        }
+        let (outcome, retry_after) = answer;
+        {
+            let mut journal = journal();
+            journal.finish(message, outcome);
+            save(&mut journal);
+        }
+        self.is_limited = outcome == Outcome::Limited;
+        self.next_try = Instant::now();
+        if matches!(outcome, Outcome::Delivered | Outcome::Refused) {
+            self.failures = 0;
+        } else {
+            self.failures = self.failures.saturating_add(1);
+            self.next_try += record::pause(self.failures, retry_after);
+        }
+    }
+}
+
+/// Stays the same when Adadesk is installed again. `None` while Windows does not tell it: another
+/// one would not be taken by the site later.
+fn secret() -> Option<&'static str> {
+    static SECRET: OnceLock<String> = OnceLock::new();
+    if SECRET.get().is_none() {
+        match machine_uid::get() {
+            Ok(id) => {
+                SECRET.set(record::secret(&id)).ok();
+            }
+            Err(err) => log::warn!("Adadesk record: the computer has no id: {err}"),
+        }
+    }
+    SECRET.get().map(String::as_str)
+}
+
+/// One try, with how long the site wants to be left alone. Like the updates: first Rustls, and if
+/// that gets no connection, the TLS of Windows, which fetches a root certificate that a fresh
+/// Windows has not stored yet. Neither of the two accepts a wrong certificate. The site takes the
+/// same record twice for one.
+fn send(
+    name: &str,
+    url: &str,
+    body: impl FnOnce(&str) -> Option<String>,
+) -> (Outcome, Option<Duration>) {
+    let Some(body) = secret().and_then(body) else {
+        return (Outcome::Failed, None);
+    };
+    let answer = match post(url, &body, TlsType::Rustls, TIMEOUT) {
         Err(err) if is_offline(&err) => {
             log::info!(
                 "Adadesk record: {}; trying the TLS of Windows",
                 reason(&err)
             );
-            post(url, body, TlsType::NativeTls, WINDOWS_TLS_TIMEOUT)
+            post(url, &body, TlsType::NativeTls, WINDOWS_TLS_TIMEOUT)
         }
         result => result,
     };
-    match status {
-        Ok(status) => {
-            log::info!("Adadesk record: {name}: the site answered {status}");
-            record::outcome(status)
+    match answer {
+        Ok((status, retry_after)) => {
+            let outcome = record::outcome(status);
+            log::info!("Adadesk record: {name}: the site answered {status}, {outcome:?}");
+            (outcome, retry_after)
         }
         Err(err) => {
             log::warn!("Adadesk record: {name}: {}", reason(&err));
-            Outcome::Failed
+            (Outcome::Failed, None)
         }
     }
 }
 
-fn post(url: &str, body: &str, tls_type: TlsType, timeout: Duration) -> ResultType<u16> {
+fn post(
+    url: &str,
+    body: &str,
+    tls_type: TlsType,
+    timeout: Duration,
+) -> ResultType<(u16, Option<Duration>)> {
     let client = crate::hbbs_http::create_http_client_without_redirects_strict(
         tls_type,
-        CONNECT_TIMEOUT.min(timeout),
+        CONNECT_TIMEOUT,
         timeout,
     )?;
     let response = client
@@ -253,7 +380,12 @@ fn post(url: &str, body: &str, tls_type: TlsType, timeout: Duration) -> ResultTy
     if !release::is_same_url(url, response.url()) {
         bail!("redirected without being asked");
     }
-    Ok(response.status().as_u16())
+    let retry_after = response
+        .headers()
+        .get(RETRY_AFTER)
+        .and_then(|seconds| seconds.to_str().ok()?.parse().ok())
+        .map(Duration::from_secs);
+    Ok((response.status().as_u16(), retry_after))
 }
 
 fn is_offline(err: &anyhow::Error) -> bool {

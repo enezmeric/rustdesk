@@ -1,13 +1,18 @@
 //! What our own site gets to know about this computer and about who was connected to it: the two
-//! bodies, their limits, when to try again. No Windows or network in here, so that all of it is
+//! bodies, their limits, what is kept until the site has it, when to try again. No Windows or network in here, so that all of it is
 //! tested on any system; `report.rs` does the rest. The site refuses a body in which a single field
 //! is missing, unknown or malformed (`site/src/kayit.js`).
 
+use super::release::is_version;
 use hbb_common::{
     rand,
     serde_json::{self, json, Value},
 };
-use std::time::{Duration, Instant};
+use sha2::{Digest, Sha256};
+use std::{
+    net::IpAddr,
+    time::{Duration, Instant},
+};
 
 pub const DEVICE_URL: &str = "https://adadesk.kktc.co/kayit/cihaz";
 pub const CONNECTION_URL: &str = "https://adadesk.kktc.co/kayit/oturum";
@@ -17,19 +22,33 @@ const MAX_BODY: usize = 2 * 1024;
 const MAX_NAME: usize = 64;
 const MAX_TEXT: usize = 96;
 const MAX_MEMORY_MB: u64 = 1 << 26;
-const MAX_SECONDS: u64 = 366 * 24 * 60 * 60;
-const MAX_UNFINISHED: usize = 64;
-/// Ids have 9 or 10 digits.
-const MAX_ID: usize = 16;
+const MAX_SECONDS: u64 = 30 * 24 * 60 * 60;
+/// Ids have 9 or 10 digits, unless the user has chosen another one.
+const MAX_ID: usize = 32;
+/// Of the connections that wait for the site, and for how many seconds.
+const MAX_ENTRIES: usize = 200;
+const MAX_AGE: i64 = 30 * 24 * 60 * 60;
 
 const DEVICE_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Before the second and every further try to send a record.
-pub const PAUSES: [Duration; 3] = [
+/// Before the next try, longer after each failure in a row.
+const PAUSES: [Duration; 5] = [
     Duration::from_secs(5),
     Duration::from_secs(30),
     Duration::from_secs(2 * 60),
+    Duration::from_secs(10 * 60),
+    Duration::from_secs(60 * 60),
 ];
+const MAX_PAUSE: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Proves to the site that a number is always told by the same computer, also after Adadesk has been
+/// installed again. Neither for the log nor for the user interface nor for our file.
+pub fn secret(machine_id: &str) -> String {
+    format!(
+        "{:x}",
+        Sha256::digest(format!("adadesk-kayit-1:{machine_id}"))
+    )
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Device {
@@ -46,10 +65,11 @@ pub struct Device {
 
 impl Device {
     /// `None` without an id, or if it would be too long.
-    pub fn body(&self, version: &str) -> Option<String> {
+    pub fn body(&self, version: &str, secret: &str) -> Option<String> {
         let id = id(&self.id)?;
         let body = json!({
             "s": 1,
+            "sir": secret,
             "kimlik": id,
             "surum": version,
             "kurulu": self.is_installed,
@@ -70,7 +90,7 @@ impl Device {
 }
 
 /// Somebody is connected to this computer.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Connection {
     key: String,
     id: String,
@@ -78,17 +98,32 @@ pub struct Connection {
     peer_ip: String,
     is_relayed: bool,
     kind: &'static str,
+    version: String,
 }
 
+const KINDS: [&str; 3] = ["ekran", "dosya", "diger"];
+
 impl Connection {
-    /// `peer` is what the other side calls itself, `kind` is `AuthConnType::as_str`. `None` if one of
-    /// the two has no number.
-    pub fn new(own_id: &str, peer: &str, ip: &str, is_relayed: bool, kind: &str) -> Option<Self> {
+    /// `peer` is what the other side calls itself, `kind` is `AuthConnType::as_str`. `None` if this
+    /// computer has no id.
+    pub fn new(
+        own_id: &str,
+        peer: &str,
+        ip: &str,
+        is_relayed: bool,
+        kind: &str,
+        version: &str,
+    ) -> Option<Self> {
         Some(Self {
             key: format!("{:032x}", rand::random::<u128>()),
             id: id(own_id)?.to_owned(),
-            // "id@server" from who uses another server.
-            peer: id(peer.split('@').next()?)?.to_owned(),
+            // "id@server" from who uses another server. Whoever hides the id is still told.
+            peer: peer
+                .split('@')
+                .next()
+                .and_then(id)
+                .unwrap_or_default()
+                .to_owned(),
             // That of a relayed connection is only what the other side says.
             peer_ip: if is_relayed {
                 String::new()
@@ -97,91 +132,249 @@ impl Connection {
             },
             is_relayed,
             kind: match kind {
-                "remote" => "ekran",
-                "file_transfer" => "dosya",
-                _ => "diger",
+                "remote" => KINDS[0],
+                "file_transfer" => KINDS[1],
+                _ => KINDS[2],
             },
+            version: version.to_owned(),
         })
     }
 
-    pub fn started(&self, version: &str) -> String {
-        self.value("basla", version).to_string()
+    /// From what `value` has made, `None` if somebody has changed it into nonsense.
+    fn parse(value: &Value) -> Option<Self> {
+        let text = |key: &str| value.get(key)?.as_str();
+        let (key, peer, peer_ip) = (text("oturum")?, text("karsi")?, text("karsi_ip")?);
+        let is_key = key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit());
+        let is_ip = peer_ip.is_empty() || peer_ip.parse::<IpAddr>().is_ok();
+        if !is_key || !is_ip || !(peer.is_empty() || id(peer).is_some()) {
+            return None;
+        }
+        Some(Self {
+            key: key.to_owned(),
+            id: id(text("kimlik")?)?.to_owned(),
+            peer: peer.to_owned(),
+            peer_ip: peer_ip.to_owned(),
+            is_relayed: text("yol")? == "aktarma",
+            kind: KINDS.into_iter().find(|kind| Some(*kind) == text("tur"))?,
+            version: text("surum")
+                .filter(|version| is_version(version))?
+                .to_owned(),
+        })
     }
 
-    pub fn ended(&self, version: &str, duration: Duration) -> String {
-        let mut value = self.value("bitti", version);
-        value["sure_sn"] = json!(duration.as_secs().min(MAX_SECONDS));
-        value.to_string()
-    }
-
-    fn value(&self, event: &str, version: &str) -> Value {
-        json!({
+    /// With `seconds` it is the end of the connection, otherwise the start.
+    fn value(&self, seconds: Option<u64>) -> Value {
+        let mut value = json!({
             "s": 1,
-            "olay": event,
+            "olay": if seconds.is_some() { "bitti" } else { "basla" },
             "oturum": self.key,
             "kimlik": self.id,
             "karsi": self.peer,
             "karsi_ip": self.peer_ip,
             "yol": if self.is_relayed { "aktarma" } else { "dogrudan" },
             "tur": self.kind,
-            "surum": version,
-        })
+            "surum": self.version,
+        });
+        if let Some(seconds) = seconds {
+            value["sure_sn"] = json!(seconds.min(MAX_SECONDS));
+        }
+        value
     }
 }
 
-/// The connections whose end the site does not know yet, as they are kept in a file: if Adadesk is
-/// closed or the computer switched off meanwhile, the next start tells it.
-#[derive(Default)]
-pub struct Unfinished(Vec<(Connection, Instant, Option<Duration>)>);
+enum Clock {
+    Running(Instant),
+    Ended(u64),
+}
 
-impl Unfinished {
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
+struct Entry {
+    connection: Connection,
+    /// In seconds since 1970, for the age.
+    began: i64,
+    clock: Clock,
+    is_start_told: bool,
+    /// The site does not want it. It only stays until the end, so that the end is not told either.
+    is_refused: bool,
+    tries: u32,
+}
 
-    pub fn start(&mut self, connection: Connection, since: Instant) {
-        self.0.push((connection, since, None));
-    }
-
-    /// It stays in here until `remove`.
-    pub fn end(&mut self, connection: &Connection, duration: Duration) {
-        for (known, _, ended) in &mut self.0 {
-            if known.key == connection.key {
-                *ended = Some(duration);
-            }
+impl Entry {
+    fn seconds(&self) -> u64 {
+        match self.clock {
+            Clock::Running(since) => since.elapsed().as_secs(),
+            Clock::Ended(seconds) => seconds,
         }
     }
 
-    pub fn remove(&mut self, connection: &Connection) {
-        self.0.retain(|(known, _, _)| known.key != connection.key);
+    fn is_running(&self) -> bool {
+        matches!(self.clock, Clock::Running(_))
     }
 
-    /// One body of an end per line, with the duration up to now.
-    pub fn to_text(&self, version: &str) -> String {
-        let bodies: Vec<String> = self
-            .0
-            .iter()
-            .map(|(connection, since, ended)| {
-                connection.ended(version, ended.unwrap_or_else(|| since.elapsed()))
-            })
-            .collect();
-        bodies.join("\n")
+    /// The end is enough if the site does not know the start yet.
+    fn is_waiting(&self) -> bool {
+        !self.is_refused && !(self.is_running() && self.is_start_told)
     }
 }
 
-/// The bodies in the file of an earlier run, without anything else that may be in there.
-pub fn unfinished_in(text: &str) -> Vec<&str> {
-    text.lines()
-        .filter(|line| line.len() <= MAX_BODY)
-        .filter(|line| {
-            serde_json::from_str::<Value>(line).is_ok_and(|body| body["olay"] == "bitti")
+/// What is to be sent next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Message {
+    connection: Connection,
+    seconds: Option<u64>,
+}
+
+impl Message {
+    /// Of this computer, when it was connected.
+    pub fn id(&self) -> &str {
+        &self.connection.id
+    }
+
+    pub fn body(&self, secret: &str) -> String {
+        let mut value = self.connection.value(self.seconds);
+        value["sir"] = json!(secret);
+        value.to_string()
+    }
+}
+
+/// The connections that the site does not know completely yet. They are kept in a file, so that
+/// nothing is lost without a network, or if Adadesk is closed or the computer switched off.
+pub struct Journal(Vec<Entry>);
+
+impl Journal {
+    pub const fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    /// The file of an earlier run, whose connections have ended since. Lines that are broken are
+    /// left out.
+    pub fn parse(text: &str, now: i64) -> Self {
+        let entry = |line: &str| {
+            let line: Value = serde_json::from_str(line).ok()?;
+            let connection = line.get("kayit")?;
+            Some(Entry {
+                connection: Connection::parse(connection)?,
+                began: line.get("an")?.as_i64()?,
+                clock: Clock::Ended(connection.get("sure_sn")?.as_u64()?),
+                is_start_told: line.get("basladi")?.as_bool()?,
+                is_refused: false,
+                tries: 0,
+            })
+        };
+        let mut journal = Self(text.lines().filter_map(entry).collect());
+        journal.trim(now);
+        journal
+    }
+
+    /// One line for each. The duration of a connection that goes on is the one up to now.
+    pub fn to_text(&self) -> String {
+        self.0
+            .iter()
+            .filter(|entry| !entry.is_refused)
+            .map(|entry| {
+                let line = json!({
+                    "an": entry.began,
+                    "basladi": entry.is_start_told,
+                    "kayit": entry.connection.value(Some(entry.seconds())),
+                });
+                format!("{line}\n")
+            })
+            .collect()
+    }
+
+    pub fn start(&mut self, connection: Connection, since: Instant, now: i64) {
+        self.push(connection, Clock::Running(since), now);
+    }
+
+    pub fn end(&mut self, connection: Connection, duration: Duration, now: i64) {
+        let seconds = duration.as_secs();
+        match self.position(&connection) {
+            Some(index) if self.0[index].is_refused => {
+                self.0.remove(index);
+            }
+            Some(index) => {
+                let entry = &mut self.0[index];
+                entry.clock = Clock::Ended(seconds);
+                entry.tries = 0;
+            }
+            None => self.push(
+                connection,
+                Clock::Ended(seconds),
+                now.saturating_sub(seconds as i64),
+            ),
+        }
+    }
+
+    fn push(&mut self, connection: Connection, clock: Clock, began: i64) {
+        self.0.push(Entry {
+            connection,
+            began,
+            clock,
+            is_start_told: false,
+            is_refused: false,
+            tries: 0,
+        });
+    }
+
+    fn position(&self, connection: &Connection) -> Option<usize> {
+        self.0
+            .iter()
+            .position(|entry| entry.connection.key == connection.key)
+    }
+
+    /// Gives up what is too old, and the oldest if there are too many, rather those that have ended.
+    /// Returns how many.
+    pub fn trim(&mut self, now: i64) -> usize {
+        let before = self.0.len();
+        self.0
+            .retain(|entry| entry.is_running() || now.saturating_sub(entry.began) <= MAX_AGE);
+        while self.0.len() > MAX_ENTRIES {
+            let ended = self.0.iter().position(|entry| !entry.is_running());
+            self.0.remove(ended.unwrap_or_default());
+        }
+        before - self.0.len()
+    }
+
+    pub fn has_running(&self) -> bool {
+        self.0.iter().any(Entry::is_running)
+    }
+
+    /// The one that has failed least often, so that a single one cannot hold up the others.
+    pub fn next(&self) -> Option<Message> {
+        let entry = self
+            .0
+            .iter()
+            .filter(|entry| entry.is_waiting())
+            .min_by_key(|entry| entry.tries)?;
+        Some(Message {
+            connection: entry.connection.clone(),
+            seconds: (!entry.is_running()).then(|| entry.seconds()),
         })
-        .take(MAX_UNFINISHED)
-        .collect()
+    }
+
+    /// After sending `message`. Only what the site has taken, or never will, goes away.
+    pub fn finish(&mut self, message: &Message, outcome: Outcome) {
+        let Some(index) = self.position(&message.connection) else {
+            return;
+        };
+        let entry = &mut self.0[index];
+        match outcome {
+            // It may have ended while the start was on its way.
+            Outcome::Delivered if message.seconds.is_none() => entry.is_start_told = true,
+            Outcome::Refused if entry.is_running() => entry.is_refused = true,
+            Outcome::Delivered | Outcome::Refused => {
+                self.0.remove(index);
+            }
+            Outcome::Failed | Outcome::Limited | Outcome::UnknownDevice => entry.tries += 1,
+        }
+    }
 }
 
 fn id(id: &str) -> Option<&str> {
-    ((1..=MAX_ID).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())).then_some(id)
+    let is_id = (1..=MAX_ID).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    is_id.then_some(id)
 }
 
 /// "" for anything but "tr" and the like.
@@ -263,41 +456,41 @@ pub enum Outcome {
     Delivered,
     /// It may work later: no connection, or the site has a problem.
     Failed,
-    /// The same again would not be taken either.
+    /// The same, and the site says when: too many for now.
+    Limited,
+    /// The site wants to know the device first.
+    UnknownDevice,
+    /// The same again would never be taken.
     Refused,
 }
 
-/// What an answer of the site means. Redirects are not followed. 429 is the limit of a day or of a
-/// minute, the site does not want to be asked again.
+/// What an answer of the site means. Redirects are not followed.
 pub fn outcome(status: u16) -> Outcome {
     match status {
         204 => Outcome::Delivered,
-        408 | 500..=599 => Outcome::Failed,
-        _ => Outcome::Refused,
+        // Malformed, or the secret is not the one that the number belongs to.
+        400 | 403 | 413 | 415 => Outcome::Refused,
+        409 => Outcome::UnknownDevice,
+        429 => Outcome::Limited,
+        _ => Outcome::Failed,
     }
 }
 
-/// Sends with a few tries, `wait` is called in between. Whatever comes of it, it is over then.
-pub fn deliver(mut send: impl FnMut() -> Outcome, mut wait: impl FnMut(Duration)) -> Outcome {
-    let mut outcome = send();
-    for pause in PAUSES {
-        if outcome != Outcome::Failed {
-            break;
-        }
-        wait(pause);
-        outcome = send();
-    }
-    outcome
+/// How long to wait after so many `failures` in a row, at least as long as the site asks for.
+pub fn pause(failures: u32, retry_after: Option<Duration>) -> Duration {
+    let index = (failures.max(1) as usize - 1).min(PAUSES.len() - 1);
+    PAUSES[index].max(retry_after.unwrap_or_default().min(MAX_PAUSE))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{super::release, *};
 
-    /// `kayitDogrula` of the site takes these, with a key for "KEY", and refuses them with one field
+    /// `kayitDogrula` of the site takes these, with a key for "KEY" and a secret for
+    /// "SECRET", and refuses them with one field
     /// more or less.
-    const DEVICE: &str = r#"{"s":1,"kimlik":"123456789","surum":"1.7","kurulu":true,"ad":"masa-ustu","isletim":"Windows 11 Pro 26H2 (26300)","islemci":"Ornek CPU @ 3.20GHz","bellek_mb":16000,"mac":"AA:BB:CC:DD:EE:FF","dil":"tr"}"#;
-    const ENDED: &str = r#"{"s":1,"olay":"bitti","oturum":"KEY","kimlik":"123456789","karsi":"987654321","karsi_ip":"203.0.113.7","yol":"dogrudan","tur":"ekran","surum":"1.7","sure_sn":61}"#;
+    const DEVICE: &str = r#"{"s":1,"sir":"SECRET","kimlik":"123456789","surum":"1.7","kurulu":true,"ad":"masa-ustu","isletim":"Windows 11 Pro 26H2 (26300)","islemci":"Ornek CPU @ 3.20GHz","bellek_mb":16000,"mac":"AA:BB:CC:DD:EE:FF","dil":"tr"}"#;
+    const ENDED: &str = r#"{"s":1,"sir":"SECRET","olay":"bitti","oturum":"KEY","kimlik":"123456789","karsi":"987654321","karsi_ip":"203.0.113.7","yol":"dogrudan","tur":"ekran","surum":"1.7","sure_sn":61}"#;
 
     fn device() -> Device {
         Device {
@@ -324,17 +517,29 @@ mod tests {
     }
 
     #[test]
-    fn test_device_body() {
+    fn test_secret() {
         assert_eq!(
-            parse(device().body("1.7").unwrap()),
-            parse(DEVICE.to_owned())
+            secret("00000000-0000-0000-0000-000000000000"),
+            "758093e01f5e89bfce01562a78b57ce95e789ed18764675a567d7defbe842c85"
         );
-        for id in ["", "12a", "1 2", "12345678901234567", "１２"] {
+    }
+
+    #[test]
+    fn test_device_body() {
+        let body = device().body("1.7", "SECRET").unwrap();
+        assert_eq!(parse(body), parse(DEVICE.to_owned()));
+        let with_id = |id: &str| {
             let device = Device {
                 id: id.to_owned(),
                 ..device()
             };
-            assert_eq!(device.body("1.7"), None, "{id}");
+            device.body("1.7", "SECRET")
+        };
+        for id in ["Ofis-PC_1", &"a".repeat(32)] {
+            assert_eq!(parse(with_id(id).unwrap())["kimlik"], id);
+        }
+        for id in ["", "1 2", "a@b", "\u{15f}ef", "\u{ff11}", &"1".repeat(33)] {
+            assert_eq!(with_id(id), None, "{id}");
         }
     }
 
@@ -350,7 +555,7 @@ mod tests {
                 memory_mb: u64::MAX,
                 ..device()
             }
-            .body("999.999.999.999")
+            .body("999.999.999.999", &secret("1"))
             .unwrap();
             assert!(body.len() <= MAX_BODY);
             let body: Value = serde_json::from_str(&body).unwrap();
@@ -387,32 +592,42 @@ mod tests {
         assert!(moved.is_due(Some((&device, hour))));
     }
 
+    fn connection(peer: &str) -> Connection {
+        Connection::new("123456789", peer, "203.0.113.7", false, "remote", "1.7").unwrap()
+    }
+
+    fn message(connection: &Connection, seconds: Option<u64>) -> Message {
+        Message {
+            connection: connection.clone(),
+            seconds,
+        }
+    }
+
     #[test]
     fn test_connection_bodies() {
-        let connection =
-            Connection::new("123456789", "987654321", "203.0.113.7", false, "remote").unwrap();
-        let started = parse(connection.started("1.7"));
-        let key = started["oturum"].as_str().unwrap();
+        let connection = connection("987654321");
+        let key = &connection.key;
         assert!(key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit()));
         let mut expected = parse(ENDED.replace("KEY", key));
-        let ended = connection.ended("1.7", Duration::from_millis(61_900));
+        let ended = message(&connection, Some(61)).body("SECRET");
         assert_eq!(parse(ended), expected);
         expected["olay"] = json!("basla");
         expected.as_object_mut().unwrap().remove("sure_sn");
-        assert_eq!(started, expected);
+        let started = message(&connection, None).body("SECRET");
+        assert_eq!(parse(started), expected);
 
-        let other = Connection::new("123456789", "1", "", false, "remote").unwrap();
-        assert_ne!(other.key, connection.key);
-        assert!(Connection::new("", "1", "", false, "remote").is_none());
+        assert_ne!(self::connection("1").key, connection.key);
+        assert!(Connection::new("", "1", "", false, "remote", "1.7").is_none());
     }
 
     #[test]
     fn test_connection_fields() {
-        let body = |peer: &str, is_relayed, kind: &str| {
-            let connection = Connection::new("1", peer, "203.0.113.7", is_relayed, kind);
-            parse(connection.unwrap().started("1.7"))
+        let value = |peer: &str, is_relayed, kind: &str| {
+            Connection::new("1", peer, "203.0.113.7", is_relayed, kind, "1.7")
+                .unwrap()
+                .value(None)
         };
-        let relayed = body("2", true, "remote");
+        let relayed = value("2", true, "remote");
         assert_eq!(relayed["yol"], "aktarma");
         assert_eq!(relayed["karsi_ip"], "");
         for (kind, expected) in [
@@ -422,54 +637,151 @@ mod tests {
             ("view_camera", "diger"),
             ("terminal", "diger"),
         ] {
-            assert_eq!(body("2", false, kind)["tur"], expected);
+            assert_eq!(value("2", false, kind)["tur"], expected);
         }
-        // The other side writes what it likes.
+        // The other side writes what it likes, but it is always told.
         let long = "1".repeat(100_000);
+        for (peer, expected) in [
+            ("987654321@example.com", "987654321"),
+            ("Ofis-PC_1", "Ofis-PC_1"),
+            ("\"},{", ""),
+            ("", ""),
+            ("a b", ""),
+            (&long, ""),
+        ] {
+            assert_eq!(value(peer, false, "remote")["karsi"], expected);
+        }
         let ip = "1111:2222:3333:4444:5555:6666:7777:8888";
-        let most = Connection::new(&long[..16], &long[..16], ip, false, "remote").unwrap();
-        assert!(most.ended("999.999.999.999", Duration::MAX).len() < MAX_BODY / 4);
-        let ended: Value = parse(most.ended("1.7", Duration::MAX));
-        assert_eq!(ended["sure_sn"], MAX_SECONDS);
+        let most = Connection::new(&long[..32], &long[..32], ip, false, "remote", "1.7").unwrap();
+        let most = message(&most, Some(u64::MAX)).body(&secret("1"));
+        assert!(most.len() < MAX_BODY / 4);
+        assert_eq!(parse(most)["sure_sn"], MAX_SECONDS);
+    }
+
+    const NOW: i64 = 1_800_000_000;
+
+    fn ago(seconds: u64) -> Instant {
+        Instant::now()
+            .checked_sub(Duration::from_secs(seconds))
+            .unwrap()
+    }
+
+    #[test]
+    fn test_journal() {
+        let mut journal = Journal::new();
+        assert!(journal.next().is_none() && !journal.has_running());
+        let a = connection("2");
+        journal.start(a.clone(), ago(50), NOW);
+        let start = journal.next().unwrap();
+        assert_eq!(start, message(&a, None));
+
+        // Nothing goes away without an answer.
+        for outcome in [Outcome::Failed, Outcome::Limited, Outcome::UnknownDevice] {
+            journal.finish(&start, outcome);
+            assert_eq!(journal.next().as_ref(), Some(&start));
+        }
+        journal.finish(&start, Outcome::Delivered);
+        assert!(journal.next().is_none() && journal.has_running());
+
+        journal.end(a.clone(), Duration::from_secs(61), NOW);
+        let end = journal.next().unwrap();
+        assert_eq!(end, message(&a, Some(61)));
+        journal.finish(&end, Outcome::Failed);
+        assert!(!journal.to_text().is_empty());
+        journal.finish(&end, Outcome::Delivered);
+        assert!(journal.next().is_none() && journal.to_text().is_empty());
+        journal.finish(&end, Outcome::Delivered);
+    }
+
+    #[test]
+    fn test_journal_order() {
+        let mut journal = Journal::new();
+        let (a, b) = (connection("2"), connection("3"));
+        // The end comes while the start is on its way, or fails, or has never come in here.
+        journal.start(a.clone(), ago(5), NOW);
+        let start = journal.next().unwrap();
+        journal.end(a.clone(), Duration::from_secs(5), NOW);
+        journal.finish(&start, Outcome::Delivered);
+        assert_eq!(journal.next(), Some(message(&a, Some(5))));
+        journal.end(b.clone(), Duration::from_secs(7), NOW);
+        assert_eq!(journal.next(), Some(message(&a, Some(5))));
+        // One that fails again and again does not hold up the other.
+        journal.finish(&message(&a, Some(5)), Outcome::Failed);
+        assert_eq!(journal.next(), Some(message(&b, Some(7))));
+    }
+
+    #[test]
+    fn test_journal_refused() {
+        let mut journal = Journal::new();
+        let a = connection("2");
+        journal.start(a.clone(), ago(5), NOW);
+        journal.finish(&message(&a, None), Outcome::Refused);
+        assert!(journal.next().is_none() && journal.to_text().is_empty());
+        journal.end(a.clone(), Duration::from_secs(5), NOW);
+        assert!(journal.next().is_none() && !journal.has_running());
+        journal.end(a.clone(), Duration::from_secs(5), NOW);
+        journal.finish(&message(&a, Some(5)), Outcome::Refused);
+        assert!(journal.next().is_none());
+    }
+
+    #[test]
+    fn test_journal_file() {
+        let mut journal = Journal::new();
+        let (a, b) = (connection("2"), connection(""));
+        journal.start(a.clone(), ago(50), NOW);
+        journal.finish(&message(&a, None), Outcome::Delivered);
+        journal.end(b.clone(), Duration::from_secs(7), NOW);
+        let text = journal.to_text();
+        assert!(!text.contains("sir"));
+        // After a power cut: the connection goes on no longer.
+        let journal = Journal::parse(&text, NOW + 60);
+        assert!(!journal.has_running());
+        assert_eq!(journal.0.len(), 2);
+        assert!(journal.0[0].is_start_told && !journal.0[1].is_start_told);
+        let next = journal.next().unwrap();
+        assert_eq!(next.connection, a);
+        assert!((50..60).contains(&next.seconds.unwrap()));
+        assert_eq!(journal.0[1].connection, b);
+        assert_eq!(journal.0[1].seconds(), 7);
         assert_eq!(
-            body("987654321@example.com", false, "remote")["karsi"],
-            "987654321"
+            journal.to_text(),
+            Journal::parse(&journal.to_text(), NOW).to_text()
         );
-        for peer in ["\"},{", "", "abc", "@example.com", &long] {
-            assert!(Connection::new("1", peer, "", false, "remote").is_none());
+
+        // Cut off, or changed by somebody.
+        let line = text.lines().next().unwrap();
+        assert_eq!(Journal::parse(line, NOW).0.len(), 1);
+        for broken in [
+            "",
+            "{}",
+            "[]",
+            &line[..line.len() / 2],
+            &line.replace("ekran", "x"),
+            &line.replace("203.0.113.7", "203.0.113.7:80"),
+            &line.replace("123456789", "a b"),
+            &line.replace("1.7", "1"),
+            &line.replace(&a.key, "1"),
+        ] {
+            assert!(Journal::parse(broken, NOW).0.is_empty(), "{broken}");
         }
     }
 
     #[test]
-    fn test_unfinished() {
-        let connection = |peer| Connection::new("1", peer, "", false, "remote").unwrap();
-        let (a, b) = (connection("2"), connection("3"));
-        let ago = |seconds| Instant::now().checked_sub(Duration::from_secs(seconds));
-        let mut unfinished = Unfinished::default();
-        unfinished.start(a.clone(), ago(50).unwrap());
-        unfinished.start(b.clone(), ago(50).unwrap());
-        unfinished.end(&a, Duration::from_secs(7));
-        let text = unfinished.to_text("1.7");
-        let bodies = unfinished_in(&text);
-        assert_eq!(bodies.len(), 2);
-        assert_eq!(bodies[0], a.ended("1.7", Duration::from_secs(7)));
-        let body: Value = serde_json::from_str(bodies[1]).unwrap();
-        assert_eq!(body["oturum"], b.key);
-        assert!((50..60).contains(&body["sure_sn"].as_u64().unwrap()));
-        unfinished.remove(&a);
-        assert_eq!(unfinished_in(&unfinished.to_text("1.7")).len(), 1);
-        unfinished.remove(&b);
-        assert!(unfinished.is_empty() && unfinished.to_text("1.7").is_empty());
-
-        // Cut off, something else, too long, too many.
-        let started = a.started("1.7");
-        let cut = &bodies[0][..50];
-        let long = format!("{{\"olay\":\"bitti\",\"a\":\"{}\"}}", "a".repeat(MAX_BODY));
-        for broken in ["", "\n\n", "[]", "bitti", &started, cut, &long] {
-            assert!(unfinished_in(broken).is_empty(), "{broken}");
+    fn test_journal_limits() {
+        let mut journal = Journal::new();
+        let running = connection("2");
+        journal.start(running.clone(), ago(5), NOW - MAX_AGE - 5);
+        for peer in 0..MAX_ENTRIES + 5 {
+            journal.end(connection(&peer.to_string()), Duration::ZERO, NOW);
         }
-        let many = format!("{}\n", bodies[0]).repeat(1000);
-        assert_eq!(unfinished_in(&many).len(), MAX_UNFINISHED);
+        assert_eq!(journal.trim(NOW), 6);
+        // The running one stays, the oldest of the others are gone.
+        assert_eq!(journal.0[0].connection, running);
+        assert_eq!(journal.0[1].connection.peer, "6");
+        assert_eq!(journal.trim(NOW + MAX_AGE), 0);
+        assert!(journal.to_text().len() < 256 * 1024);
+        assert_eq!(journal.trim(NOW + MAX_AGE + 1), MAX_ENTRIES - 1);
+        assert!(journal.has_running());
     }
 
     #[test]
@@ -541,37 +853,25 @@ mod tests {
     #[test]
     fn test_outcome() {
         assert_eq!(outcome(204), Outcome::Delivered);
-        for status in [408, 500, 503] {
-            assert_eq!(outcome(status), Outcome::Failed, "{status}");
-        }
-        for status in [200, 301, 302, 400, 403, 404, 413, 415, 429] {
+        assert_eq!(outcome(409), Outcome::UnknownDevice);
+        assert_eq!(outcome(429), Outcome::Limited);
+        for status in [400, 403, 413, 415] {
             assert_eq!(outcome(status), Outcome::Refused, "{status}");
+        }
+        for status in [200, 301, 302, 404, 408, 500, 503] {
+            assert_eq!(outcome(status), Outcome::Failed, "{status}");
         }
     }
 
     #[test]
-    fn test_deliver() {
-        for (answers, expected, tries) in [
-            (vec![Outcome::Delivered], Outcome::Delivered, 1),
-            (vec![Outcome::Refused], Outcome::Refused, 1),
-            (
-                vec![Outcome::Failed, Outcome::Delivered],
-                Outcome::Delivered,
-                2,
-            ),
-            (vec![Outcome::Failed; 9], Outcome::Failed, 4),
-        ] {
-            let mut sent = 0;
-            let mut waited = vec![];
-            let outcome = deliver(
-                || {
-                    sent += 1;
-                    answers[sent - 1]
-                },
-                |pause| waited.push(pause),
-            );
-            assert_eq!((outcome, sent), (expected, tries));
-            assert_eq!(waited, PAUSES[..tries - 1]);
-        }
+    fn test_pause() {
+        let seconds = |failures, retry_after: Option<u64>| {
+            pause(failures, retry_after.map(Duration::from_secs)).as_secs()
+        };
+        let pauses: Vec<u64> = (0..8).map(|failures| seconds(failures, None)).collect();
+        assert_eq!(pauses, [5, 5, 30, 120, 600, 3600, 3600, 3600]);
+        assert_eq!(seconds(1, Some(60)), 60);
+        assert_eq!(seconds(5, Some(60)), 3600);
+        assert_eq!(seconds(1, Some(u64::MAX)), MAX_PAUSE.as_secs());
     }
 }
