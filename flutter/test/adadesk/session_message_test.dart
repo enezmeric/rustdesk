@@ -103,4 +103,14 @@ void main() {
     );
     expect(adaSessionMessage(other, established: true), other);
   });
+
+  test('only an end closes the window by itself', () {
+    bool ends(String text, {bool established = false}) =>
+        adaHasEnded(_shown(text, established: established));
+    expect(ends('Closed manually by the peer', established: true), isTrue);
+    expect(ends('Closed manually with the screen session'), isTrue);
+    expect(ends('Closed manually by the peer'), isFalse);
+    expect(ends('Reset by the peer', established: true), isFalse);
+    expect(ends('Timeout', established: true), isFalse);
+  });
 }

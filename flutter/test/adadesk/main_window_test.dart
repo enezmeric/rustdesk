@@ -12,7 +12,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart' show RxT;
+import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
@@ -51,6 +51,7 @@ import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
+import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/file_model.dart';
 import 'package:flutter_hbb/models/model.dart';
@@ -1990,13 +1991,33 @@ void main() {
       expect(retry, findsNothing, reason: text);
     }
     gFFI.ffiModel.pi.isSet.value = true;
+    final removed = <String>[];
+    Get.delete<DesktopTabController>();
+    final tabs = Get.put(DesktopTabController(
+        tabType: DesktopTabType.remoteScreen,
+        onRemoved: (_, id) => removed.add(id)));
+    addTearDown(() => Get.delete<DesktopTabController>());
+    gFFI.id = '123456789';
+    addTearDown(() => gFFI.id = '');
+    for (final key in [gFFI.id, '2']) {
+      tabs.state.value.tabs.add(TabInfo(
+          key: key, label: key, page: SizedBox(key: ValueKey(key))));
+    }
+    // An error stays, an end goes by itself.
     await message('Closed manually by the peer');
     expect(find.text('Bağlantı sona erdi'), findsOneWidget);
     expect(retry, findsNothing);
-    gFFI.ffiModel.pi.isSet.value = false;
-
-    gFFI.dialogManager.dismissAll();
+    await message('Reset by the peer');
+    await tester.pump(const Duration(seconds: 20));
+    expect(find.text(_tr('OK')), findsOneWidget);
+    expect(removed, isEmpty);
+    await message('Closed manually by the peer');
+    expect(removed, isEmpty);
+    await tester.pump(kAdaEndedTabStays);
     await _settle(tester);
+    expect(removed, ['123456789']);
+    expect(find.text('Bağlantı sona erdi'), findsNothing);
+    gFFI.ffiModel.pi.isSet.value = false;
   });
 
   testWidgets('toolbar of a session', (tester) async {

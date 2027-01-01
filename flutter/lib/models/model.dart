@@ -984,7 +984,8 @@ class FfiModel with ChangeNotifier {
           : message;
       showMsgBox(sessionId, shown.type, shown.title, shown.text, link, hasRetry,
           dialogManager,
-          canRetry: isDesktop && adaCanRetry(message));
+          canRetry: isDesktop && adaCanRetry(message),
+          closesItself: isDesktop && adaHasEnded(shown));
     }
   }
 
@@ -1075,9 +1076,12 @@ class FfiModel with ChangeNotifier {
 
   /// Show a message box with [type], [title] and [text]. With [hasRetry] it
   /// connects again by itself, with [canRetry] there is only a button for it.
+  /// With [closesItself] the session closes a moment later without a click.
   showMsgBox(SessionID sessionId, String type, String title, String text,
       String link, bool hasRetry, OverlayDialogManager dialogManager,
-      {bool? hasCancel, bool canRetry = false}) async {
+      {bool? hasCancel,
+      bool canRetry = false,
+      bool closesItself = false}) async {
     final noteAllowed = parent.target != null &&
         allowAskForNoteAtEndOfConnection(parent.target, false) &&
         (title == "Connection Error" || type == "restarting");
@@ -1113,6 +1117,12 @@ class FfiModel with ChangeNotifier {
     } else {
       _reconnects = 1;
       _offlineReconnectStartTime = null;
+      if (closesItself && desktopType != DesktopType.portForward) {
+        _timer = Timer(kAdaEndedTabStays, () {
+          dialogManager.dismissAll();
+          closeConnection(id: parent.target?.id);
+        });
+      }
     }
   }
 

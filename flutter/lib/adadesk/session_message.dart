@@ -44,6 +44,12 @@ bool adaCanRetry(AdaMessage message) =>
         _noNetwork.hasMatch(message.text) ||
         _systemError.hasMatch(message.text));
 
+/// Whether the other side has ended the session: nothing to decide or to read up
+/// on. Not if it was never open.
+bool adaHasEnded(AdaMessage shown) =>
+    shown.type == 'nocancel-info' &&
+    shown.title == AdaStrings.current.sessionEnded;
+
 /// [established] is whether the other side had let this one in.
 AdaMessage adaSessionMessage(AdaMessage message, {required bool established}) {
   if (message.title != 'Connection Error') return message;
