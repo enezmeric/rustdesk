@@ -8,8 +8,11 @@ import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _key =
-    'Please wait for the remote side to accept your session request...';
+const _keys = {
+  'wait-remote-accept-nook':
+      'Please wait for the remote side to accept your session request...',
+  'wait-uac': 'Please wait for confirmation of UAC...',
+};
 
 var _translation = '';
 
@@ -17,7 +20,7 @@ class _Binding extends Fake implements RustdeskImpl {
   @override
   String translate(
           {required String name, required String locale, dynamic hint}) =>
-      name == _key ? _translation : name;
+      _keys.containsValue(name) ? _translation : name;
   @override
   String mainGetLocalOption({required String key, dynamic hint}) => '';
   @override
@@ -30,8 +33,8 @@ class _Binding extends Fake implements RustdeskImpl {
   bool isDisableGroupPanel({dynamic hint}) => false;
 }
 
-String _textIn(String language) =>
-    RegExp('\\("${RegExp.escape(_key)}", "([^"]+)"\\)')
+String _textIn(String language, String key) =>
+    RegExp('\\("${RegExp.escape(key)}", "([^"]+)"\\)')
         .firstMatch(File('../src/lang/$language.rs').readAsStringSync())![1]!;
 
 void main() {
@@ -44,11 +47,15 @@ void main() {
     await manrope.load();
   });
 
-  testWidgets('the wait for the other side is told in full', (tester) async {
+  testWidgets('what is waited for is told in full', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    for (final language in ['tr', 'en']) {
-      _translation = _textIn(language);
+    for (final (language, type) in [
+      for (final language in ['tr', 'en'])
+        for (final type in _keys.keys) (language, type)
+    ]) {
+      final key = _keys[type]!;
+      _translation = _textIn(language, key);
       // Three dots looked like a text that was cut off.
       expect(_translation, matches(RegExp(r'[^.]\.$')));
       for (final size in const [
@@ -61,12 +68,12 @@ void main() {
           key: UniqueKey(),
           theme: ThemeData(fontFamily: 'Manrope'),
           home: CustomAlertDialog(
-            content: msgboxContent('wait-remote-accept-nook', 'Prompt', _key),
+            content: msgboxContent(type, 'Prompt', key),
             actions: [dialogButton('Cancel', onPressed: () {})],
           ),
         ));
         await tester.pump(const Duration(seconds: 1));
-        final reason = '$language $size';
+        final reason = '$language $type $size';
         final text = find.byType(EditableText);
         final editable = tester.state<EditableTextState>(text).renderEditable;
         expect(editable.text!.toPlainText(), _translation);

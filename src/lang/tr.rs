@@ -368,7 +368,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Deny LAN discovery", "Yerel ağda keşfi kapat"),
         ("Write a message", "Bir mesaj yaz"),
         ("Prompt", "Bilgi"),
-        ("Please wait for confirmation of UAC...", "UAC onayını bekle..."),
+        ("Please wait for confirmation of UAC...", "UAC onayı bekleniyor."),
         ("elevated_foreground_window_tip", "Uzak masaüstünde öndeki pencere daha yüksek yetki istediği için fare ve klavye şu an kullanılamıyor. Karşıdaki kullanıcıdan bu pencereyi simge durumuna küçültmesini ya da bağlantı penceresindeki yönetici izni düğmesine tıklamasını isteyebilirsin. Bu sorunu önlemek için yazılımı uzak cihaza kurman önerilir."),
         ("Disconnected", "Bağlantı kesildi"),
         ("Other", "Diğer"),
