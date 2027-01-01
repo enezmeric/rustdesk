@@ -212,6 +212,16 @@ class AdaStrings {
 
   // Vitrin. Every other text in it comes from the server.
   String get seeAll => _t('Tümünü gör', 'See all');
+
+  /// The server writes Turkish. The usual word of its button is ours as well.
+  String serverButton(String label) =>
+      label == tr.seeAll ? seeAll : label;
+
+  /// What stands around the logo of KKTC.co: "KKTC.co'dan", "From KKTC.co".
+  ({String before, String after}) aroundKktc(String suffix) =>
+      isTurkish || suffix.isEmpty
+          ? (before: '', after: suffix)
+          : (before: 'From ', after: '');
   String get openInBrowser => _t('Tarayıcıda aç', 'Open in the browser');
 
   static const _months = [

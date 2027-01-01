@@ -915,6 +915,14 @@ void main() {
       expect(
           find.byType(VitrinPanelCard), wide ? findsOneWidget : findsNothing);
       expect(find.byType(VitrinBannerCard), findsNothing);
+      // What is ours is in English too.
+      expect(find.text('See all').hitTestable(),
+          wide ? findsNWidgets(3) : anyOf(findsNothing, findsOneWidget));
+      expect(find.text('Tümünü gör'), findsNothing);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is KktcText && w.before == 'From ' && w.after.isEmpty),
+          findsWidgets);
       // Every size is laid out, one is shown.
       expect(find.byType(VitrinBoxesCard), findsNWidgets(wide ? 2 : 5));
       expect(find.byType(VitrinBoxesCard).hitTestable(), findsOneWidget);

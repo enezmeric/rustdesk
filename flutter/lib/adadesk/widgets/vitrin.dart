@@ -305,7 +305,7 @@ class VitrinBoxesCard extends StatelessWidget {
                   if (button != null) ...[
                     const SizedBox(height: 4),
                     AdaTextLink(
-                      label: button.label,
+                      label: AdaStrings.current.serverButton(button.label),
                       onTap: () => onOpen(button.url),
                       color: wanted != null &&
                               adaContrast(wanted, c.card) >= kAdaMinContrast
@@ -465,7 +465,9 @@ class VitrinBrandLine extends StatelessWidget {
     final c = AdaColors.of(context);
     final logo = brand.logoFor(dark: c.isDark);
     if (logo == kVitrinKktcLogo) {
-      return KktcText(after: brand.suffix, fontSize: fontSize);
+      final words = AdaStrings.current.aroundKktc(brand.suffix);
+      return KktcText(
+          before: words.before, after: words.after, fontSize: fontSize);
     }
     final suffix =
         TextSpan(text: brand.suffix, style: adaText(fontSize, 700, c.text));
@@ -530,7 +532,7 @@ class VitrinMainButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AdaButton(
-        label: button.label,
+        label: AdaStrings.current.serverButton(button.label),
         onTap: () => onOpen(button.url),
         kind: AdaButtonKind.vitrin,
         color: _colorOf(button.color),
