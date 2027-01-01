@@ -3,7 +3,7 @@
 //! that they are tested on any system.
 
 #[cfg(windows)]
-pub use self::shell::{after_start, forget_notice_id, is_uninstall_shortcut_turkish};
+pub use self::shell::{after_start, forget_notice_id, is_uninstall_shortcut_turkish, language};
 
 use super::release::{FOLDER, PARTIAL_FILE};
 
@@ -57,6 +57,19 @@ pub fn is_turkish(language: &str, locale: Option<&str>) -> Option<bool> {
     Some(language.eq_ignore_ascii_case("tr"))
 }
 
+/// E.g. "tr" for "tr-TR". `language` and `locale` as in `is_turkish`.
+pub fn primary_language(language: &str, locale: &str) -> String {
+    let language = match language {
+        "" | "default" => locale,
+        language => language,
+    };
+    language
+        .split(['-', '_', '.'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
 /// The option of the language in the local config file of a user. Turkish until the user chooses, as
 /// `super::init` has it.
 pub fn language_in(config: &str) -> String {
@@ -87,8 +100,11 @@ mod shell {
         io::{ErrorKind, Read},
         os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
         path::Path,
-        sync::mpsc::channel,
-        time::Duration,
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc::channel,
+        },
+        time::{Duration, Instant},
     };
     use tauri_winrt_notification::{Duration as ToastDuration, Sound, Toast};
     use windows::Win32::{
@@ -198,14 +214,36 @@ mod shell {
             let locale = sys_locale::get_locale().unwrap_or_default();
             return super::is_turkish(&LocalConfig::get_option("lang"), Some(&locale));
         }
+        super::is_turkish(&user_language_in_time()?, None)
+    }
+
+    /// The language of the program, such as "tr", for `report`. The service does not see that of the
+    /// user's Windows and takes the one of the computer instead. `None` while nobody is logged in.
+    /// Takes up to `CONFIG_TIMEOUT`, and after a file that hangs it is not read again.
+    pub fn language() -> Option<String> {
+        static HANGS: AtomicBool = AtomicBool::new(false);
+        let language = if !is_root() {
+            LocalConfig::get_option("lang")
+        } else if HANGS.load(Ordering::Relaxed) {
+            return None;
+        } else {
+            let started = Instant::now();
+            let language = user_language_in_time();
+            HANGS.store(started.elapsed() >= CONFIG_TIMEOUT, Ordering::Relaxed);
+            language?
+        };
+        let locale = sys_locale::get_locale().unwrap_or_default();
+        Some(super::primary_language(&language, &locale))
+    }
+
+    fn user_language_in_time() -> Option<String> {
         // A thread that hangs is left behind, it ends with this process.
         let (sender, receiver) = channel();
         std::thread::spawn(move || sender.send(user_language()).ok());
-        let Ok(language) = receiver.recv_timeout(CONFIG_TIMEOUT) else {
+        receiver.recv_timeout(CONFIG_TIMEOUT).unwrap_or_else(|_| {
             log::warn!("The language of the user could not be read in time");
-            return None;
-        };
-        super::is_turkish(&language?, None)
+            None
+        })
     }
 
     /// The service updates as SYSTEM, whose own config knows nothing of the user's choice. From the
@@ -323,6 +361,19 @@ if exist \"C:\\M\\AdaDesk'i Kaldır.lnk\" if exist \"C:\\M\\Uninstall AdaDesk.ln
                 expected,
                 "{language} {locale:?}"
             );
+        }
+    }
+
+    #[test]
+    fn test_primary_language() {
+        for (language, locale, expected) in [
+            ("tr", "en-US", "tr"),
+            ("zh-cn", "tr-TR", "zh"),
+            ("", "tr-TR", "tr"),
+            ("default", "de_DE.UTF-8", "de"),
+            ("", "", ""),
+        ] {
+            assert_eq!(primary_language(language, locale), expected);
         }
     }
 

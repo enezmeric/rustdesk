@@ -325,6 +325,8 @@ impl RendezvousMediator {
             crate::updater::start_auto_update();
             crate::adadesk::update::start(); // Adadesk
         }
+        #[cfg(target_os = "windows")]
+        crate::adadesk::report::start(); // Adadesk: installed or not, this process takes the connections.
         check_zombie();
         let server = new_server();
         if config::option2bool("stop-service", &Config::get_option("stop-service")) {

@@ -6,7 +6,11 @@ use hbb_common::config;
 use std::collections::HashMap;
 
 #[cfg(any(windows, test))]
+pub mod record;
+#[cfg(any(windows, test))]
 pub mod release;
+#[cfg(windows)]
+pub mod report;
 #[cfg(windows)]
 pub mod site;
 #[cfg(windows)]

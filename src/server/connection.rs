@@ -497,6 +497,12 @@ pub struct Connection<'a> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     terminal_user_token: Option<TerminalUserToken>,
     terminal_generic_service: Option<Box<GenericService>>,
+    // Adadesk
+    #[cfg(windows)]
+    is_relayed: bool,
+    // Adadesk: from the authorization on; dropping it, with the connection, reports the end.
+    #[cfg(windows)]
+    reported_session: Option<crate::adadesk::report::Session>,
 }
 
 impl ConnInner {
@@ -589,6 +595,9 @@ impl Connection<'_> {
             control_permissions,
             controlled_context,
             is_kcp,
+            #[cfg(windows)]
+            is_relayed,
+            ..
         } = meta;
         // Android is not supported yet, so we always set control_permissions to None.
         #[cfg(target_os = "android")]
@@ -719,6 +728,10 @@ impl Connection<'_> {
             terminal_generic_service: None,
             conn_audit_primary_auth: ConnAuditPrimaryAuth::None,
             conn_audit_two_factor: ConnAuditTwoFactor::None,
+            #[cfg(windows)]
+            is_relayed,
+            #[cfg(windows)]
+            reported_session: None,
         };
         let addr = hbb_common::try_into_v4(addr);
         if !conn.on_open(addr).await {
@@ -2041,6 +2054,16 @@ impl Connection<'_> {
             audit["two_factor"] = json!(self.conn_audit_two_factor.as_i64());
         }
         self.post_conn_audit(audit);
+        // Adadesk: only puts it into a queue.
+        #[cfg(windows)]
+        {
+            self.reported_session = crate::adadesk::report::Session::start(
+                &self.lr.my_id,
+                &self.ip,
+                self.is_relayed,
+                auth_conn_type.as_str(),
+            );
+        }
         #[allow(unused_mut)]
         let mut username = crate::platform::get_active_username();
         let mut res = LoginResponse::new();

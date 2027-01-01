@@ -274,7 +274,7 @@ fn ask(sender: &Sender<()>) {
     }
 }
 
-fn is_site_off() -> bool {
+pub fn is_site_off() -> bool {
     Config::get_option(SITE_OPTION) == "N"
 }
 

@@ -91,6 +91,8 @@ pub struct ConnectionMeta {
     pub control_permissions: Option<ControlPermissions>,
     pub controlled_context: Option<ControlledContext>,
     pub is_kcp: bool,
+    /// Adadesk: over the relay server, the address is then only what the controller says.
+    pub is_relayed: bool,
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -421,6 +423,10 @@ async fn create_relay_connection_(
         ..Default::default()
     });
     stream.send(&msg_out).await?;
+    let meta = ConnectionMeta {
+        is_relayed: true, // Adadesk
+        ..meta
+    };
     create_tcp_connection(server, stream, peer_addr, secure, meta).await?;
     Ok(())
 }
