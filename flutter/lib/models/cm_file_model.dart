@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:get/get.dart';
@@ -91,7 +92,7 @@ class CmFileModel {
       job.state = JobState.done;
     } else if (data.cancel || data.error == 'skipped') {
       job.state = JobState.done;
-      job.err = 'skipped';
+      job.err = data.cancel ? 'cancel' : 'skipped';
     } else if (data.error.isNotEmpty) {
       job.state = JobState.error;
       job.err = data.error;
@@ -220,6 +221,9 @@ class CmFileLog {
   int lastTransferredSize = 0;
 
   String display() {
+    if (state == JobState.done && err == "cancel") {
+      return AdaStrings.current.transferCancelled; // Adadesk
+    }
     if (state == JobState.done && err == "skipped") {
       return translate("Skipped");
     }

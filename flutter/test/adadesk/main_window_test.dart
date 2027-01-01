@@ -1661,6 +1661,21 @@ void main() {
           jsonEncode({'id': 1, 'connId': 52, 'path': 'C:/yeni', 'dir': true})
     });
     expect(gFFI.serverModel.clients.last.unreadChatMessageCount.value, 1);
+    for (final (id, end) in [
+      (2, {'error': 'skipped'}),
+      (3, {'cancel': true})
+    ]) {
+      gFFI.cmFileModel.onFileTransferLog({
+        'transfer': jsonEncode({
+          'connId': 52,
+          'id': id,
+          'dataSource': 'a',
+          'totalSize': 9,
+          'finishedSize': 3,
+          ...end
+        })
+      });
+    }
     // Both names whole, beside each other.
     for (final label in ['Enez1', 'Dosya · Enez1']) {
       final tab = find.text(label).hitTestable().first;
@@ -1682,6 +1697,8 @@ void main() {
     gFFI.serverModel.jumpTo(52);
     await _settle(tester);
     expect(find.textContaining('00:05:0').hitTestable(), findsOneWidget);
+    expect([for (final log in gFFI.cmFileModel.currentJobTable) log.display()],
+        [_tr('Finished'), _tr('Skipped'), 'İptal edildi']);
     await disconnect();
     expect(_bind.calls, ['cmCloseConnection 51', 'cmCloseConnection 52']);
 
