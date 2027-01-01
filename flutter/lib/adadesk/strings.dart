@@ -70,8 +70,12 @@ class AdaStrings {
   /// In a window that was started without installing, beside an installed copy.
   String get statusInstalledRuns =>
       _t('Kurulu sürüm çalışıyor', 'Installed copy is running');
-  String get statusStopped => _t('Servis kapalı', 'Service is off');
-  String get start => _t('Başlat', 'Start');
+
+  /// The user has switched off that others can connect.
+  String get statusStopped => _t('Bağlantıya kapalı', 'Closed to connections');
+  String get turnOn => _t('Aç', 'Turn on');
+  String get nobodyCanConnect => _t('Şu an kimse bu bilgisayara bağlanamaz.',
+      'Nobody can connect to this computer right now.');
 
   /// What "Davet metni" copies. [number] is written in groups of three.
   String invitation(String number) => isTurkish

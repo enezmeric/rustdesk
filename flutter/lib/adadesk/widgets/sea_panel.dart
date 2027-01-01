@@ -156,7 +156,10 @@ class _AdaSeaPanelState extends State<AdaSeaPanel> {
                       child: Semantics(
                         liveRegion: notice != null,
                         child: Text(
-                          notice ?? s.tellThisNumber,
+                          notice ??
+                              (widget.status == AdaStatus.serviceStopped
+                                  ? s.nobodyCanConnect
+                                  : s.tellThisNumber),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: notice == null
@@ -377,7 +380,7 @@ class _StatusPill extends StatelessWidget {
       if (status == AdaStatus.serviceStopped && onStart != null) ...[
         const SizedBox(width: 10),
         AdaTextLink(
-          label: s.start,
+          label: s.turnOn,
           onTap: onStart,
           color: Colors.white,
           fontSize: 12.5,

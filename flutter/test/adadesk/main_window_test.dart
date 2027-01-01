@@ -528,8 +528,14 @@ void main() {
     expect(find.byType(VitrinBoxesCard).hitTestable(), findsOneWidget);
     _bind.options['stop-service'] = 'Y';
     await _settle(tester);
-    expect(find.text('Servis kapalı'), findsOneWidget);
-    expect(find.text('Başlat'), findsOneWidget);
+    expect(find.text('Bağlantıya kapalı'), findsOneWidget);
+    expect(
+        find.text('Şu an kimse bu bilgisayara bağlanamaz.'), findsOneWidget);
+    expect(find.text(AdaStrings.tr.tellThisNumber), findsNothing);
+    await tester.tap(find.text('Aç'));
+    await _settle(tester);
+    expect(_bind.options['stop-service'], isNot('Y'));
+    expect(find.text(AdaStrings.tr.tellThisNumber), findsOneWidget);
     await _close(tester);
   });
 
