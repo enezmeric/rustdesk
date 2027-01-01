@@ -1560,15 +1560,69 @@ pub fn replace_files(path: &str) -> ResultType<()> {
         &installed_exe,
         || end_processes_in(path),
     )?;
-    // What a program still uses. The service tries it too when it starts, but it may be off.
+    remove_old_files(path);
+    Ok(())
+}
+
+/// What a program still uses goes with the next start of Windows. The service tries it too when it
+/// starts, but it may be off.
+fn remove_old_files(path: &Path) {
     for file in crate::adadesk::replace::remove_old(path) {
         let file = wide_string(&file.to_string_lossy());
         unsafe { MoveFileExW(file.as_ptr(), null_mut(), MOVEFILE_DELAY_UNTIL_REBOOT) };
     }
-    Ok(())
 }
 
-/// Ends the programs that were started from `folder` itself, not those from a folder in it, and waits
+/// Adadesk: for the installed program when it starts: if the computer went off in the middle of an
+/// update, the old files go back (`adadesk::replace`). Returns whether the files are others now than
+/// those this process was started from.
+///
+/// The service has the rights for it, and does it before it starts anything else. Without the service
+/// the main window asks for them.
+pub fn recover_files(is_service: bool) -> bool {
+    use crate::adadesk::replace;
+    /// Windows asks the user meanwhile.
+    const PATIENCE: Duration = Duration::from_secs(60);
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let Some(path) = exe.parent() else {
+        return false;
+    };
+    let installed_exe = format!("{}.exe", crate::get_app_name());
+    let is_needed = || replace::can_go_back(path, &installed_exe);
+    let wait = || {
+        let started = Instant::now();
+        while is_needed() && started.elapsed() < PATIENCE {
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        !is_needed()
+    };
+    if !is_needed() {
+        return false;
+    }
+    if replace::is_in_progress(path) {
+        return !is_service && wait();
+    }
+    log::warn!("An update was interrupted, the old files go back");
+    match replace::recover(path, &installed_exe) {
+        Ok(_) => {
+            remove_old_files(path);
+            true
+        }
+        Err(err) => {
+            log::error!("The old files could not be put back: {err}");
+            // A running service has tried it already.
+            !is_service
+                && !is_elevated(None).unwrap_or(true)
+                && !is_self_service_running()
+                && elevate("--recover-files").unwrap_or(false)
+                && wait()
+        }
+    }
+}
+
+/// Ends our programs that were started from `folder` itself, not those from a folder in it, and waits
 /// until they are gone. Also one that hangs while it is ending: taskkill says that it is not running.
 fn end_processes_in(folder: &Path) {
     const PATIENCE: Duration = Duration::from_secs(10);

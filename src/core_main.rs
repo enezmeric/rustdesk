@@ -206,6 +206,20 @@ pub fn core_main() -> Option<CoreMainAction> {
     }
     hbb_common::init_log(false, &log_name);
 
+    // Adadesk: before anything else runs from files that are half old and half new.
+    #[cfg(windows)]
+    {
+        let is_service = args.first().is_some_and(|arg| arg == "--service");
+        let is_window = args.is_empty() && !_is_elevate && !_is_run_as_system;
+        if (is_service || is_window)
+            && crate::platform::recover_files(is_service)
+            && is_window
+            && crate::run_me(Vec::<&str>::new()).is_ok()
+        {
+            return None;
+        }
+    }
+
     // linux uni (url) go here.
     #[cfg(all(target_os = "linux", feature = "flutter"))]
     if args.len() > 0 && args[0].starts_with(&crate::get_uri_prefix()) {
@@ -318,6 +332,10 @@ pub fn core_main() -> Option<CoreMainAction> {
                     .duration(Duration::Short)
                     .show()
                     .ok();
+                return None;
+            } else if args[0] == "--recover-files" {
+                // Adadesk: the main window has asked for the rights, and waits for it.
+                platform::recover_files(false);
                 return None;
             } else if args[0] == "--replace-files" {
                 // Adadesk: a step of the script of an installation or an update.
