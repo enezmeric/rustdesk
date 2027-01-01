@@ -977,7 +977,9 @@ class _CmControlPanel extends StatelessWidget {
   }
 
   void handleDisconnect() {
-    bind.cmCloseConnection(connId: client.id);
+    for (final c in gFFI.serverModel.endingWith(client)) {
+      bind.cmCloseConnection(connId: c.id);
+    }
   }
 
   void handleAccept(BuildContext context) {

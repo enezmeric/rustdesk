@@ -1604,6 +1604,60 @@ void main() {
     }
   });
 
+  testWidgets('files of a session stay behind, and end with it',
+      (tester) async {
+    desktopType = DesktopType.cm;
+    addTearDown(() => desktopType = null);
+    await _pump(tester, const Size(300, 490), Brightness.light,
+        home: const DesktopServerPage());
+    final tabs = gFFI.serverModel.tabController.state.value;
+    await _connection(tester, 51, authorized: true);
+    await _connection(tester, 52, authorized: true, file: true);
+    expect(tabs.tabs, hasLength(2));
+    expect(tabs.selectedTabInfo.key, '51');
+    expect(find.text('İpek Şahin bağlı'), findsOneWidget);
+    expect(find.text(_tr('Chat')), findsOneWidget);
+    // What happens in the tab that nobody has seen yet is listed all the same.
+    gFFI.cmFileModel.onFileTransferLog({
+      'create_dir': jsonEncode(
+          {'id': 1, 'connId': 52, 'path': 'C:/yeni', 'dir': true})
+    });
+    expect(gFFI.serverModel.clients.last.unreadChatMessageCount.value, 1);
+    gFFI.serverModel.clients.last.unreadChatMessageCount.value = 0;
+
+    Future<void> disconnect() async {
+      _bind.calls.clear();
+      await tester.tap(find.text(_tr('Disconnect')).hitTestable());
+      await _settle(tester);
+    }
+
+    gFFI.serverModel.jumpTo(52);
+    await _settle(tester);
+    await disconnect();
+    expect(_bind.calls, ['cmCloseConnection 51', 'cmCloseConnection 52']);
+
+    // One that has to be accepted comes to the front; refusing it ends nothing
+    // else.
+    await _connection(tester, 53, file: true);
+    expect(tabs.selectedTabInfo.key, '53');
+    _bind.calls.clear();
+    await tester.tap(find.text('Reddet').hitTestable());
+    await _settle(tester);
+    expect(_bind.calls, ['cmCloseConnection 53']);
+    await _disconnected(tester, 53);
+
+    // Files without the screen: only themselves.
+    await _disconnected(tester, 51);
+    await _disconnected(tester, 52);
+    await _connection(tester, 54, authorized: true, file: true);
+    expect(tabs.selectedTabInfo.key, '54');
+    await disconnect();
+    expect(_bind.calls, ['cmCloseConnection 54']);
+    await _disconnected(tester, 54);
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
   testWidgets('files have ended, the screen goes on', (tester) async {
     desktopType = DesktopType.cm;
     addTearDown(() => desktopType = null);
@@ -1613,7 +1667,8 @@ void main() {
     await _connection(tester, 42, authorized: true, name: 'Ofis');
     await _connection(tester, 43, authorized: true, file: true);
     final tabs = gFFI.serverModel.tabController.state.value;
-    expect(tabs.selectedTabInfo.key, '43');
+    gFFI.serverModel.jumpTo(43);
+    await _settle(tester);
     _windowCalls.clear();
     gFFI.serverModel.onClientRemove({'id': '43', 'close': 'false'});
     // At once in front, the other tab a moment later.

@@ -18,13 +18,15 @@ class CmFileModel {
   CmFileModel(this.parent);
 
   void updateCurrentClientId(int id) {
-    if (_jobTables[id] == null) {
-      _jobTables[id] = RxList<CmFileLog>();
-    }
+    final jobTable = _jobTableOf(id);
     Future.delayed(Duration.zero, () {
-      currentJobTable.value = _jobTables[id]!;
+      currentJobTable.value = jobTable;
     });
   }
+
+  // Adadesk: a tab that was not in front yet has a list too.
+  RxList<CmFileLog> _jobTableOf(int id) =>
+      _jobTables[id] ??= RxList<CmFileLog>();
 
   onFileTransferLog(Map<String, dynamic> evt) {
     if (evt['transfer'] != null) {
@@ -61,11 +63,7 @@ class CmFileModel {
 
   _dealOneJob(dynamic l, bool calcSpeed) {
     final data = TransferJobSerdeData.fromJson(l);
-    var jobTable = _jobTables[data.connId];
-    if (jobTable == null) {
-      debugPrint("jobTable should not be null");
-      return;
-    }
+    final jobTable = _jobTableOf(data.connId);
     CmFileLog? job = jobTable.firstWhereOrNull((e) => e.id == data.id);
     if (job == null) {
       job = CmFileLog();
@@ -111,11 +109,7 @@ class CmFileModel {
       FileActionLog data = FileActionLog.fromJson(d);
       Client? client =
           gFFI.serverModel.clients.firstWhereOrNull((e) => e.id == data.connId);
-      var jobTable = _jobTables[data.connId];
-      if (jobTable == null) {
-        debugPrint("jobTable should not be null");
-        return;
-      }
+      final jobTable = _jobTableOf(data.connId);
       int removeUnreadCount = 0;
       if (data.dir) {
         bool isChild(String parent, String child) {
@@ -162,11 +156,7 @@ class CmFileModel {
     try {
       dynamic d = jsonDecode(log);
       FileActionLog data = FileActionLog.fromJson(d);
-      var jobTable = _jobTables[data.connId];
-      if (jobTable == null) {
-        debugPrint("jobTable should not be null");
-        return;
-      }
+      final jobTable = _jobTableOf(data.connId);
       jobTable.add(CmFileLog()
         ..id = data.id
         ..fileName = data.path
@@ -183,11 +173,7 @@ class CmFileModel {
     try {
       dynamic d = jsonDecode(log);
       FileRenamenLog data = FileRenamenLog.fromJson(d);
-      var jobTable = _jobTables[data.connId];
-      if (jobTable == null) {
-        debugPrint("jobTable should not be null");
-        return;
-      }
+      final jobTable = _jobTableOf(data.connId);
       final fileName = '${data.path} -> ${data.newName}';
       jobTable.add(CmFileLog()
         ..id = 0

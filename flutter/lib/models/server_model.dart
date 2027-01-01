@@ -581,19 +581,46 @@ class ServerModel with ChangeNotifier {
     }
   }
 
+  /// Adadesk: the open connections of the person of [client] when one of them is
+  /// of the screen, else none. Files opened from a session belong to it.
+  List<Client> _withScreenOf(Client client) {
+    final all = _clients
+        .where((c) =>
+            c.authorized && !c.disconnected && c.peerId == client.peerId)
+        .toList();
+    return all.any((c) => c.type_() == ClientType.remote) ? all : const [];
+  }
+
+  /// Adadesk: "Disconnect" sends the person away, whichever tab it is in: with
+  /// the screen everything else of theirs ends too. A request is only refused.
+  List<Client> endingWith(Client client) {
+    final all = client.authorized ? _withScreenOf(client) : const <Client>[];
+    return all.contains(client) ? all : [client];
+  }
+
   void _addTab(Client client) {
-    tabController.add(TabInfo(
-        key: client.id.toString(),
-        // Adadesk: as in the page; files are told from the screen.
-        label: client.isFileTransfer
-            ? AdaStrings.current.fileTab(client.name)
-            : AdaStrings.shortName(client.name),
-        closable: false,
-        onTap: () {},
-        page: desktop.buildConnectionCard(client)));
+    // Adadesk: files of an open session have been accepted with it, there is
+    // nothing to decide in their tab.
+    final isBehind = desktopType == DesktopType.cm &&
+        client.isFileTransfer &&
+        client.authorized &&
+        _withScreenOf(client).isNotEmpty;
+    tabController.add(
+        TabInfo(
+            key: client.id.toString(),
+            // Adadesk: as in the page; files are told from the screen.
+            label: client.isFileTransfer
+                ? AdaStrings.current.fileTab(client.name)
+                : AdaStrings.shortName(client.name),
+            closable: false,
+            onTap: () {},
+            page: desktop.buildConnectionCard(client)),
+        select: !isBehind);
     Future.delayed(Duration.zero, () async {
       if (!hideCm) windowOnTop(null);
     });
+    // The chat stays with the screen.
+    if (isBehind) return;
     // Adadesk: the window stays in sight while somebody is connected.
     parent.target?.chatModel
         .updateConnIdOfKey(MessageKey(client.peerId, client.id));
