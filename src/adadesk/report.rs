@@ -138,11 +138,11 @@ fn keep(events: Receiver<Event>) {
         let mut journal = journal();
         let is_new = match event {
             Ok(Event::Started(connection, since)) => {
-                journal.start(connection, since, now());
+                journal.start(connection, since);
                 true
             }
             Ok(Event::Ended(connection, duration)) => {
-                journal.end(connection, duration, now());
+                journal.end(connection, duration);
                 true
             }
             Err(RecvTimeoutError::Timeout) => false,
@@ -179,7 +179,7 @@ fn save(journal: &mut Journal) {
         log::warn!("Adadesk record: gave up {lost} connections, too old or too many");
     }
     let path = Config::path(JOURNAL_FILE);
-    let text = journal.to_text();
+    let text = journal.to_text(now());
     let result = if text.is_empty() {
         fs::remove_file(path)
     } else {
@@ -273,7 +273,7 @@ impl Reporter {
     fn tell(&mut self, message: &Message) {
         let send = || {
             send("connection", record::CONNECTION_URL, |secret| {
-                Some(message.body(secret))
+                Some(message.body(secret, now()))
             })
         };
         let mut answer = send();
@@ -335,18 +335,21 @@ fn secret() -> Option<&'static str> {
 fn send(
     name: &str,
     url: &str,
-    body: impl FnOnce(&str) -> Option<String>,
+    body: impl Fn(&str) -> Option<String>,
 ) -> (Outcome, Option<Duration>) {
-    let Some(body) = secret().and_then(body) else {
+    // Made for each of the two, the first one may take a while.
+    let body = || secret().and_then(&body);
+    let Some(first) = body() else {
         return (Outcome::Failed, None);
     };
-    let answer = match post(url, &body, TlsType::Rustls, TIMEOUT) {
+    let answer = match post(url, &first, TlsType::Rustls, TIMEOUT) {
         Err(err) if is_offline(&err) => {
             log::info!(
                 "Adadesk record: {}; trying the TLS of Windows",
                 reason(&err)
             );
-            post(url, &body, TlsType::NativeTls, WINDOWS_TLS_TIMEOUT)
+            let second = body().unwrap_or(first);
+            post(url, &second, TlsType::NativeTls, WINDOWS_TLS_TIMEOUT)
         }
         result => result,
     };
