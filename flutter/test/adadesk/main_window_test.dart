@@ -109,7 +109,8 @@ class _Bind implements RustdeskImpl {
       'mainStoreFav',
       'mainRemovePeer',
       'setLocalFlutterOption',
-      'sessionToggleOption'
+      'sessionToggleOption',
+      'sessionReconnect'
     }.contains(name)) {
       calls.add('$name ${args.values.whereType<Object>().join(' ')}');
     }
@@ -1832,6 +1833,50 @@ void main() {
     // The names of the tabs.
     expect(getDesktopTabLabel('537928826', ''), '537 928 826');
     expect(getDesktopTabLabel('537928826', 'Ofis'), 'Ofis');
+  });
+
+  testWidgets('a connection that fails can be tried again', (tester) async {
+    desktopType = DesktopType.remote;
+    addTearDown(() => desktopType = null);
+    final boundary = await _pump(
+        tester, const Size(1000, 640), Brightness.light,
+        home: const Scaffold());
+    final session = gFFI.sessionId;
+    Future<void> message(String text) async {
+      gFFI.ffiModel.handleMsgBox({
+        'type': 'error',
+        'title': 'Connection Error',
+        'text': text,
+        'link': '',
+        'hasRetry': ''
+      }, session, '123456789');
+      await _settle(tester);
+    }
+
+    final retry = find.text(_tr('Retry'));
+    expect(_tr('Retry'), 'Tekrar dene');
+    await message('Remote desktop is offline');
+    expect(find.text(_tr('OK')), findsOneWidget);
+    await _save(tester, boundary, 'gercek-tekrar-dene');
+    _bind.calls.clear();
+    await tester.tap(retry);
+    await _settle(tester);
+    expect(_bind.calls, ['sessionReconnect $session false']);
+    expect(retry, findsNothing);
+
+    for (final text in ['ID does not exist', 'Closed manually by the peer']) {
+      await message(text);
+      expect(find.text(_tr('OK')), findsOneWidget, reason: text);
+      expect(retry, findsNothing, reason: text);
+    }
+    gFFI.ffiModel.pi.isSet.value = true;
+    await message('Closed manually by the peer');
+    expect(find.text('Bağlantı sona erdi'), findsOneWidget);
+    expect(retry, findsNothing);
+    gFFI.ffiModel.pi.isSet.value = false;
+
+    gFFI.dialogManager.dismissAll();
+    await _settle(tester);
   });
 
   testWidgets('toolbar of a session', (tester) async {

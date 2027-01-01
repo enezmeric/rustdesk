@@ -1100,11 +1100,21 @@ void msgBox(SessionID sessionId, String type, String title, String text,
   }
   if (reconnect != null &&
       title == "Connection Error" &&
+      reconnectTimeout == null) {
+    // Adadesk: only when asked for.
+    buttons.insert(
+        0,
+        dialogButton('Retry',
+            onPressed: () => reconnect(dialogManager, sessionId, false),
+            isOutline: true));
+  }
+  if (reconnect != null &&
+      title == "Connection Error" &&
       reconnectTimeout != null) {
     // `enabled` is used to disable the dialog button once the button is clicked.
     final enabled = true.obs;
     final button = Obx(() => _CountDownButton(
-          text: 'Reconnect',
+          text: isDesktop ? 'Retry' : 'Reconnect', // Adadesk
           second: reconnectTimeout,
           onPressed: enabled.isTrue
               ? () {

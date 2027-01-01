@@ -978,12 +978,13 @@ class FfiModel with ChangeNotifier {
         hasRetry = shouldAutoRetryOnOffline(type, title, text);
       }
       // Adadesk: in plain words; an end by the other side is not an error.
+      final AdaMessage message = (type: type, title: title, text: text);
       final shown = isDesktop
-          ? adaSessionMessage((type: type, title: title, text: text),
-              established: _pi.isSet.isTrue)
-          : (type: type as String, title: title as String, text: text as String);
+          ? adaSessionMessage(message, established: _pi.isSet.isTrue)
+          : message;
       showMsgBox(sessionId, shown.type, shown.title, shown.text, link, hasRetry,
-          dialogManager);
+          dialogManager,
+          canRetry: isDesktop && adaCanRetry(message));
     }
   }
 
@@ -1072,10 +1073,11 @@ class FfiModel with ChangeNotifier {
     }
   }
 
-  /// Show a message box with [type], [title] and [text].
+  /// Show a message box with [type], [title] and [text]. With [hasRetry] it
+  /// connects again by itself, with [canRetry] there is only a button for it.
   showMsgBox(SessionID sessionId, String type, String title, String text,
       String link, bool hasRetry, OverlayDialogManager dialogManager,
-      {bool? hasCancel}) async {
+      {bool? hasCancel, bool canRetry = false}) async {
     final noteAllowed = parent.target != null &&
         allowAskForNoteAtEndOfConnection(parent.target, false) &&
         (title == "Connection Error" || type == "restarting");
@@ -1098,7 +1100,7 @@ class FfiModel with ChangeNotifier {
       }
       msgBox(sessionId, type, title, text, link, dialogManager,
           hasCancel: hasCancel,
-          reconnect: hasRetry ? reconnect : null,
+          reconnect: hasRetry || canRetry ? reconnect : null,
           reconnectTimeout: hasRetry ? _reconnects : null,
           onSubmit: onSubmit);
     }

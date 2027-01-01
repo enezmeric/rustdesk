@@ -25,7 +25,7 @@ void main() {
       ]) {
         final shown = _shown(text);
         expect(shown.text, s.noInternet, reason: text);
-        // So that "Reconnect" stays.
+        // So that "Try again" stays.
         expect(shown.title, _error);
       }
       expect(
@@ -45,6 +45,36 @@ void main() {
     ));
     expect(_shown(closed).text, 'Karşı taraf isteği kabul etmedi.');
     expect(_shown(closed).type, 'error');
+  });
+
+  test('trying again is offered only where it can help', () {
+    bool canRetry(String text, {String type = 'error'}) =>
+        adaCanRetry((type: type, title: _error, text: text));
+    for (final text in [
+      'Remote desktop is offline',
+      'Offline',
+      'Timeout',
+      'Reset by the peer',
+      'Failed to connect to rendezvous server: Please try later',
+      'Failed to connect via relay server: deadline has elapsed',
+      'Failed to make direct connection to remote desktop',
+      'No such host is known. (os error 11001)',
+      'Connection refused (os error 10061)',
+    ]) {
+      expect(canRetry(text), isTrue, reason: text);
+    }
+    for (final text in [
+      'ID does not exist',
+      'Closed manually by the peer',
+      'Closed manually by web console',
+      'Key mismatch',
+      'Incoming only mode',
+      'Connection not allowed',
+      'No permission of file transfer',
+    ]) {
+      expect(canRetry(text), isFalse, reason: text);
+    }
+    expect(canRetry('Timeout', type: 'nocancel-info'), isFalse);
   });
 
   test('every other message stays as it is', () {

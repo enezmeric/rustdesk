@@ -28,6 +28,22 @@ String adaPlainError(String text) {
   return _systemError.hasMatch(text) ? s.noInternet : text;
 }
 
+/// Nobody could be reached, or the way to them is gone.
+final _unreachable = RegExp(
+    r'^(remote desktop is offline|offline|timeout|reset by the peer)$|'
+    'failed to (connect|make direct)|deadline has elapsed|timed out|'
+    'connection (refused|reset|closed)',
+    caseSensitive: false);
+
+/// Whether trying once more can help after [message], as the core tells it. Not
+/// with a wrong number, a refusal or an end by the other side.
+bool adaCanRetry(AdaMessage message) =>
+    message.type == 'error' &&
+    message.title == 'Connection Error' &&
+    (_unreachable.hasMatch(message.text) ||
+        _noNetwork.hasMatch(message.text) ||
+        _systemError.hasMatch(message.text));
+
 /// [established] is whether the other side had let this one in.
 AdaMessage adaSessionMessage(AdaMessage message, {required bool established}) {
   if (message.title != 'Connection Error') return message;
