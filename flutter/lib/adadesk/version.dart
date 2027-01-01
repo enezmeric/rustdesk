@@ -2,4 +2,4 @@
 // The version of RustDesk it is based on is in pubspec.yaml and Cargo.toml.
 // Keep the form of the line below. It is also read by the Windows workflow (name of the exe),
 // src/adadesk.rs, flutter/windows/runner/CMakeLists.txt and libs/portable/build.rs.
-const String kAdadeskVersion = '1.6';
+const String kAdadeskVersion = '1.6.1';
