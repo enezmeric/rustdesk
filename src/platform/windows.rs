@@ -3759,6 +3759,8 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     // There's should be 4 processes running: service, server, tray and main window.
     // But only 2 processes are shown in the tasklist.
     //
+    // Adadesk: `sc config` gives the service of an earlier version its new display name.
+    //
     // Adadesk: `ping` waits two seconds for the files of the processes just killed. The broker runs
     // from the same folder. If a file could not be replaced the service is started all the same, but
     // the script fails, so that it is in the log. The service and the tray learn it from a file, which
@@ -3768,6 +3770,7 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
         "
 chcp 65001
 sc stop {app_name}
+sc config {app_name} DisplayName= \"{service_display_name}\"
 taskkill /F /IM {app_name}.exe{filter}
 taskkill /F /IM {broker_exe}
 ping -n 3 127.0.0.1 > nul
@@ -3785,6 +3788,7 @@ ping -n 3 127.0.0.1 > nul
 if defined ADADESK_NOT_COPIED exit /b 1
     ",
         app_name = app_name,
+        service_display_name = crate::adadesk::SERVICE_DISPLAY_NAME,
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
         copy_exe = copy_exe_again_cmd(&src_exe, &exe, &path)?,
         rename_shortcuts = rename_shortcuts_cmd(&start_menu, &path, is_turkish),
@@ -4203,12 +4207,13 @@ fn get_import_config(exe: &str) -> String {
     format!("
 sc stop {app_name}
 sc delete {app_name}
-sc create {app_name} binpath= \"\\\"{exe}\\\" --import-config \\\"{config_path}\\\"\" start= auto DisplayName= \"{app_name} Service\"
+sc create {app_name} binpath= \"\\\"{exe}\\\" --import-config \\\"{config_path}\\\"\" start= auto DisplayName= \"{display_name}\"
 sc start {app_name}
 sc stop {app_name}
 sc delete {app_name}
 ",
     app_name = crate::get_app_name(),
+    display_name = crate::adadesk::SERVICE_DISPLAY_NAME,
 )
 }
 
@@ -4224,10 +4229,11 @@ if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{ap
     } else {
         let exe = escape_nested_cmd_ampersands(exe);
         format!("
-sc create {app_name} binpath= \"\\\"{exe}\\\" --service\" start= auto DisplayName= \"{app_name} Service\"
+sc create {app_name} binpath= \"\\\"{exe}\\\" --service\" start= auto DisplayName= \"{display_name}\"
 sc start {app_name}
 ",
-    app_name = crate::get_app_name())
+    app_name = crate::get_app_name(),
+    display_name = crate::adadesk::SERVICE_DISPLAY_NAME)
     }
 }
 

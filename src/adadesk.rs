@@ -24,6 +24,10 @@ pub mod upgrade;
 /// the installed copies of earlier versions are found by it.
 pub const DISPLAY_NAME: &str = "AdaDesk";
 
+/// What the list of services and the task manager call the service. Its name stays "Adadesk".
+/// `flutter/windows/runner/service_control.h` has the same.
+pub const SERVICE_DISPLAY_NAME: &str = "AdaDesk Service";
+
 /// RustDesk's releases must never replace Adadesk. A constant, not an option: an edited config
 /// file cannot turn it on.
 /// Our own updates are in `update.rs`.
@@ -139,6 +143,13 @@ mod tests {
             .contains(&format!("const String kAdaDisplayName = '{DISPLAY_NAME}';")));
         // Windows and its file system take the two for the same name.
         assert!(DISPLAY_NAME.eq_ignore_ascii_case(&crate::get_app_name()));
+    }
+
+    #[test]
+    fn test_service_display_name() {
+        assert_eq!(SERVICE_DISPLAY_NAME, format!("{DISPLAY_NAME} Service"));
+        assert!(include_str!("../flutter/windows/runner/service_control.h")
+            .contains(&format!("L\"{SERVICE_DISPLAY_NAME}\";")));
     }
 
     #[test]
