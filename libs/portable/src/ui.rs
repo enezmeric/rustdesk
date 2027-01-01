@@ -3,10 +3,10 @@ use nwg::NativeUi;
 use std::cell::RefCell;
 
 const GIF_DATA: &[u8] = include_bytes!("./res/spin.gif");
-const LABEL_DATA: &[u8] = include_bytes!("./res/label.png");
-const GIF_SIZE: i32 = 32;
-const BG_COLOR: [u8; 3] = [90, 90, 120];
-const BORDER_COLOR: [u8; 3] = [40, 40, 40];
+// Adadesk: the picture is the whole window, on the background of the main one.
+const GIF_SIZE: i32 = 160;
+const BG_COLOR: [u8; 3] = [247, 244, 236];
+const BORDER_COLOR: [u8; 3] = [217, 224, 228];
 const GIF_DELAY: u64 = 30;
 
 #[derive(Default)]
@@ -16,7 +16,6 @@ pub struct BasicApp {
     border_image: nwg::ImageFrame,
     bg_image: nwg::ImageFrame,
     gif_image: nwg::ImageFrame,
-    label_image: nwg::ImageFrame,
 
     border_layout: nwg::GridLayout,
     bg_layout: nwg::GridLayout,
@@ -68,7 +67,7 @@ impl BasicApp {
 
 mod basic_app_ui {
     use super::*;
-    use native_windows_gui::{self as nwg, Bitmap};
+    use native_windows_gui as nwg;
     use nwg::{Event, GridLayoutItem};
     use std::cell::RefCell;
     use std::ops::Deref;
@@ -82,8 +81,8 @@ mod basic_app_ui {
     impl nwg::NativeUi<BasicAppUi> for BasicApp {
         fn build_ui(mut data: BasicApp) -> Result<BasicAppUi, nwg::NwgError> {
             data.decoder = nwg::ImageDecoder::new()?;
-            let col_cnt: i32 = 7;
-            let row_cnt: i32 = 3;
+            let col_cnt: i32 = 1;
+            let row_cnt: i32 = 1;
             let border_width: i32 = 1;
             let window_size = (
                 GIF_SIZE * col_cnt + 2 * border_width,
@@ -114,12 +113,6 @@ mod basic_app_ui {
                 .size((GIF_SIZE, GIF_SIZE))
                 .background_color(Some(BG_COLOR))
                 .build(&mut data.gif_image)?;
-
-            nwg::ImageFrame::builder()
-                .parent(&data.bg_image)
-                .background_color(Some(BG_COLOR))
-                .bitmap(Some(&Bitmap::from_bin(LABEL_DATA)?))
-                .build(&mut data.label_image)?;
 
             nwg::AnimationTimer::builder()
                 .parent(&data.window)
@@ -162,8 +155,7 @@ mod basic_app_ui {
                 .margin([0, 0, 0, 0])
                 .max_column(Some(col_cnt as _))
                 .max_row(Some(row_cnt as _))
-                .child_item(GridLayoutItem::new(&ui.gif_image, 2, 1, 1, 1))
-                .child_item(GridLayoutItem::new(&ui.label_image, 3, 1, 3, 1))
+                .child_item(GridLayoutItem::new(&ui.gif_image, 0, 0, 1, 1))
                 .build(&ui.inner_layout)?;
 
             // Events
