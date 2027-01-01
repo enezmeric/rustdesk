@@ -63,6 +63,8 @@ class _Bind implements RustdeskImpl {
   bool canElevate = false;
   bool isInstalled = false;
   bool isLowerVersion = false;
+  bool has2fa = false;
+  bool sharesRdp = false;
 
   /// Whether a service, or this process in its place, answers.
   bool isSynced = true;
@@ -146,6 +148,10 @@ class _Bind implements RustdeskImpl {
         return Future<String?>.value();
       case 'cmGetClickTime':
         return Future.value(0.0);
+      case 'mainHasValid2FaSync':
+        return has2fa;
+      case 'mainIsShareRdp':
+        return sharesRdp;
       case 'cmCanElevate':
         return canElevate;
       case 'mainIsInstalled':
@@ -1121,6 +1127,61 @@ void main() {
       await _settle(tester);
       expectAll(advancedGeneral, findsNothing);
       expect(find.text(_tr('Network')), findsNothing);
+      await _close(tester);
+    }
+  });
+
+  testWidgets('an advanced security setting in use is never hidden',
+      (tester) async {
+    final rdp = find.text(_tr('Enable RDP session sharing'),
+        skipOffstage: false);
+    final direct = find.text(_tr('Enable direct IP access'));
+    final all = [
+      rdp,
+      direct,
+      find.text(_tr('Use IP Whitelisting')),
+      find.text(_tr('Use ID whitelisting')),
+      find.text('2FA'),
+    ];
+    void reset() {
+      _bind
+        ..has2fa = false
+        ..sharesRdp = false;
+      for (final key in [
+        kOptionDirectServer,
+        kOptionWhitelist,
+        kOptionIdWhitelist
+      ]) {
+        _bind.options.remove(key);
+      }
+    }
+
+    addTearDown(reset);
+    for (final (i, turnOn) in [
+      () => _bind.sharesRdp = true,
+      () => _bind.options[kOptionDirectServer] = 'Y',
+      () => _bind.options[kOptionWhitelist] = '10.0.0.1',
+      () => _bind.options[kOptionIdWhitelist] = '148302577',
+      () => _bind.has2fa = true,
+    ].indexed) {
+      reset();
+      turnOn();
+      await _pump(tester, const Size(800, 1900), Brightness.light);
+      await tester.tap(find.byTooltip('Ayarlar').first);
+      await _settle(tester);
+      await tester.tap(find.text(_tr('Security')).first);
+      await _settle(tester);
+      for (final (j, setting) in all.indexed) {
+        expect(setting, i == j ? findsOneWidget : findsNothing,
+            reason: '$i $j');
+      }
+      if (i == 1) {
+        // It can be turned on again where it was turned off.
+        await tester.tap(direct);
+        await _settle(tester);
+        expect(_bind.options[kOptionDirectServer], isNot('Y'));
+        expect(direct, findsOneWidget);
+      }
       await _close(tester);
     }
   });

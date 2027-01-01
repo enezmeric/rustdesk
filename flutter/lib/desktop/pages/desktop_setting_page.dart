@@ -1124,10 +1124,20 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   bool locked = bind.mainIsInstalled();
   final scrollController = ScrollController();
 
+  /// Adadesk: the advanced settings that were in use since the page was opened.
+  /// They do not go away under the hand that turns them off.
+  final _seenInUse = <String>{};
+
+  /// Adadesk: whether an advanced setting is on the page. What is in use is
+  /// always shown, see adadesk/advanced_settings.dart.
+  bool isSettingShown(String key, bool isInUse) {
+    if (isInUse) _seenInUse.add(key);
+    return AdaAdvancedSettings.instance.isShown || _seenInUse.contains(key);
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final advanced = AdaAdvancedSettings.instance.isShown; // Adadesk
     return SingleChildScrollView(
         controller: scrollController,
         child: Column(
@@ -1146,7 +1156,8 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                   value: gFFI.serverModel,
                   child: Consumer<ServerModel>(
                     builder: (context, model, child) =>
-                        advanced || model.approveMode != 'click'
+                        isSettingShown('2fa', bind.mainHasValid2FaSync()) ||
+                                model.approveMode != 'click'
                             ? _Card(title: '2FA', children: [tfa()])
                             : const Offstage(),
                   ),
@@ -1568,14 +1579,19 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
 
   Widget more(BuildContext context) {
     bool enabled = !locked;
-    final advanced = AdaAdvancedSettings.instance.isShown; // Adadesk
     return _Card(title: 'Security', children: [
-      if (advanced) shareRdp(context, enabled),
+      if (isSettingShown('rdp', bind.mainIsShareRdp()))
+        shareRdp(context, enabled),
       _OptionCheckBox(context, 'Deny LAN discovery', 'enable-lan-discovery',
           reverse: true, enabled: enabled),
-      if (advanced) ...directIp(context),
-      if (advanced) whitelist(),
-      if (advanced) idWhitelist(),
+      if (isSettingShown(
+          kOptionDirectServer,
+          option2bool(kOptionDirectServer,
+              bind.mainGetOptionSync(key: kOptionDirectServer))))
+        ...directIp(context),
+      if (isSettingShown(kOptionWhitelist, whitelistNotEmpty())) whitelist(),
+      if (isSettingShown(kOptionIdWhitelist, idWhitelistNotEmpty()))
+        idWhitelist(),
       ...autoDisconnect(context),
       _OptionCheckBox(context, 'keep-awake-during-incoming-sessions-label',
           kOptionKeepAwakeDuringIncomingSessions,

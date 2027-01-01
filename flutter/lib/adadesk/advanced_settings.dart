@@ -1,5 +1,6 @@
 // Whether the settings show what most people never need. It changes only what is
-// seen: a hidden setting keeps its value and goes on working.
+// seen: a hidden setting keeps its value. Those of the security page that are in
+// use are never hidden.
 
 import 'package:flutter/foundation.dart';
 
