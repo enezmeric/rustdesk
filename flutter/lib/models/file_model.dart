@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/adadesk/files.dart';
+import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/utils/download_paths.dart';
@@ -1895,6 +1896,10 @@ class JobProgress {
   }
 
   String getStatus() {
+    // Adadesk: how many were done is not known then.
+    if (state == JobState.done && err == "cancel") {
+      return AdaStrings.current.transferCancelled;
+    }
     int handledFileCount = recvJobRes ? fileNum + 1 : fileNum;
     if (handledFileCount >= fileCount) {
       handledFileCount = fileCount;

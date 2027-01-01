@@ -324,6 +324,9 @@ class AdaStrings {
   String get showAdvancedSettings =>
       _t('Gelişmiş ayarları göster', 'Show advanced settings');
 
+  // File transfer
+  String get transferCancelled => _t('İptal edildi', 'Cancelled');
+
   // Toolbar of a session
   String get sendFile => _t('Dosya gönder', 'Send file');
   String get menu => _t('Menü', 'Menu');

@@ -2149,6 +2149,8 @@ void main() {
       ..fileCount = 1
       ..totalSize = 16;
     expect(job.getStatus(), 'Tamamlandı, 1/1 dosya, 16 B');
+    job.err = 'cancel';
+    expect(job.getStatus(), 'İptal edildi');
     await _close(tester);
   });
 
