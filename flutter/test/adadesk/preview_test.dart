@@ -235,23 +235,14 @@ class _Home extends StatelessWidget {
                   ? (_) => VitrinPanelCard(
                       panel: panel!, images: _images, onOpen: _open)
                   : null,
-          boxes: panel == null || panel.boxes.isEmpty
-              ? null
-              : (_) => VitrinBoxesCard(
-                  panel: panel,
-                  brand: brand,
-                  images: _images,
-                  choiceOf: (_) => '',
-                  onChoice: (_, __) {},
-                  onOpen: _open),
-          smallCard: panel == null || !panel.hasSummary
-              ? null
-              : (_, compact) => VitrinSmallCard(
-                  panel: panel,
-                  brand: brand,
-                  images: _images,
-                  onOpen: _open,
-                  compact: compact),
+          cards: (isWide) => vitrinCards(
+              panel: panel,
+              isWide: isWide,
+              brand: brand,
+              images: _images,
+              choiceOf: (_) => '',
+              onChoice: (_, __) {},
+              onOpen: _open),
         ),
       ),
     ]);
@@ -586,8 +577,7 @@ void main() {
           const _Home(showInstall: true, showPassword: true),
           brightness: brightness);
       expect(hidden(), 0);
-      final card =
-          find.byWidgetPredicate((w) => w is VitrinSmallCard && w.compact);
+      final card = find.byType(VitrinBoxesCard).hitTestable();
       expect(tester.getBottomLeft(card).dy, lessThanOrEqualTo(560 - 16));
     }
     // Lower than the window may become.
@@ -620,13 +610,12 @@ void main() {
         brightness: Brightness.dark);
     expect(find.byType(VitrinPanelCard), findsNothing);
     expect(find.byType(VitrinBoxesCard), findsNothing);
-    expect(find.byType(VitrinSmallCard), findsNothing);
     expect(find.byType(KktcMark), findsNothing);
   });
 
   testWidgets('boxes and password row', (tester) async {
-    await _shoot(tester, 'ana-parola-1180x740', normal,
-        const _Home(showPassword: true));
+    await _shoot(
+        tester, 'ana-parola-1180x740', normal, const _Home(showPassword: true));
   });
 
   testWidgets('session end', (tester) async {
@@ -795,7 +784,7 @@ void main() {
     });
     await _shoot(tester, 'ek-vitrin-yalniz-resim-800', const Size(800, 560),
         _Home(vitrin: alone));
-    expect(find.byType(VitrinSmallCard), findsNothing);
+    expect(find.byType(VitrinBoxesCard), findsNothing);
     await _shoot(
         tester,
         'ek-vitrin-yalniz-resim-sonu',
@@ -926,16 +915,9 @@ void main() {
       expect(
           find.byType(VitrinPanelCard), wide ? findsOneWidget : findsNothing);
       expect(find.byType(VitrinBannerCard), findsNothing);
-      expect(find.byType(VitrinBoxesCard), findsOneWidget);
-      if (wide) {
-        expect(find.byType(VitrinBoxesCard).hitTestable(), findsOneWidget);
-      }
-      // Both sizes are laid out, one is shown.
-      expect(
-          find.byType(VitrinSmallCard), wide ? findsNothing : findsNWidgets(2));
-      if (wide) {
-        expect(find.byType(VitrinSmallCard).hitTestable(), findsNothing);
-      }
+      // Every size is laid out, one is shown.
+      expect(find.byType(VitrinBoxesCard), findsNWidgets(wide ? 2 : 5));
+      expect(find.byType(VitrinBoxesCard).hitTestable(), findsOneWidget);
       expect(tester.getSize(find.byType(AdaSeaPanel)).width,
           width < 900 ? 260 : 300);
     }

@@ -1,6 +1,6 @@
-// The places of the vitrin in the main window: the panel at the right, its
-// boxes at the bottom left, and the small card that stands for the panel in a
-// narrow window. The banner has no place there at present; the end of a session
+// The places of the vitrin in the main window: the panel at the right and its
+// boxes at the bottom left; in a narrow window the card of the boxes stands for
+// the panel too. The banner has no place there at present; the end of a session
 // still shows one. What stands in them, texts included, comes from the server.
 
 import 'dart:async';
@@ -183,8 +183,45 @@ class VitrinPanelCard extends StatelessWidget {
   }
 }
 
-/// The boxes of the panel (rates, fuel, weather) at the bottom of the left
-/// column. To be built only when there are any.
+/// The card at the bottom of the left column, from the largest to the smallest
+/// one; the column shows the first that fits. Empty without anything to show.
+/// In a wide window the lists have the panel for themselves.
+List<Widget> vitrinCards({
+  required VitrinPanel? panel,
+  required bool isWide,
+  VitrinBrand? brand,
+  required VitrinImages images,
+  required String Function(String box) choiceOf,
+  required void Function(String box, String option) onChoice,
+  AdaOpenUrl onOpen = _openDefault,
+}) {
+  final hasBoxes = panel != null && panel.boxes.isNotEmpty;
+  if (panel == null || !hasBoxes && (isWide || !panel.hasSummary)) {
+    return const [];
+  }
+  return [
+    for (final (rows, bare) in [
+      if (!isWide && panel.hasSummary) ...const [
+        (4, false),
+        (2, false),
+        (1, false),
+      ],
+      if (hasBoxes) ...const [(0, false), (0, true)],
+    ])
+      VitrinBoxesCard(
+          panel: panel,
+          brand: brand,
+          images: images,
+          choiceOf: choiceOf,
+          onChoice: onChoice,
+          onOpen: onOpen,
+          rows: rows,
+          bare: bare),
+  ];
+}
+
+/// The boxes of the panel (rates, fuel, weather) and, in a narrow window, the
+/// first [rows] of its lists under them.
 class VitrinBoxesCard extends StatelessWidget {
   const VitrinBoxesCard({
     Key? key,
@@ -194,6 +231,8 @@ class VitrinBoxesCard extends StatelessWidget {
     required this.choiceOf,
     required this.onChoice,
     this.onOpen = _openDefault,
+    this.rows = 0,
+    this.bare = false,
   }) : super(key: key);
 
   final VitrinPanel panel;
@@ -204,41 +243,84 @@ class VitrinBoxesCard extends StatelessWidget {
   final String Function(String box) choiceOf;
   final void Function(String box, String option) onChoice;
   final AdaOpenUrl onOpen;
+  final int rows;
+
+  /// Nothing but the boxes, for the lowest window.
+  final bool bare;
 
   @override
   Widget build(BuildContext context) {
-    final button = panel.button;
+    final c = AdaColors.of(context);
+    final button = bare ? null : panel.button;
+    final brand = bare ? null : this.brand;
+    final wanted = _colorOf(button?.color);
+    final hasTitle = brand != null || button != null && rows == 0;
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: AdaColors.of(context).cardDecoration(AdaRadius.card),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (brand != null || button != null) ...[
-          SizedBox(
-            height: 24,
-            child: Row(children: [
-              const SizedBox(width: 2),
-              Expanded(
-                child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: brand == null
-                        ? null
-                        : VitrinBrandLine(
-                            brand: brand!, images: images, fontSize: 14)),
-              ),
-              if (button != null)
-                AdaIconButton(
-                  icon: Icons.open_in_new_rounded,
-                  tooltip: AdaStrings.current.openInBrowser,
-                  onTap: () => onOpen(button.url),
-                  size: 24,
-                  iconSize: 16,
+      decoration: c.cardDecoration(AdaRadius.card),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (hasTitle)
+            SizedBox(
+              height: 24,
+              child: Row(children: [
+                const SizedBox(width: 2),
+                Expanded(
+                  child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: brand == null
+                          ? null
+                          : VitrinBrandLine(
+                              brand: brand, images: images, fontSize: 14)),
                 ),
-            ]),
-          ),
-          const SizedBox(height: 8),
+                // Under the rows there is a link of the same.
+                if (button != null && rows == 0)
+                  AdaIconButton(
+                    icon: Icons.open_in_new_rounded,
+                    tooltip: AdaStrings.current.openInBrowser,
+                    onTap: () => onOpen(button.url),
+                    size: 24,
+                    iconSize: 16,
+                  ),
+              ]),
+            ),
+          if (panel.boxes.isNotEmpty) ...[
+            if (hasTitle) const SizedBox(height: 8),
+            _Boxes([for (final box in panel.boxes) _box(box)]),
+          ],
+          if (rows > 0) ...[
+            if (panel.boxes.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(height: 1, color: c.line),
+              const SizedBox(height: 4),
+            ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  VitrinTitleList(highlights: panel.few(rows), onOpen: onOpen),
+                  if (button != null) ...[
+                    const SizedBox(height: 4),
+                    AdaTextLink(
+                      label: button.label,
+                      onTap: () => onOpen(button.url),
+                      color: wanted != null &&
+                              adaContrast(wanted, c.card) >= kAdaMinContrast
+                          ? wanted
+                          : c.vitrinText,
+                      fontSize: 12.5,
+                      weight: 800,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
-        _Boxes([for (final box in panel.boxes) _box(box)]),
-      ]),
+      ),
     );
   }
 
@@ -1058,7 +1140,7 @@ class _BannerPainter extends CustomPainter {
       old.background != background || old.ring != ring;
 }
 
-/// Titles only: the small card and the tight session end use it.
+/// Titles only: the card of a narrow window and the tight session end use it.
 class VitrinTitleList extends StatelessWidget {
   const VitrinTitleList(
       {Key? key, required this.highlights, this.onOpen = _openDefault})
@@ -1122,64 +1204,6 @@ class VitrinTitleList extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// The panel in short, for a window without room for it.
-class VitrinSmallCard extends StatelessWidget {
-  const VitrinSmallCard({
-    Key? key,
-    required this.panel,
-    this.brand,
-    required this.images,
-    this.onOpen = _openDefault,
-    this.compact = false,
-  }) : super(key: key);
-
-  final VitrinPanel panel;
-  final VitrinBrand? brand;
-  final VitrinImages images;
-
-  /// Two titles, for a low window.
-  final bool compact;
-  final AdaOpenUrl onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AdaColors.of(context);
-    final button = panel.button;
-    final wanted = _colorOf(button?.color);
-    return Container(
-      padding:
-          EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 10 : 16),
-      decoration: c.cardDecoration(AdaRadius.card),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (brand != null) ...[
-            VitrinBrandLine(brand: brand!, images: images, fontSize: 14),
-            SizedBox(height: compact ? 2 : 6),
-          ],
-          VitrinTitleList(
-              highlights: compact ? panel.shortHighlights : panel.highlights,
-              onOpen: onOpen),
-          if (button != null) ...[
-            SizedBox(height: compact ? 2 : 6),
-            AdaTextLink(
-              label: button.label,
-              onTap: () => onOpen(button.url),
-              color: wanted != null &&
-                      adaContrast(wanted, c.card) >= kAdaMinContrast
-                  ? wanted
-                  : c.vitrinText,
-              fontSize: 12.5,
-              weight: 800,
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

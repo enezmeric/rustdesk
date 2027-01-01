@@ -113,22 +113,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               : state.enabled && state.feedController.loading
                   ? (_) => const VitrinPanelSkeleton()
                   : null,
-          boxes: panel != null && panel.boxes.isNotEmpty
-              ? (_) => VitrinBoxesCard(
-                    panel: panel,
-                    brand: vitrin!.brand,
-                    images: images,
-                    choiceOf: state.choiceOf,
-                    onChoice: state.choose,
-                  )
-              : null,
-          smallCard: panel != null && panel.hasSummary
-              ? (_, compact) => VitrinSmallCard(
-                  panel: panel,
-                  brand: vitrin!.brand,
-                  images: images,
-                  compact: compact)
-              : null,
+          cards: (isWide) => vitrinCards(
+            panel: panel,
+            isWide: isWide,
+            brand: vitrin?.brand,
+            images: images,
+            choiceOf: state.choiceOf,
+            onChoice: state.choose,
+          ),
         );
         final ended = _adaSessionEnd.duration;
         final showEnd = ended != null && state.enabled;

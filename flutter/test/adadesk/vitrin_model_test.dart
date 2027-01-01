@@ -251,7 +251,7 @@ void main() {
     expect(boxes.tabs, isEmpty);
     expect(boxes.boxes.length, 1);
     expect(boxes.highlights, isEmpty);
-    expect(boxes.shortHighlights, isEmpty);
+    expect(boxes.few(4), isEmpty);
     expect(boxes.hasSummary, isFalse);
     final button = _panel({
       'sekmeler': empty,
@@ -403,12 +403,12 @@ void main() {
     expect(v.images(sessionEndOnly: true), isEmpty);
     // The short forms are made of the lists only.
     expect(v.panel!.highlights.map((h) => h.item.title), ['A 0', 'A 1', 'B 0']);
-    expect(v.panel!.shortHighlights.map((h) => h.item.title), ['A 0', 'B 0']);
+    expect(v.panel!.few(2).map((h) => h.item.title), ['A 0', 'B 0']);
     expect(v.panel!.hasSummary, isTrue);
     const alone = VitrinPanel(
         tabs: [VitrinTab.picture(name: 'x', image: _image, url: _url)]);
     expect(alone.highlights, isEmpty);
-    expect(alone.shortHighlights, isEmpty);
+    expect(alone.few(4), isEmpty);
     expect(alone.hasSummary, isFalse);
   });
 
@@ -553,7 +553,7 @@ void main() {
   });
 
   test('highlights: two of the first tab and one of the second', () {
-    List<String> titles(List<int> counts, {bool short = false}) {
+    List<String> titles(List<int> counts, {int? few}) {
       final panel = VitrinPanel(tabs: [
         for (final (t, count) in counts.indexed)
           VitrinTab(name: 't$t', strong: t == 1, items: [
@@ -561,7 +561,7 @@ void main() {
               VitrinItem(title: 't$t-$i', url: _url)
           ])
       ]);
-      final list = short ? panel.shortHighlights : panel.highlights;
+      final list = few != null ? panel.few(few) : panel.highlights;
       expect(
           list.every((h) => h.strong == h.item.title.startsWith('t1')), isTrue);
       return list.map((h) => h.item.title).toList();
@@ -572,7 +572,11 @@ void main() {
     expect(titles([5]), ['t0-0', 't0-1', 't0-2']);
     expect(titles([1, 5]), ['t0-0', 't1-0', 't1-1']);
     expect(titles([1]), ['t0-0']);
-    expect(titles([5, 5], short: true), ['t0-0', 't1-0']);
-    expect(titles([5], short: true), ['t0-0', 't0-1']);
+    expect(titles([5, 5], few: 1), ['t0-0']);
+    expect(titles([5, 5], few: 2), ['t0-0', 't1-0']);
+    expect(titles([5, 5, 5], few: 4), ['t0-0', 't0-1', 't1-0', 't1-1']);
+    expect(titles([1, 5], few: 4), ['t0-0', 't1-0', 't1-1', 't1-2']);
+    expect(titles([1, 1], few: 4), ['t0-0', 't1-0']);
+    expect(titles([5], few: 2), ['t0-0', 't0-1']);
   });
 }

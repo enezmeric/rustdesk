@@ -81,7 +81,7 @@ class VitrinPanel {
   final List<VitrinTab> tabs;
   final VitrinButton? button;
 
-  /// For the small card and the end of a session: two of the first tab and one
+  /// For the end of a session: two of the first tab and one
   /// of the second; when one is short the other fills in. Tabs with a picture
   /// have none, so there may be nothing at all.
   List<VitrinHighlight> get highlights {
@@ -96,20 +96,29 @@ class VitrinPanel {
     ];
   }
 
-  /// Whether the small card would have anything but the brand in it.
+  /// Whether there is anything but [boxes] for the card of a narrow window.
   bool get hasSummary => _listTabs.isNotEmpty || button != null;
 
   List<VitrinTab> get _listTabs => tabs.where((t) => t.image == null).toList();
 
-  /// One of each, for when there is only room for two.
-  List<VitrinHighlight> get shortHighlights {
-    final tabs = _listTabs;
-    return tabs.length > 1
-        ? [
-            for (final tab in tabs.take(2))
-              (item: tab.items.first, strong: tab.strong)
-          ]
-        : highlights.take(2).toList();
+  /// [count] entries for the card of a narrow window, by turns from the first
+  /// two lists: news first. When one is short the other fills in.
+  List<VitrinHighlight> few(int count) {
+    final tabs = _listTabs.take(2).toList();
+    final taken = [for (final _ in tabs) 0];
+    for (var i = 0, left = count;
+        left > 0 && i < 2 * count * tabs.length;
+        i++) {
+      final t = i % tabs.length;
+      if (taken[t] == tabs[t].items.length) continue;
+      taken[t]++;
+      left--;
+    }
+    return [
+      for (final (t, tab) in tabs.indexed)
+        for (final item in tab.items.take(taken[t]))
+          (item: item, strong: tab.strong),
+    ];
   }
 }
 

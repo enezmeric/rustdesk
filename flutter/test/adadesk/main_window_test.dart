@@ -463,8 +463,7 @@ void main() {
         if (name != 'window_manager') return null;
         _windowCalls.add(call.method);
         if (call.method == 'setBounds' && call.arguments['width'] != null) {
-          _windowSize =
-              Size(call.arguments['width'], call.arguments['height']);
+          _windowSize = Size(call.arguments['width'], call.arguments['height']);
         }
         return switch (call.method) {
           'isVisible' => _windowVisible,
@@ -505,8 +504,7 @@ void main() {
     expect(find.byType(AdaTitleTab), findsOneWidget);
     expect(
         find.descendant(
-            of: find.byType(AdaSettingsButton),
-            matching: find.text('Ayarlar')),
+            of: find.byType(AdaSettingsButton), matching: find.text('Ayarlar')),
         findsOneWidget);
     expect(tester.getSize(find.byType(AdaSeaPanel)).width, 300);
     expect(find.byType(AdaPasswordRow), findsNothing);
@@ -530,8 +528,7 @@ void main() {
     _bind.options['stop-service'] = 'Y';
     await _settle(tester);
     expect(find.text('Bağlantıya kapalı'), findsOneWidget);
-    expect(
-        find.text('Şu an kimse bu bilgisayara bağlanamaz.'), findsOneWidget);
+    expect(find.text('Şu an kimse bu bilgisayara bağlanamaz.'), findsOneWidget);
     expect(find.text(AdaStrings.tr.tellThisNumber), findsNothing);
     await tester.tap(find.text('Aç'));
     await _settle(tester);
@@ -548,7 +545,7 @@ void main() {
     expect(
         find.text('Bu gece kısa bir bakım var').hitTestable(), findsOneWidget);
     expect(find.text('Duyuru').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('Hava, Lefkoşa'));
+    await tester.tap(find.text('Hava, Lefkoşa').hitTestable());
     await _settle(tester);
     await tester.tap(find.text('İskele'));
     await _settle(tester);
@@ -566,7 +563,7 @@ void main() {
     AdaVitrinState.instance = AdaVitrinState(newFeed: _newFeed);
     await _pump(tester, const Size(1180, 740), Brightness.light);
     expect(find.text('Bu gece kısa bir bakım var').hitTestable(), findsNothing);
-    expect(find.text('Hava, İskele'), findsOneWidget);
+    expect(find.text('Hava, İskele').hitTestable(), findsOneWidget);
     await _close(tester);
 
     // Another notice, and one that cannot be closed.
@@ -609,7 +606,6 @@ void main() {
         expect(find.byType(VitrinPanelSkeleton), findsNothing);
         expect(find.byType(VitrinBannerCard), findsNothing);
         expect(find.byType(VitrinBoxesCard), findsNothing);
-        expect(find.byType(VitrinSmallCard), findsNothing);
         expect(find.textContaining('Eski'), findsNothing);
         expect(find.textContaining('KKTC'), findsNothing);
         await _close(tester);
@@ -661,6 +657,32 @@ void main() {
             'ana-$name-${size.width.round()}x${size.height.round()}');
         await _close(tester);
       }
+    }
+  });
+
+  testWidgets('a narrow window has one card with everything in it',
+      (tester) async {
+    for (final (size, rows) in const [
+      (Size(1024, 768), 4),
+      (Size(960, 640), 2),
+      (Size(800, 560), 0),
+    ]) {
+      final boundary = await _pump(tester, size, Brightness.light);
+      await _loadPeers(tester);
+      expect(tester.takeException(), isNull);
+      final card = find.byType(VitrinBoxesCard).hitTestable();
+      expect(card, findsOneWidget);
+      expect(tester.widget<VitrinBoxesCard>(card).rows, rows, reason: '$size');
+      expect(find.byType(VitrinBrandLine).hitTestable(), findsOneWidget);
+      for (final box in ['Dolar', 'Sterlin', 'Benzin 95', 'Hava, Lefkoşa']) {
+        expect(find.text(box).hitTestable(), findsOneWidget);
+      }
+      expect(find.text('Tümünü gör').hitTestable(),
+          rows > 0 ? findsOneWidget : findsNothing);
+      expect(tester.getRect(card).bottom, lessThanOrEqualTo(size.height - 16));
+      await _save(tester, boundary,
+          'ana-dar-${size.width.round()}x${size.height.round()}');
+      await _close(tester);
     }
   });
 
@@ -819,7 +841,6 @@ void main() {
     expect(find.byType(VitrinPanelCard), findsNothing);
     expect(find.byType(VitrinBannerCard), findsNothing);
     expect(find.byType(VitrinBoxesCard), findsNothing);
-    expect(find.byType(VitrinSmallCard), findsNothing);
     await _close(tester);
   });
 
@@ -1145,8 +1166,8 @@ void main() {
 
   testWidgets('an advanced security setting in use is never hidden',
       (tester) async {
-    final rdp = find.text(_tr('Enable RDP session sharing'),
-        skipOffstage: false);
+    final rdp =
+        find.text(_tr('Enable RDP session sharing'), skipOffstage: false);
     final direct = find.text(_tr('Enable direct IP access'));
     final all = [
       rdp,
@@ -1421,8 +1442,7 @@ void main() {
       await _connection(tester, 1);
       expect(tester.takeException(), isNull);
       expect(
-          find.text(
-              'İpek Şahin (148\u00a0302\u00a0577) '
+          find.text('İpek Şahin (148\u00a0302\u00a0577) '
               'bu bilgisayara bağlanmak istiyor'),
           findsOneWidget);
       expect(find.text(AdaStrings.tr.requestScreen), findsOneWidget);
@@ -1733,7 +1753,8 @@ void main() {
     await check(34, s.requestTunnel, permissions: false);
     // A name cannot push the number away.
     await _connection(tester, 35, name: 'Destek \n\u202e' * 20);
-    expect(find.textContaining('(148\u00a0302\u00a0577) bu bilgisayara'), findsOneWidget);
+    expect(find.textContaining('(148\u00a0302\u00a0577) bu bilgisayara'),
+        findsOneWidget);
     await check(35, s.requestScreen);
 
     // Where the permissions are fixed, the switches do nothing.
