@@ -661,8 +661,9 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
 
 const double buttonBottomMargin = 8;
 
-/// Adadesk: "Disconnect" comes where "Accept" was, so the second click of a
-/// double click must not end what the first one has accepted.
+/// Adadesk: "Disconnect" and "Elevate" come where "Accept" was, so the second
+/// click of a double click must not end or widen what the first one has
+/// accepted.
 ({int id, DateTime time})? _accepted;
 
 bool _wasJustAccepted(int id) =>
@@ -808,7 +809,7 @@ class _CmControlPanel extends StatelessWidget {
             context,
             kind: AdaButtonKind.secondary,
             onClick: () {
-              handleElevate(context);
+              if (!_wasJustAccepted(client.id)) handleElevate(context);
             },
             icon: Icons.security_rounded,
             text: 'Elevate',

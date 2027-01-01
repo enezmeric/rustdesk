@@ -98,6 +98,7 @@ class _Bind implements RustdeskImpl {
       'cmLoginRes',
       'cmCloseConnection',
       'cmSwitchPermission',
+      'cmElevatePortable',
       'mainStoreFav',
       'mainRemovePeer',
       'setLocalFlutterOption',
@@ -1516,9 +1517,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     // The second click of a double click.
-    await tester.tap(find.text(_tr('Disconnect')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    for (final button in ['Disconnect', 'Elevate']) {
+      await tester.tap(find.text(_tr(button)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+    }
     final client = gFFI.serverModel.clients.first
       ..fromSwitch = true
       ..inVoiceCall = true;
@@ -1545,9 +1548,11 @@ void main() {
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 800)));
     _bind.calls.clear();
+    await tester.tap(find.text(_tr('Elevate')));
+    await _settle(tester);
     await tester.tap(find.text(_tr('Disconnect')));
     await _settle(tester);
-    expect(_bind.calls, ['cmCloseConnection 9']);
+    expect(_bind.calls, ['cmElevatePortable 9', 'cmCloseConnection 9']);
     client.disconnected = true;
     await _disconnected(tester, 9);
     await _close(tester);
