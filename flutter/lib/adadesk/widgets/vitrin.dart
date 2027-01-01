@@ -37,6 +37,51 @@ Widget _inset(Widget child) =>
 bool isVitrinPanelReady(VitrinPanel? panel, VitrinImages images) =>
     panel != null && panel.tabs.any((t) => !images.hasFailed(t.image));
 
+/// What stands in the panel: of each list the same number of whole rows, from
+/// two to five. Where not even two fit, the last section gives its place to the
+/// ones before it; the first one stays. [lists] is false for a section that is
+/// one picture.
+@visibleForTesting
+({int sections, int rows, double rowHeight, double pictureHeight})
+    vitrinPanelFit(
+        {required double height,
+        required double rowHeight,
+        required List<bool> lists}) {
+  for (var count = lists.length; count > 0; count--) {
+    final listCount = lists.take(count).where((isList) => isList).length;
+    final pictures = count - listCount;
+    final room = math.max(
+        0.0,
+        height -
+            count * VitrinPanelCard._headerHeight -
+            (count - 1) * VitrinPanelCard._sectionGap);
+    // Beside a picture a list has its two rows, and the picture the rest.
+    final pictureHeight =
+        pictures == 0 ? 0.0 : (room - listCount * 2 * rowHeight) / pictures;
+    final fitting = listCount == 0
+        ? 0
+        : pictures > 0
+            ? 2
+            : room ~/ (listCount * rowHeight);
+    final isEnough = (listCount == 0 || fitting >= 2) &&
+        (pictures == 0 || pictureHeight >= 2 * rowHeight);
+    if (!isEnough && count > 1) continue;
+    final rows = listCount == 0 ? 0 : fitting.clamp(1, 5);
+    return (
+      sections: count,
+      rows: rows,
+      // What is left over goes between the rows, as far as it looks well.
+      rowHeight: rows == 0 || pictures > 0
+          ? rowHeight
+          : (room / (listCount * rows))
+              .floorToDouble()
+              .clamp(rowHeight, rowHeight * 1.3),
+      pictureHeight: math.max(0.0, pictureHeight),
+    );
+  }
+  return (sections: 0, rows: 0, rowHeight: rowHeight, pictureHeight: 0.0);
+}
+
 /// Every list of the server under its name, one below the other. To be built
 /// only when [isVitrinPanelReady].
 class VitrinPanelCard extends StatelessWidget {
@@ -51,41 +96,23 @@ class VitrinPanelCard extends StatelessWidget {
   final VitrinImages images;
   final AdaOpenUrl onOpen;
 
-  /// Two lists of this many fit a maximized window of 1080 px.
-  static const _maxRows = 5;
   static const _headerHeight = 30.0;
+  static const _sectionGap = 10.0;
 
   @override
   Widget build(BuildContext context) {
     final button = panel.button;
     // A tab whose picture cannot be had is left out.
-    final tabs = panel.tabs.where((t) => !images.hasFailed(t.image));
+    final tabs = panel.tabs.where((t) => !images.hasFailed(t.image)).toList();
     return _PanelFrame(children: [
       Expanded(
         child: LayoutBuilder(
+          // What is in it fits; the list only keeps an odd height from being
+          // an error.
           builder: (context, box) => ListView(
             padding: EdgeInsets.zero,
-            children: [
-              for (final (i, tab) in tabs.indexed) ...[
-                if (i > 0) const SizedBox(height: 10),
-                _header(context, tab),
-                if (tab.image != null)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                        maxHeight: math.max(0, box.maxHeight - _headerHeight)),
-                    child:
-                        _TabPicture(tab: tab, images: images, onOpen: onOpen),
-                  )
-                else
-                  for (final item in tab.items.take(_maxRows))
-                    VitrinRow(
-                        item: item,
-                        strong: tab.strong,
-                        imageSize: 46,
-                        dense: true,
-                        onOpen: onOpen),
-              ],
-            ],
+            physics: const NeverScrollableScrollPhysics(),
+            children: _sections(context, tabs, box),
           ),
         ),
       ),
@@ -94,6 +121,37 @@ class VitrinPanelCard extends StatelessWidget {
         _inset(VitrinMainButton(button: button, onOpen: onOpen)),
       ],
     ]);
+  }
+
+  List<Widget> _sections(
+      BuildContext context, List<VitrinTab> tabs, BoxConstraints box) {
+    final fit = vitrinPanelFit(
+      height: box.maxHeight,
+      rowHeight: VitrinRow.denseHeight(context),
+      lists: [for (final tab in tabs) tab.image == null],
+    );
+    return [
+      for (final (i, tab) in tabs.take(fit.sections).indexed) ...[
+        if (i > 0) const SizedBox(height: _sectionGap),
+        _header(context, tab),
+        if (tab.image != null)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: fit.pictureHeight),
+            child: _TabPicture(tab: tab, images: images, onOpen: onOpen),
+          )
+        else
+          for (final item in tab.items.take(fit.rows))
+            SizedBox(
+              height: fit.rowHeight,
+              child: VitrinRow(
+                  item: item,
+                  strong: tab.strong,
+                  imageSize: VitrinRow.denseImage,
+                  dense: true,
+                  onOpen: onOpen),
+            ),
+      ],
+    ];
   }
 
   Widget _header(BuildContext context, VitrinTab tab) {
@@ -263,32 +321,34 @@ class VitrinPanelSkeleton extends StatelessWidget {
       _inset(Container(
           height: 30, alignment: Alignment.centerLeft, child: bar(14, 90, 7))),
       Expanded(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
-            for (var i = 0; i < 5; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                child: Row(children: [
-                  bar(46, 46, AdaRadius.small),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        bar(12, double.infinity, 6),
-                        const SizedBox(height: 7),
-                        bar(12, 130, 6),
-                        const SizedBox(height: 9),
-                        bar(10, 70, 5),
-                      ],
-                    ),
-                  ),
-                ]),
-              ),
-          ],
-        ),
+        child: LayoutBuilder(
+            builder: (context, box) => ListView(
+                  padding: EdgeInsets.zero,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    for (var i = 0; i < math.min(5, box.maxHeight ~/ 64); i++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 7),
+                        child: Row(children: [
+                          bar(46, 46, AdaRadius.small),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                bar(12, double.infinity, 6),
+                                const SizedBox(height: 7),
+                                bar(12, 130, 6),
+                                const SizedBox(height: 9),
+                                bar(10, 70, 5),
+                              ],
+                            ),
+                          ),
+                        ]),
+                      ),
+                  ],
+                )),
       ),
     ]);
   }
@@ -541,6 +601,14 @@ class VitrinRow extends StatelessWidget {
   /// For the long lists of the panel.
   final bool dense;
 
+  static const double denseImage = 46;
+
+  /// The height of a dense one with a title of two lines.
+  static double denseHeight(BuildContext context) {
+    final text = MediaQuery.textScalerOf(context).scale(13) * 1.3;
+    return (10 + math.max(denseImage, 3 * text + 3)).ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AdaColors.of(context);
@@ -562,6 +630,7 @@ class VitrinRow extends StatelessWidget {
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(item.title,
                       maxLines: 2,

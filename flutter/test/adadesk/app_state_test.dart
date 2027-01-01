@@ -127,11 +127,20 @@ void main() {
   });
 
   test('sizes of the main window', () {
-    expect(adaMainWindowSizes(null).size, const Size(1180, 740));
-    expect(
-        adaMainWindowSizes(const Size(1920, 1032)).size, const Size(1180, 740));
+    expect(adaMainWindowSizes(null).size, const Size(1180, 870));
+    for (final (area, size) in const [
+      (Size(1920, 1032), Size(1180, 870)),
+      (Size(1366, 728), Size(1180, 618.8)),
+      // 1920x1080 at 150 %: with the panel.
+      (Size(1280, 672), Size(1180, 571.2)),
+      (Size(1024, 720), Size(870.4, 612)),
+    ]) {
+      final first = adaMainWindowSizes(area).size;
+      expect(first.width, closeTo(size.width, 0.01));
+      expect(first.height, closeTo(size.height, 0.01));
+    }
     final small = adaMainWindowSizes(const Size(911, 480));
-    expect(small.size, const Size(911, 480));
+    expect(small.size, const Size(800, 480));
     expect(small.minimum, const Size(800, 480));
   });
 }

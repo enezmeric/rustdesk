@@ -624,7 +624,13 @@ void main() {
       ('acik', Brightness.light),
       ('koyu', Brightness.dark)
     ]) {
-      for (final size in const [Size(1920, 1080), Size(1280, 720)]) {
+      for (final (size, count) in const [
+        (Size(1920, 1080), 5),
+        (Size(1180, 870), 5),
+        (Size(1280, 720), 3),
+        (Size(1180, 619), 3),
+        (Size(1180, 560), 2),
+      ]) {
         final boundary = await _pump(tester, size, brightness);
         await _loadPeers(tester);
         expect(tester.takeException(), isNull);
@@ -637,22 +643,20 @@ void main() {
             .state<ScrollableState>(
                 find.descendant(of: panel, matching: find.byType(Scrollable)))
             .position;
-        // All ten stand in a maximized window, title bar and taskbar included.
-        if (size.height == 1080) {
-          expect(
-              find.descendant(
-                  of: panel, matching: find.byType(VitrinRow).hitTestable()),
-              findsNWidgets(10));
-          expect(list.maxScrollExtent, 0);
-          final rows = find.descendant(
-              of: panel, matching: find.byType(VitrinRow));
-          expect(
-              tester.getRect(find.byType(VitrinMainButton)).top -
-                  tester.getRect(rows.last).bottom,
-              greaterThan(48));
-        } else {
-          expect(list.maxScrollExtent, greaterThan(0));
-        }
+        // The same number of whole rows in both, and nothing to scroll to.
+        expect(list.maxScrollExtent, 0, reason: '$size');
+        final rows =
+            find.descendant(of: panel, matching: find.byType(VitrinRow));
+        expect(rows, findsNWidgets(2 * count), reason: '$size');
+        final second = tester.getRect(find.text('İlanlar'));
+        expect(tester.getRect(rows.at(count - 1)).bottom,
+            lessThanOrEqualTo(second.top));
+        expect(tester.getRect(rows.at(count)).top,
+            greaterThanOrEqualTo(second.bottom));
+        expect(
+            tester.getRect(rows.last).bottom,
+            lessThanOrEqualTo(
+                tester.getRect(find.byType(VitrinMainButton)).top));
         await _save(tester, boundary,
             'ana-$name-${size.width.round()}x${size.height.round()}');
         await _close(tester);

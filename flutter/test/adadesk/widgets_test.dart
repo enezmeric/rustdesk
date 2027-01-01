@@ -229,6 +229,31 @@ void main() {
     expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
   });
 
+  test('panel: whole rows only, two to five of each list', () {
+    for (var height = 200.0; height < 1200; height += 7) {
+      for (final lists in const [
+        [true],
+        [true, true],
+        [true, true, true],
+        [false],
+        [false, true],
+        [true, false, true],
+      ]) {
+        final fit = vitrinPanelFit(height: height, rowHeight: 64, lists: lists);
+        final shown = lists.take(fit.sections);
+        final listCount = shown.where((isList) => isList).length;
+        final used = fit.sections * 30 +
+            (fit.sections - 1) * 10 +
+            listCount * fit.rows * fit.rowHeight +
+            (fit.sections - listCount) * fit.pictureHeight;
+        expect(used, lessThanOrEqualTo(height + 0.01),
+            reason: '$height $lists');
+        if (listCount > 0) expect(fit.rows, inInclusiveRange(2, 5));
+        expect(fit.rowHeight, inInclusiveRange(64, 64 * 1.3));
+      }
+    }
+  });
+
   testWidgets('one list, no address for all of it; the sign for a video',
       (tester) async {
     const panel = VitrinPanel(tabs: [

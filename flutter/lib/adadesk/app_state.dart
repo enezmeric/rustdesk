@@ -320,17 +320,33 @@ class AdaLocale extends StatelessWidget {
 
 // ---- Window
 
-const Size kAdaMainWindowSize = Size(1180, 740);
+/// High enough for five rows in both lists of the panel.
+const Size kAdaMainWindowSize = Size(1180, 870);
 const Size kAdaMainWindowMinSize = Size(800, 560);
 
-/// First and smallest size of the main window; on a small screen no larger
-/// than [workArea], which is in logical pixels.
+/// First and smallest size of the main window. The first one leaves some of the
+/// [workArea], which is in logical pixels, free around it; only the width may
+/// take more, for the sake of the panel. Neither is larger than it.
 ({Size size, Size minimum}) adaMainWindowSizes(Size? workArea) {
   Size fit(Size size) => workArea == null || workArea.isEmpty
       ? size
       : Size(math.min(size.width, workArea.width),
           math.min(size.height, workArea.height));
-  return (size: fit(kAdaMainWindowSize), minimum: fit(kAdaMainWindowMinSize));
+  final minimum = fit(kAdaMainWindowMinSize);
+  if (workArea == null || workArea.isEmpty) {
+    return (size: kAdaMainWindowSize, minimum: minimum);
+  }
+  final free = workArea * 0.85;
+  final width = workArea.width >= kAdaMainWindowSize.width
+      ? kAdaMainWindowSize.width
+      : free.width;
+  return (
+    size: Size(
+        math.max(minimum.width, width),
+        math.max(
+            minimum.height, math.min(kAdaMainWindowSize.height, free.height))),
+    minimum: minimum
+  );
 }
 
 /// Whether the main window is open and not minimised. Asked, not remembered from
