@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_hbb/adadesk/session_message.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +47,17 @@ void main() {
     ));
     expect(_shown(closed).text, 'Karşı taraf isteği kabul etmedi.');
     expect(_shown(closed).type, 'error');
+    // The files of an accepted session end with it.
+    const withScreen = 'Closed manually with the screen session';
+    expect(File('../src/adadesk/files.rs').readAsStringSync(),
+        contains('"$withScreen"'));
+    expect(_shown(withScreen, established: true), (
+      type: 'nocancel-info',
+      title: 'Bağlantı sona erdi',
+      text: AdaStrings.tr.filesEndedWithScreen
+    ));
+    expect(adaCanRetry((type: 'error', title: _error, text: withScreen)),
+        isFalse);
   });
 
   test('trying again is offered only where it can help', () {

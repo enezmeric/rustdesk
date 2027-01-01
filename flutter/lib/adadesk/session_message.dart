@@ -48,6 +48,14 @@ bool adaCanRetry(AdaMessage message) =>
 AdaMessage adaSessionMessage(AdaMessage message, {required bool established}) {
   if (message.title != 'Connection Error') return message;
   final s = AdaStrings.current;
+  // As in src/adadesk/files.rs.
+  if (message.text == 'Closed manually with the screen session') {
+    return (
+      type: 'nocancel-info',
+      title: s.sessionEnded,
+      text: s.filesEndedWithScreen
+    );
+  }
   if (message.text == 'Closed manually by the peer') {
     return established
         ? (

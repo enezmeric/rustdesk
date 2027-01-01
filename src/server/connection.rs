@@ -4,6 +4,9 @@ use super::login_failure_check::{
     evaluate_os_credential_policy, record_os_credential_failure, FailureScope,
 };
 use super::{input_service::*, *};
+use crate::adadesk::files::{
+    lender_of, lends, Exposed, Lender, Live, Loan, Request, ENDED_WITH_SCREEN,
+};
 #[cfg(feature = "unix-file-copy-paste")]
 use crate::clipboard::try_empty_clipboard_files;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -40,7 +43,7 @@ use hbb_common::{
     sleep, timeout,
     tokio::{
         net::TcpStream,
-        sync::mpsc,
+        sync::{mpsc, Notify},
         time::{self, Duration, Instant},
     },
     tokio_util::codec::{BytesCodec, Framed},
@@ -178,6 +181,16 @@ async fn unauthorized_evicted(unauthorized: &Option<UnauthorizedID>) {
     }
 }
 
+/// Adadesk: resolves when the screen session that `loan` comes from does not lend it any more; never
+/// without a loan.
+async fn files_loan_ended(loan: &Option<(Loan, Arc<Notify>)>) {
+    match loan {
+        Some((loan, _)) if loan.has_ended() => {}
+        Some((_, woken)) => woken.notified().await,
+        None => std::future::pending().await,
+    }
+}
+
 /// Resolves at the login deadline of a connection started at `started`; never once it has
 /// authorized.
 async fn login_deadline(authorized: bool, started: Instant) {
@@ -195,6 +208,8 @@ lazy_static::lazy_static! {
     // decayed in `check_id_whitelist` and cleared on auth, never on a bare id match.
     static ref LOGIN_FAILURES: [Arc::<Mutex<HashMap<String, (i32, i32, i32)>>>; 3] = Default::default();
     static ref SESSIONS: Arc::<Mutex<HashMap<SessionKey, Session>>> = Default::default();
+    // Adadesk: see `crate::adadesk::files`.
+    static ref EXPOSED_SESSIONS: Mutex<Exposed> = Default::default();
     static ref ALIVE_CONNS: Arc::<Mutex<Vec<i32>>> = Default::default();
     pub static ref AUTHED_CONNS: Arc::<Mutex<Vec<AuthedConn>>> = Default::default();
     pub static ref CONTROL_PERMISSIONS_ARRAY: Arc::<Mutex<Vec<(i32, ControlPermissions)>>> = Default::default();
@@ -406,6 +421,8 @@ pub struct Connection<'a> {
     clipboard: bool,
     audio: bool,
     file: bool,
+    /// Adadesk: for a connection for files that nobody was asked about.
+    files_loan: Option<(Loan, Arc<Notify>)>,
     restart: bool,
     recording: bool,
     block_input: bool,
@@ -659,6 +676,7 @@ impl Connection<'_> {
             audio: Self::permission(keys::OPTION_ENABLE_AUDIO, &control_permissions),
             // to-do: make sure is the option correct here
             file: Self::permission(keys::OPTION_ENABLE_FILE_TRANSFER, &control_permissions),
+            files_loan: None,
             restart: Self::permission(keys::OPTION_ENABLE_REMOTE_RESTART, &control_permissions),
             recording: Self::permission(keys::OPTION_ENABLE_RECORD_SESSION, &control_permissions),
             block_input: Self::permission(keys::OPTION_ENABLE_BLOCK_INPUT, &control_permissions),
@@ -819,6 +837,12 @@ impl Connection<'_> {
                 }
                 _ = login_deadline(conn.authorized, started) => {
                     conn.on_close("Timeout", true).await;
+                    break;
+                }
+                _ = files_loan_ended(&conn.files_loan) => {
+                    manual_disconnect = true;
+                    conn.send_close_reason_no_retry(ENDED_WITH_SCREEN).await;
+                    conn.on_close(ENDED_WITH_SCREEN, false).await;
                     break;
                 }
                 Some(data) = rx_from_cm.recv() => {
@@ -2013,6 +2037,11 @@ impl Connection<'_> {
         if !self.check_trusted_device().await {
             return false;
         }
+        // Adadesk: from here on every message is checked for it, see `on_message`.
+        if self.has_files_loan_ended() {
+            self.send_close_reason_no_retry(ENDED_WITH_SCREEN).await;
+            return false;
+        }
         self.lr.trusted_device_v2_token.clear();
         self.authorized = true;
         self.unauthorized_id = None;
@@ -2040,7 +2069,7 @@ impl Connection<'_> {
             self.session_key(),
             self.tx_from_authed.clone(),
             self.lr.clone(),
-            crate::adadesk::files::lends(
+            lends(
                 auth_conn_type == AuthConnType::Remote,
                 self.stream.is_secured(),
                 self.file,
@@ -2837,10 +2866,9 @@ impl Connection<'_> {
         false
     }
 
-    /// Adadesk: whether nobody has to be asked, see `crate::adadesk::files`. Not `SESSIONS`, which
-    /// remembers what has ended.
-    fn is_part_of_live_session(&self) -> bool {
-        use crate::adadesk::files::{is_part_of, Live, Request};
+    /// Adadesk: the files of a screen session of the same peer that is open at this moment, see
+    /// `crate::adadesk::files`. Not `SESSIONS`, which remembers what has ended.
+    fn find_files_loan(&self) -> Option<(Loan, Arc<Notify>)> {
         let request = Request {
             peer: (&self.lr.my_id, &self.lr.my_name),
             session_id: self.lr.session_id,
@@ -2851,14 +2879,43 @@ impl Connection<'_> {
                 &self.control_permissions,
             ),
         };
-        let conns = AUTHED_CONNS.lock().unwrap();
+        let mut conns = AUTHED_CONNS.lock().unwrap();
         let live = conns.iter().map(|c| Live {
             peer: (&c.session_key.peer_id, &c.session_key.name),
             session_id: c.session_key.session_id,
             is_screen: c.conn_type == AuthConnType::Remote,
-            lends_files: c.lends_files,
+            lends_files: c.lender.is_lending(),
         });
-        is_part_of(&request, live)
+        let index = lender_of(&request, live)?;
+        let woken = Arc::new(Notify::new());
+        let wake = woken.clone();
+        let loan = conns[index].lender.lend(move || wake.notify_one())?;
+        Some((loan, woken))
+    }
+
+    /// Adadesk: where somebody would be asked. The same as a click on "Accept", which has been made
+    /// for the screen. `None` if there is nothing to borrow, otherwise whether to stay connected.
+    async fn borrow_files(&mut self) -> Option<bool> {
+        self.files_loan = Some(self.find_files_loan()?);
+        log::info!("#{} Files of a live session", self.inner.id());
+        self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::Click);
+        self.trusted_device = None;
+        self.require_2fa.take();
+        if !self.send_logon_response_and_keep_alive().await {
+            return Some(false);
+        }
+        self.try_start_cm(
+            self.lr.my_id.clone(),
+            self.lr.my_name.clone(),
+            self.authorized,
+        );
+        Some(true)
+    }
+
+    fn has_files_loan_ended(&self) -> bool {
+        self.files_loan
+            .as_ref()
+            .is_some_and(|(loan, _)| loan.has_ended())
     }
 
     fn is_recent_session(&mut self, tfa: bool) -> bool {
@@ -3049,6 +3106,9 @@ impl Connection<'_> {
 
     async fn handle_login_request_without_validation(&mut self, lr: &LoginRequest) {
         self.lr = lr.clone();
+        if !self.stream.is_secured() {
+            raii::AuthedConnID::expose_session(lr.session_id);
+        }
         self.peer_argb = crate::str2color(&format!("{}{}", &lr.my_id, &lr.my_platform), 0xff);
         if let Some(o) = lr.option.as_ref() {
             self.options_in_login = Some(o.clone());
@@ -3092,6 +3152,11 @@ impl Connection<'_> {
                 raii::AuthedConnID::check_remove_session(self.inner.id(), self.session_key());
                 return false;
             }
+        }
+        if self.has_files_loan_ended() {
+            self.send_close_reason_no_retry(ENDED_WITH_SCREEN).await;
+            self.on_close(ENDED_WITH_SCREEN, false).await;
+            return false;
         }
         if self.authorized {
             if matches!(msg.union.as_ref(), Some(message::Union::LoginRequest(_))) {
@@ -3238,20 +3303,12 @@ impl Connection<'_> {
                 crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
                     && is_logon();
 
-            if self.is_part_of_live_session() {
-                // Adadesk: the same as a click on "Accept", which has been made for the screen.
-                log::info!("#{} Files for a live session", self.inner.id());
-                self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::Click);
-                self.trusted_device = None;
-                self.require_2fa.take();
-                if !self.send_logon_response_and_keep_alive().await {
-                    return false;
-                }
-                self.try_start_cm(lr.my_id, lr.my_name, self.authorized);
-            } else if (password::approve_mode() == ApproveMode::Click
-                && !allow_logon_screen_password)
+            if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
                 || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
             {
+                if let Some(keep_alive) = self.borrow_files().await {
+                    return keep_alive;
+                }
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {
                     if let Some(keep_alive) = self.prepare_terminal_login_for_authorization().await
@@ -3273,6 +3330,9 @@ impl Connection<'_> {
                 }
                 self.try_start_cm(lr.my_id.clone(), lr.my_name.clone(), self.authorized);
             } else if lr.password.is_empty() {
+                if let Some(keep_alive) = self.borrow_files().await {
+                    return keep_alive;
+                }
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {
                     if let Some(keep_alive) = self.prepare_terminal_login_for_authorization().await
@@ -3287,6 +3347,9 @@ impl Connection<'_> {
                     return true;
                 }
                 if !self.validate_password(allow_logon_screen_password) {
+                    if let Some(keep_alive) = self.borrow_files().await {
+                        return keep_alive;
+                    }
                     self.update_failure_with_scope(failure, false, 0, FailureScope::Default);
                     self.check_update_temporary_password(false);
                     self.send_login_error(crate::client::LOGIN_MSG_PASSWORD_WRONG)
@@ -6128,7 +6191,7 @@ impl Connection<'_> {
     fn update_lends_files(&self) {
         raii::AuthedConnID::set_lends_files(
             self.inner.id(),
-            crate::adadesk::files::lends(
+            lends(
                 self.is_authed_remote_conn(),
                 self.stream.is_secured(),
                 self.file,
@@ -7213,8 +7276,8 @@ pub struct AuthedConn {
     pub session_key: SessionKey,
     pub sender: mpsc::UnboundedSender<Data>,
     pub printer: bool,
-    /// Adadesk: see `crate::adadesk::files`.
-    pub lends_files: bool,
+    /// Adadesk: of its files, see `crate::adadesk::files`.
+    pub lender: Lender,
 }
 
 mod raii {
@@ -7265,17 +7328,28 @@ mod raii {
             lr: LoginRequest,
             lends_files: bool,
         ) -> Self {
+            let mut lender = Lender::new(lends_files);
             let printer = conn_type == crate::server::AuthConnType::Remote
                 && crate::is_support_remote_print(&lr.version)
                 && lr.my_platform == hbb_common::whoami::Platform::Windows.to_string();
-            AUTHED_CONNS.lock().unwrap().push(AuthedConn {
+            let mut conns = AUTHED_CONNS.lock().unwrap();
+            // Under the lock, so that `expose_session` finds either its id here or the connection.
+            if EXPOSED_SESSIONS
+                .lock()
+                .unwrap()
+                .contains(session_key.session_id)
+            {
+                lender.bar();
+            }
+            conns.push(AuthedConn {
                 conn_id,
                 conn_type,
                 session_key,
                 sender,
                 printer,
-                lends_files,
+                lender,
             });
+            drop(conns);
             Self::check_wake_lock();
             use std::sync::Once;
             static _ONCE: Once = Once::new();
@@ -7404,7 +7478,26 @@ mod raii {
         pub fn set_lends_files(conn_id: i32, lends_files: bool) {
             for conn in AUTHED_CONNS.lock().unwrap().iter_mut() {
                 if conn.conn_id == conn_id {
-                    conn.lends_files = lends_files;
+                    conn.lender.set(lends_files);
+                }
+            }
+        }
+
+        /// Others may have read this id, so it opens nothing any more.
+        pub fn expose_session(session_id: u64) {
+            if session_id == 0 {
+                return;
+            }
+            EXPOSED_SESSIONS.lock().unwrap().insert(session_id);
+            for conn in AUTHED_CONNS.lock().unwrap().iter_mut() {
+                if conn.session_key.session_id == session_id {
+                    if conn.lender.is_lending() {
+                        log::warn!(
+                            "#{} Its session was named on an unencrypted connection, files are asked about",
+                            conn.conn_id
+                        );
+                    }
+                    conn.lender.bar();
                 }
             }
         }
@@ -8335,7 +8428,7 @@ mod test {
             session_key,
             sender: mpsc::unbounded_channel().0,
             printer: false,
-            lends_files: false,
+            lender: Lender::new(false),
         };
         let mine = key(7, "peer");
         let remote = AuthConnType::Remote;

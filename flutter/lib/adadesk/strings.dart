@@ -296,6 +296,9 @@ class AdaStrings {
       'The connection to the other side was lost. Try again.');
   String get endedByPeer => _t('Karşı taraf bağlantıyı sonlandırdı.',
       'The other side ended the connection.');
+  String get filesEndedWithScreen => _t(
+      'Ekran bağlantısı bittiği ya da dosya izni kapatıldığı için dosya aktarımı da kapandı.',
+      'The file transfer was closed because the screen session ended or files are no longer allowed.');
   String get connecting => _t('Bağlanıyor', 'Connecting');
   String get passwordOrAccept => _t(
       'Parolayı yaz ya da karşıdakinin kabul etmesini bekle.',
