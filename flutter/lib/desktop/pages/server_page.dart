@@ -255,7 +255,6 @@ class ConnectionManagerState extends State<ConnectionManager>
               onWindowCloseButton: handleWindowCloseButton,
               controller: serverModel.tabController,
               selectedBorderColor: MyTheme.accent,
-              maxLabelWidth: 120, // Adadesk: for "… · Dosya"
               tail: null, //buildScrollJumper(),
               tabBuilder: (key, icon, label, themeConf) {
                 final client = serverModel.clients

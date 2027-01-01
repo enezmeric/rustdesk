@@ -37,9 +37,9 @@ void main() {
   });
 
   test('tab of a connection for files', () {
-    expect(AdaStrings.tr.fileTab('Enez1'), 'Enez1 · Dosya');
-    expect(AdaStrings.en.fileTab('Enez1'), 'Enez1 · Files');
-    expect(AdaStrings.tr.fileTab('DESKTOP-7F3KQ2L'), 'DESKTOP-… · Dosya');
+    expect(AdaStrings.tr.fileTab('Enez1'), 'Dosya · Enez1');
+    expect(AdaStrings.en.fileTab('Enez1'), 'Files · Enez1');
+    expect(AdaStrings.tr.fileTab('DESKTOP-7F3KQ2L'), 'Dosya · DESKTOP-7F3KQ2L');
   });
 
   test('the name is spelled "AdaDesk" in every text', () {

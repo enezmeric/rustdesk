@@ -1012,6 +1012,7 @@ class _ListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isCm = controller.tabType == DesktopTabType.cm;
     return Obx(() => ListView(
         controller: state.value.scrollController,
         scrollDirection: Axis.horizontal,
@@ -1068,7 +1069,10 @@ class _ListView extends StatelessWidget {
                           onTap: onTap,
                           tabBuilder: tabBuilder,
                           tabMenuBuilder: tabMenuBuilder,
-                          maxLabelWidth: maxLabelWidth,
+                          // Adadesk: two fit in the narrow window.
+                          maxLabelWidth: isCm
+                              ? (state.value.tabs.length > 1 ? 76 : 120)
+                              : maxLabelWidth,
                           selectedTabBackgroundColor:
                               selectedTabBackgroundColor ??
                                   MyTheme.tabbar(context)
@@ -1243,11 +1247,13 @@ class _TabState extends State<_Tab> with RestorationMixin {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             _buildTabContent(),
-                            Obx((() => _CloseButton(
-                                  visible: hover.value && widget.closable,
-                                  tabSelected: isSelected,
-                                  onClose: () => widget.onClose(),
-                                )))
+                            // Adadesk: these cannot be closed.
+                            if (widget.tabType != DesktopTabType.cm)
+                              Obx((() => _CloseButton(
+                                    visible: hover.value && widget.closable,
+                                    tabSelected: isSelected,
+                                    onClose: () => widget.onClose(),
+                                  )))
                           ])).paddingOnly(left: 10, right: 5),
                   Offstage(
                     offstage: !showDivider,

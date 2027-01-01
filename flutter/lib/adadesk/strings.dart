@@ -388,10 +388,10 @@ class AdaStrings {
         '${who.isEmpty ? number : who} is connected');
   }
 
-  /// In the tab of a connection for files, beside that of the screen. The name
-  /// is cut, so that the rest is seen in a narrow tab.
+  /// In the tab of a connection for files, beside that of the screen. A narrow
+  /// tab cuts the end, so the name comes last.
   String fileTab(String name) =>
-      '${shortName(name, longest: 9)} · ${_t('Dosya', 'Files')}';
+      '${_t('Dosya', 'Files')} · ${shortName(name)}';
 
   /// A name of the other side on one line: without line breaks, characters
   /// that cannot be seen or that turn the direction of the text, and the end

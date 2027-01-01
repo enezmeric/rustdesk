@@ -537,8 +537,7 @@ void main() {
     await _settle(tester);
     expect(find.text('Bağlantıya kapalı'), findsOneWidget);
     // The one-time password, which cannot be renewed now.
-    await tester
-        .runAsync(() async => gFFI.serverModel.updatePasswordModel());
+    await tester.runAsync(() async => gFFI.serverModel.updatePasswordModel());
     await _settle(tester);
     expect(find.text('Kapalı'), findsOneWidget);
     expect(find.byTooltip('Parolayı yenile'), findsNothing);
@@ -1562,7 +1561,7 @@ void main() {
       await _connection(tester, 3, authorized: true, file: true, name: 'Ofis');
       expect(tester.takeException(), isNull);
       // Told from a tab of the screen.
-      expect(find.text('Ofis · Dosya'), findsOneWidget);
+      expect(find.text('Dosya · Ofis'), findsOneWidget);
       await _fit(tester);
       await _save(tester, boundary, 'gercek-bagli-dosya-$name');
       await _disconnected(tester, 2);
@@ -1619,14 +1618,13 @@ void main() {
     }
   });
 
-  testWidgets('permissions that do not fit can be scrolled to',
-      (tester) async {
+  testWidgets('permissions that do not fit can be scrolled to', (tester) async {
     desktopType = DesktopType.cm;
     addTearDown(() => desktopType = null);
     final boundary = await _pump(tester, const Size(300, 490), Brightness.light,
         home: const DesktopServerPage());
-    final bar = find.byWidgetPredicate(
-        (w) => w is Scrollbar && w.thumbVisibility == true);
+    final bar = find
+        .byWidgetPredicate((w) => w is Scrollbar && w.thumbVisibility == true);
     await _connection(tester, 61);
     await _fit(tester);
     await tester.tap(find.text('İzinleri değiştir'));
@@ -1659,8 +1657,8 @@ void main() {
     expect(find.text(_tr('Chat')), findsOneWidget);
     // What happens in the tab that nobody has seen yet is listed all the same.
     gFFI.cmFileModel.onFileTransferLog({
-      'create_dir': jsonEncode(
-          {'id': 1, 'connId': 52, 'path': 'C:/yeni', 'dir': true})
+      'create_dir':
+          jsonEncode({'id': 1, 'connId': 52, 'path': 'C:/yeni', 'dir': true})
     });
     expect(gFFI.serverModel.clients.last.unreadChatMessageCount.value, 1);
     gFFI.serverModel.clients.last.unreadChatMessageCount.value = 0;
@@ -1843,8 +1841,7 @@ void main() {
     await tester.tap(find.text('İzinler'));
     await _settle(tester);
     expect(summary, findsNothing);
-    expect(
-        find.text('Açık izinler: Klavye ve fare, Ses, Dosya aktarımı'),
+    expect(find.text('Açık izinler: Klavye ve fare, Ses, Dosya aktarımı'),
         findsOneWidget);
     await _disconnected(tester, 38);
     await _connection(tester, 32, file: true);
