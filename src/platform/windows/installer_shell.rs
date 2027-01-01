@@ -100,6 +100,17 @@ pub(super) fn validate_install_value(value: &str) -> ResultType<()> {
     Ok(())
 }
 
+/// Adadesk: a path as an argument in a script. One that ends with a backslash would take the quotation
+/// mark after it along.
+pub(super) fn quoted_path(path: &str) -> ResultType<String> {
+    let path = path.trim_end_matches('\\');
+    validate_install_value(path)?;
+    if path.is_empty() {
+        bail!("An empty path");
+    }
+    Ok(format!("\"{path}\""))
+}
+
 pub(super) fn get_system_executable(relative_path: &str) -> ResultType<PathBuf> {
     let mut buffer = vec![0u16; Foundation::MAX_PATH as usize];
     let len = unsafe { SystemInformation::GetSystemDirectoryW(Some(&mut buffer)) } as usize;
@@ -280,6 +291,17 @@ mod tests {
                 validate_install_value(&value).is_err(),
                 "cmd.exe control character was accepted: {character:?}"
             );
+        }
+    }
+
+    #[test]
+    fn paths_are_quoted_once_they_are_safe() {
+        assert_eq!(
+            quoted_path(r"C:\R&D (x86)\A\").unwrap(),
+            r#""C:\R&D (x86)\A""#
+        );
+        for path in [r"C:\100%\A", "C:\\A\" & calc \"", "C:\\A\n", "", "\\"] {
+            assert!(quoted_path(path).is_err(), "{path}");
         }
     }
 

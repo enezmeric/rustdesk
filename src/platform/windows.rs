@@ -116,7 +116,7 @@ pub use acl::{
 pub use installer_handoff::FilesNotReplaced;
 use installer_handoff::{run_cmds, InstallCommands, FILES_NOT_REPLACED_EXIT_CODE};
 use installer_shell::{
-    escape_nested_cmd_ampersands, shortcut_bytes, staged_shortcut_commands,
+    escape_nested_cmd_ampersands, quoted_path, shortcut_bytes, staged_shortcut_commands,
     staged_tray_shortcut_commands, validate_install_value,
 };
 pub use verified_update::{
@@ -1532,17 +1532,23 @@ pub fn copy_exe_cmd(src_exe: &str, exe: &str, path: &str) -> ResultType<String> 
 /// Adadesk: for the scripts of an installation and an update, instead of XCOPY, which leaves out a file
 /// that is locked: the files of this version into `path`, all or none (`adadesk::replace`). If that
 /// fails, the script does `on_failure` and ends, the old version is still there.
-fn replace_files_cmd(src_exe: &str, path: &str, on_failure: &str) -> String {
-    format!(
-        "start \"\" /b /wait \"{src_exe}\" --replace-files \"{path}\"
+fn replace_files_cmd(src_exe: &str, path: &str, on_failure: &str) -> ResultType<String> {
+    // `start` shows a window and waits for a click if the file is not there.
+    Ok(format!(
+        "if exist {src_exe} (start \"\" /b /wait {src_exe} --replace-files {folder}) else (cmd /c exit 1)
 if not \"%errorlevel%\"==\"0\" (
 {on_failure}
 exit /b {FILES_NOT_REPLACED_EXIT_CODE}
 )
-copy /Y \"{ORIGIN_PROCESS_EXE}\" \"{path}\\{broker_exe}\"",
+copy /Y \"{ORIGIN_PROCESS_EXE}\" {broker_exe}",
+        src_exe = quoted_path(src_exe)?,
+        folder = quoted_path(path)?,
         ORIGIN_PROCESS_EXE = win_topmost_window::ORIGIN_PROCESS_EXE,
-        broker_exe = win_topmost_window::INJECTED_PROCESS_EXE,
-    )
+        broker_exe = quoted_path(&format!(
+            "{path}\\{}",
+            win_topmost_window::INJECTED_PROCESS_EXE
+        ))?,
+    ))
 }
 
 /// Adadesk: what `replace_files_cmd` runs, as administrator.
@@ -2109,7 +2115,7 @@ copy /Y \"{tmp_path}\\{uninstall_name}.lnk\" \"{path}\\\"
             &src_exe,
             &path,
             &format!("sc start {}", crate::get_app_name())
-        ),
+        )?,
         import_config = get_import_config(&exe),
     );
     run_cmds(
@@ -3875,6 +3881,10 @@ pub fn update_me(debug: bool) -> ResultType<()> {
     if !is_installed {
         bail!("{} is not installed.", &app_name);
     }
+    // Adadesk: before anything is closed.
+    for value in [&src_exe, &path, &exe] {
+        validate_install_value(value)?;
+    }
     let is_msi = is_msi_installed().ok();
     let reg_msi_key = get_reg_msi_key(&subkey, is_msi)?;
     // Adadesk: it comes from a file of the user, so before anything is closed.
@@ -4044,7 +4054,7 @@ taskkill /F /IM {broker_exe}
         app_name = app_name,
         service_display_name = crate::adadesk::SERVICE_DISPLAY_NAME,
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
-        replace_files = replace_files_cmd(&src_exe, &path, &restore_service_cmd),
+        replace_files = replace_files_cmd(&src_exe, &path, &restore_service_cmd)?,
         rename_shortcuts = rename_shortcuts_cmd(&start_menu, &path, is_turkish),
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
         sleep = if debug { "timeout 300" } else { "" },
