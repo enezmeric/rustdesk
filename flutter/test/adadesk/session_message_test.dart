@@ -45,8 +45,11 @@ void main() {
       title: 'Bağlantı sona erdi',
       text: 'Karşı taraf bağlantıyı sonlandırdı.'
     ));
-    expect(_shown(closed).text, 'Karşı taraf isteği kabul etmedi.');
-    expect(_shown(closed).type, 'error');
+    expect(_shown(closed), (
+      type: 'nocancel-info',
+      title: 'Bağlantı reddedildi',
+      text: 'Karşı taraf isteği kabul etmedi.'
+    ));
     // The files of an accepted session end with it.
     const withScreen = 'Closed manually with the screen session';
     expect(File('../src/adadesk/files.rs').readAsStringSync(),

@@ -64,7 +64,12 @@ AdaMessage adaSessionMessage(AdaMessage message, {required bool established}) {
             title: s.sessionEnded,
             text: s.endedByPeer
           )
-        : (type: message.type, title: message.title, text: s.requestRejected);
+        : (
+            // An answer, not a failure.
+            type: 'nocancel-info',
+            title: s.requestRejectedTitle,
+            text: s.requestRejected
+          );
   }
   return (
     type: message.type,

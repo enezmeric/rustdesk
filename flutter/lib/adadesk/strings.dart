@@ -303,6 +303,8 @@ class AdaStrings {
   String get passwordOrAccept => _t(
       'Parolayı yaz ya da karşıdakinin kabul etmesini bekle.',
       'Type the password, or wait for the other side to accept.');
+  String get requestRejectedTitle =>
+      _t('Bağlantı reddedildi', 'Connection declined');
   String get requestRejected => _t('Karşı taraf isteği kabul etmedi.',
       'The other side did not accept the request.');
 
