@@ -1629,18 +1629,29 @@ fn end_processes_in(folder: &Path) {
     if let Err(err) = enable_debug_privilege() {
         log::warn!("The processes of the service may not be ended: {err}");
     }
-    let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
+    let Ok(folder) = std::fs::canonicalize(folder) else {
+        return;
+    };
+    let names = [
+        format!("{}.exe", crate::get_app_name()),
+        WIN_TOPMOST_INJECTED_PROCESS_EXE.to_owned(),
+    ];
+    let is_ours = |id: u32| {
+        get_process_executable_path(id).is_ok_and(|exe| {
+            exe.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| names.iter().any(|ours| ours.eq_ignore_ascii_case(name)))
+                && exe
+                    .parent()
+                    .and_then(|of| std::fs::canonicalize(of).ok())
+                    .is_some_and(|of| of == folder)
+        })
+    };
     let started = Instant::now();
     loop {
         let running = process_ids()
             .into_iter()
-            .filter(|id| *id != get_current_pid())
-            .filter(|id| {
-                get_process_executable_path(*id)
-                    .ok()
-                    .and_then(|exe| std::fs::canonicalize(exe.parent()?).ok())
-                    .is_some_and(|of| of == folder)
-            })
+            .filter(|id| *id != get_current_pid() && is_ours(*id))
             .collect::<Vec<_>>();
         if running.is_empty() {
             return;
@@ -1655,7 +1666,10 @@ fn end_processes_in(folder: &Path) {
             unsafe {
                 let process = OpenProcess(PROCESS_TERMINATE, FALSE, id);
                 if !process.is_null() {
-                    TerminateProcess(process, 1);
+                    // Once it is open its number cannot become that of another one.
+                    if is_ours(id) {
+                        TerminateProcess(process, 1);
+                    }
                     CloseHandle(process);
                 }
             }
