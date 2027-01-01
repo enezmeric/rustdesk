@@ -1565,6 +1565,17 @@ fn rename_shortcuts_cmd(start_menu: &str, path: &str) -> String {
             "if exist \"{dir}\\{prefix}{old}{suffix}\" ren \"{dir}\\{prefix}{old}{suffix}\" \"{prefix}{new}{suffix}\"\n"
         )
     })
+    .chain(
+        // Up to 1.6 the uninstall shortcut was English in every language. Without a language its
+        // name stays.
+        crate::adadesk::upgrade::is_uninstall_shortcut_turkish()
+            .into_iter()
+            .flat_map(|is_turkish| {
+                [start_menu, path].map(|dir| {
+                    crate::adadesk::upgrade::rename_uninstall_shortcut_cmd(dir, is_turkish)
+                })
+            }),
+    )
     .collect()
 }
 
@@ -1729,6 +1740,9 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     // Adadesk: for the shortcuts and the list of programs. `uninstall_str` has already deleted those
     // of an earlier version, so the new ones really get this spelling.
     let display_name = crate::adadesk::DISPLAY_NAME;
+    let uninstall_name = crate::adadesk::upgrade::uninstall_shortcut(
+        crate::adadesk::upgrade::is_uninstall_shortcut_turkish().unwrap_or(true),
+    );
 
     let current_exe = std::env::current_exe()?;
     let cur_exe = current_exe
@@ -1757,7 +1771,7 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     )?;
     let (uninstall_shortcut_commands, uninstall_shortcut_file) = staged_shortcut_commands(
         shortcut_bytes(&exe, Some("--uninstall"), Some("msiexec.exe"))?,
-        &format!("Uninstall {display_name}.lnk"),
+        &format!("{uninstall_name}.lnk"),
     )?;
     let (tray_shortcut_commands, tray_shortcut_file) =
         staged_tray_shortcut_commands(&app_name, &exe, shortcut_icon_location.as_deref())?;
@@ -1777,7 +1791,7 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
             "{shortcuts}
 md \"{start_menu}\"
 copy /Y \"{tmp_path}\\{display_name}.lnk\" \"{start_menu}\\\"
-copy /Y \"{tmp_path}\\Uninstall {display_name}.lnk\" \"{start_menu}\\\"
+copy /Y \"{tmp_path}\\{uninstall_name}.lnk\" \"{start_menu}\\\"
      "
         );
         reg_value_start_menu_shortcuts = "1".to_owned();
@@ -1801,7 +1815,7 @@ copy /Y \"{tmp_path}\\Uninstall {display_name}.lnk\" \"{start_menu}\\\"
     let dels = format!(
         "
 if exist \"{tmp_path}\\{display_name}.lnk\" del /f /q \"{tmp_path}\\{display_name}.lnk\"
-if exist \"{tmp_path}\\Uninstall {display_name}.lnk\" del /f /q \"{tmp_path}\\Uninstall {display_name}.lnk\"
+if exist \"{tmp_path}\\{uninstall_name}.lnk\" del /f /q \"{tmp_path}\\{uninstall_name}.lnk\"
 if exist \"{tmp_path}\\{app_name} Tray.lnk\" del /f /q \"{tmp_path}\\{app_name} Tray.lnk\"
         "
     );
@@ -1871,7 +1885,7 @@ reg add {subkey} /f /v WindowsInstaller /t REG_DWORD /d 0
 {uninstall_shortcut_commands}
 {tray_shortcuts}
 {shortcuts}
-copy /Y \"{tmp_path}\\Uninstall {display_name}.lnk\" \"{path}\\\"
+copy /Y \"{tmp_path}\\{uninstall_name}.lnk\" \"{path}\\\"
 {dels}
 {import_config}
 {after_install}

@@ -39,6 +39,9 @@ fn make_tray() -> hbb_common::ResultType<()> {
         log::info!("Another tray process is already running in this session, exit");
         return Ok(());
     }
+    // Adadesk: in a thread of its own, the event loop needs this one.
+    #[cfg(windows)]
+    std::thread::spawn(crate::adadesk::upgrade::after_start);
 
     let icon;
     #[cfg(target_os = "macos")]

@@ -50,6 +50,8 @@ const HOUR: Duration = Duration::from_secs(60 * 60);
 /// How often a downloaded version looks whether it may be installed, and a switched off service
 /// whether it has been switched on.
 const LOOK_INTERVAL: Duration = Duration::from_secs(10 * 60);
+/// The same for a version the user has asked for while somebody was connected.
+const CONNECTION_LOOK_INTERVAL: Duration = Duration::from_secs(5);
 /// Between two requests of the main window.
 const REQUEST_INTERVAL: Duration = MINUTE;
 /// An error is shown for this long; a mere "not now" makes room for the button again sooner.
@@ -116,6 +118,7 @@ impl Failure {
     }
 }
 
+/// Together with `Stage::Waiting`: the user has asked, and it goes on once nobody is connected.
 const CONNECTED: &str = "connected";
 /// The user has opened a session of their own since asking for the update, which would end it.
 const SESSION: &str = "session";
@@ -181,6 +184,15 @@ impl State {
         self.error = reason;
         self.wanted = false;
     }
+
+    fn wait_for_connection(&mut self) {
+        self.set(Stage::Waiting);
+        self.error = CONNECTED;
+    }
+
+    fn is_waiting_for_connection(&self) -> bool {
+        self.stage == Stage::Waiting && self.error == CONNECTED
+    }
 }
 
 /// Starts the updates, once, and only in the service of an installed Adadesk.
@@ -211,7 +223,7 @@ pub fn answer(request: Option<&str>) -> String {
     }
     let mut state = state();
     let lifetime = match state.error {
-        CONNECTED | TOO_SOON | SWITCHED_OFF => REFUSAL_LIFETIME,
+        TOO_SOON | SWITCHED_OFF => REFUSAL_LIFETIME,
         _ => ERROR_LIFETIME,
     };
     if state.stage == Stage::Error && state.since.map_or(true, |t| t.elapsed() > lifetime) {
@@ -234,10 +246,12 @@ fn ask(sender: &Sender<()>) {
         state.may_end_sessions = has_own_sessions();
         return;
     }
+    if state.is_waiting_for_connection() {
+        state.may_end_sessions = has_own_sessions();
+        return;
+    }
     let refusal = if is_site_off() {
         Some(SWITCHED_OFF)
-    } else if is_connected() {
-        Some(CONNECTED)
     } else if state
         .last_request
         .is_some_and(|t| t.elapsed() < REQUEST_INTERVAL)
@@ -281,12 +295,17 @@ fn has_own_sessions() -> bool {
 
 fn work(requests: Receiver<()>) {
     remove_setups(|version| !release::is_newer(version, super::version()));
+    report_failed_setup();
     let mut next_check = Instant::now() + random(2 * MINUTE, 10 * MINUTE);
     let mut ready: Option<Release> = None;
     let mut failures = 0;
+    // The user has asked for the `ready` version, which waits for the end of a connection.
+    let mut is_pending = false;
     loop {
         let mut wait = next_check.saturating_duration_since(Instant::now());
-        if ready.is_some() {
+        if is_pending {
+            wait = CONNECTION_LOOK_INTERVAL;
+        } else if ready.is_some() {
             wait = wait.min(LOOK_INTERVAL);
         }
         let asked = match requests.recv_timeout(wait) {
@@ -294,14 +313,17 @@ fn work(requests: Receiver<()>) {
             Err(RecvTimeoutError::Timeout) => false,
             Err(RecvTimeoutError::Disconnected) => return,
         };
+        if is_pending && is_connected() {
+            continue;
+        }
         let is_due = Instant::now() >= next_check;
-        if !asked && !is_automatic() {
+        if !asked && !is_pending && !is_automatic() {
             if is_due {
                 next_check = Instant::now() + LOOK_INTERVAL;
             }
             continue;
         }
-        if asked || is_due {
+        if asked || (is_due && !is_pending) {
             match prepare() {
                 Ok(release) => {
                     ready = release;
@@ -329,7 +351,7 @@ fn work(requests: Receiver<()>) {
         };
         let (wanted, may_end_sessions) = {
             let mut state = state();
-            let wanted = std::mem::take(&mut state.wanted);
+            let wanted = std::mem::take(&mut state.wanted) | std::mem::take(&mut is_pending);
             state.set(if wanted {
                 Stage::Installing
             } else {
@@ -338,6 +360,12 @@ fn work(requests: Receiver<()>) {
             (wanted, state.may_end_sessions)
         };
         if let Err(err) = install(release, wanted, may_end_sessions) {
+            if err.reason == CONNECTED {
+                log::info!("Adadesk update: {}, waiting for the end", err.detail);
+                state().wait_for_connection();
+                is_pending = true;
+                continue;
+            }
             if err.reason == FILE {
                 ready = None;
                 next_check = next_check.min(Instant::now() + HOUR);
@@ -578,7 +606,7 @@ fn install(release: &Release, wanted: bool, may_end_sessions: bool) -> Result<()
     } else if !is_quiet_moment(&folder, release) {
         return Ok(());
     }
-    if let Err(err) = save_attempt(&folder, release) {
+    if let Err(err) = save_attempt(&folder, release, wanted) {
         // Without it a failing setup would be started again and again.
         if !wanted {
             return Err(failure(DISK, err));
@@ -627,10 +655,31 @@ fn is_quiet_moment(folder: &Path, release: &Release) -> bool {
         return false;
     }
     let last = last_attempt(folder);
-    let last = last
-        .as_ref()
-        .map(|(version, time)| (version.as_str(), *time));
+    let last = last.as_ref().map(Attempt::version_and_time);
     release::may_attempt(last, release.version(), get_time() / 1000)
+}
+
+/// Whether this version has just been installed by the service. For the tray, which may only read.
+pub fn has_just_updated() -> bool {
+    last_outcome().is_some_and(|(is_installed, _)| is_installed)
+}
+
+/// The setup has stopped the service that started it. If that one comes back instead of the new
+/// version, who has pressed the button gets to know.
+fn report_failed_setup() {
+    if let Some((false, attempt)) = last_outcome() {
+        log::error!("Adadesk update: {} was not installed", attempt.version);
+        if attempt.wanted {
+            state().set_error(INSTALL);
+        }
+    }
+}
+
+fn last_outcome() -> Option<(bool, Attempt)> {
+    let attempt = last_attempt(&std::env::current_exe().ok()?.parent()?.join(FOLDER))?;
+    let now = get_time() / 1000;
+    let is_installed = release::outcome(Some(attempt.version_and_time()), super::version(), now)?;
+    Some((is_installed, attempt))
 }
 
 fn is_window_open() -> bool {
@@ -641,17 +690,32 @@ fn is_window_open() -> bool {
         .any(|process| process.name().to_lowercase() == name && release::has_window(process.cmd()))
 }
 
-fn last_attempt(folder: &Path) -> Option<(String, i64)> {
-    let text = fs::read_to_string(folder.join(ATTEMPT_FILE)).ok()?;
-    let last: Value = hbb_common::serde_json::from_str(&text).ok()?;
-    Some((
-        last.get("surum")?.as_str()?.to_owned(),
-        last.get("zaman")?.as_i64()?,
-    ))
+struct Attempt {
+    version: String,
+    time: i64,
+    /// The user has asked for it. Not in the file of 1.6.
+    wanted: bool,
 }
 
-fn save_attempt(folder: &Path, release: &Release) -> std::io::Result<()> {
-    let attempt = json!({"surum": release.version(), "zaman": get_time() / 1000});
+impl Attempt {
+    fn version_and_time(&self) -> (&str, i64) {
+        (&self.version, self.time)
+    }
+}
+
+fn last_attempt(folder: &Path) -> Option<Attempt> {
+    let text = fs::read_to_string(folder.join(ATTEMPT_FILE)).ok()?;
+    let last: Value = hbb_common::serde_json::from_str(&text).ok()?;
+    Some(Attempt {
+        version: last.get("surum")?.as_str()?.to_owned(),
+        time: last.get("zaman")?.as_i64()?,
+        wanted: last.get("istendi").and_then(Value::as_bool) == Some(true),
+    })
+}
+
+fn save_attempt(folder: &Path, release: &Release, wanted: bool) -> std::io::Result<()> {
+    let attempt =
+        json!({"surum": release.version(), "zaman": get_time() / 1000, "istendi": wanted});
     fs::write(folder.join(ATTEMPT_FILE), attempt.to_string())
 }
 

@@ -56,7 +56,7 @@ void main() {
             .where((name) => name != 'guncelleme')
             .toList();
     expect(reasons, hasLength(10));
-    expect(reasons, contains(kAdaUpdateSession));
+    expect(reasons, containsAll([kAdaUpdateSession, kAdaUpdateConnected]));
     for (final s in [AdaStrings.tr, AdaStrings.en]) {
       final texts = {for (final r in reasons) s.updateError(r)};
       expect(texts, hasLength(reasons.length));
@@ -72,6 +72,8 @@ void main() {
     expect((status.stage, status.percent, status.isBusy),
         (AdaUpdateStage.downloading, 42, true));
     expect(AdaUpdateStatus.parse(_json('waiting'))!.isBusy, isFalse);
+    expect(AdaUpdateStatus.parse(_json('waiting', error: 'connected'))!.isBusy,
+        isTrue);
     expect(AdaUpdateStatus.parse(_json('error', error: 'file'))!.error, 'file');
     for (final text in ['', 'x', '[]', '{}', '{"stage":"new"}', 'null']) {
       expect(AdaUpdateStatus.parse(text), isNull, reason: text);
@@ -111,6 +113,20 @@ void main() {
     await service.updater.updateNow();
     expect(service.requests, 1);
     expect(service.updater.status!.stage, AdaUpdateStage.checking);
+  });
+
+  test('asked for during a connection, it goes on without a second request',
+      () async {
+    final service = _Service();
+    await service.poll();
+    service.text = _json('waiting', error: 'connected');
+    await service.updater.updateNow();
+    expect(service.updater.status!.waitsForConnection, isTrue);
+    await service.updater.updateNow();
+    service.text = _json('installing');
+    await service.poll();
+    expect(service.updater.status!.stage, AdaUpdateStage.installing);
+    expect(service.requests, 1);
   });
 
   test('the silence of a service that is being replaced', () async {
@@ -171,11 +187,18 @@ void main() {
         expect(find.byIcon(Icons.close_rounded),
             security ? findsNothing : findsOneWidget);
 
-        for (final stage in ['idle', 'waiting']) {
+        for (final (stage, text, button) in const [
+          ('idle', 'AdaDesk 1.5.5.4 yayımlandı.', 'Güncelle'),
+          (
+            'waiting',
+            'Güncelleme hazır. Pencere kapanınca kurulur.',
+            'Şimdi kur'
+          ),
+        ]) {
           await show(tester, _json(stage), security: security);
-          expect(find.text('AdaDesk 1.5.5.4 yayımlandı.'), findsOneWidget);
+          expect(find.text(text), findsOneWidget);
           expect(find.text('İndir'), findsNothing);
-          await tester.tap(find.text('Güncelle'));
+          await tester.tap(find.text(button));
           expect(taps, ['update']);
         }
 
@@ -188,18 +211,27 @@ void main() {
             _json('installing'),
             'Kuruluyor… AdaDesk birazdan yeniden açılacak.'
           ),
+          (
+            _json('waiting', error: 'connected'),
+            'Bağlantı bitince güncellenir.'
+          ),
         ]) {
           await show(tester, status, security: security);
           expect(find.text(text), findsOneWidget);
-          for (final button in ['İndir', 'Güncelle', 'Siteden indir']) {
+          for (final button in const [
+            'İndir',
+            'Güncelle',
+            'Şimdi kur',
+            'Siteden indir'
+          ]) {
             expect(find.text(button), findsNothing, reason: text);
           }
           expect(find.byIcon(Icons.close_rounded), findsNothing);
         }
 
-        await show(tester, _json('error', error: 'connected'),
+        await show(tester, _json('error', error: 'install'),
             security: security);
-        expect(find.text('Bağlantı sürerken güncellenmez.'), findsOneWidget);
+        expect(find.text('Güncelleme kurulamadı.'), findsOneWidget);
         await tester.tap(find.text('Siteden indir'));
         expect(taps, ['site']);
 
@@ -222,6 +254,10 @@ void main() {
       await show(tester, _json('downloading', percent: 7), compact: true);
       expect(find.text('Yeni sürüm var'), findsNothing);
       expect(find.text('İndiriliyor… %7'), findsOneWidget);
+      await show(tester, _json('waiting'), compact: true);
+      expect(find.text('Güncelleme hazır. Pencere kapanınca kurulur.'),
+          findsOneWidget);
+      expect(find.text('Şimdi kur'), findsOneWidget);
       for (final reason in ['network', 'signature', 'none', 'wait']) {
         await show(tester, _json('error', error: reason), compact: true);
         expect(find.text(AdaStrings.tr.updateError(reason)), findsOneWidget);
@@ -235,6 +271,8 @@ void main() {
       expect(find.text('Downloading… 42%'), findsOneWidget);
       await show(tester, _json('idle'));
       expect(find.text('Update'), findsOneWidget);
+      await show(tester, _json('waiting'));
+      expect(find.text('Install now'), findsOneWidget);
     });
   });
 }

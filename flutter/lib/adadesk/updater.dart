@@ -21,6 +21,9 @@ const String _kKey = 'adadesk-update';
 /// The reason `SESSION` in update.rs.
 const String kAdaUpdateSession = 'session';
 
+/// The reason `CONNECTED` in update.rs.
+const String kAdaUpdateConnected = 'connected';
+
 /// The names are those of `Stage` in update.rs.
 enum AdaUpdateStage {
   idle,
@@ -28,7 +31,8 @@ enum AdaUpdateStage {
   downloading,
   verifying,
 
-  /// Downloaded; the service waits for a quiet moment.
+  /// Downloaded; the service waits for a quiet moment, or with
+  /// [kAdaUpdateConnected] for the end of a connection.
   waiting,
   installing,
   error,
@@ -40,10 +44,16 @@ class AdaUpdateStatus {
   final AdaUpdateStage stage;
   final int? percent;
 
-  /// Why it did not work, see `AdaStrings.updateError`.
+  /// Why it did not work or what it waits for, see `AdaStrings.updateError`.
   final String error;
 
+  /// Asked for while somebody was connected: it goes on by itself.
+  bool get waitsForConnection =>
+      stage == AdaUpdateStage.waiting && error == kAdaUpdateConnected;
+
+  /// There is nothing to press.
   bool get isBusy => switch (stage) {
+        AdaUpdateStage.waiting => waitsForConnection,
         AdaUpdateStage.checking ||
         AdaUpdateStage.downloading ||
         AdaUpdateStage.verifying ||

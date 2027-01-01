@@ -23,6 +23,9 @@ pub const MAX_REDIRECTS: usize = 3;
 /// Seconds between two automatic attempts to install the same version.
 pub const ATTEMPT_INTERVAL: i64 = 6 * 60 * 60;
 
+/// The setup is done, or has given up, well within so many seconds after the attempt was saved.
+const SETUP_TIME: i64 = 10 * 60;
+
 /// Hours until the next check after `failures` in a row that may pass by themselves: a broken
 /// download, a site in the middle of a release. Longer each time, since every try may fetch the
 /// whole setup file again.
@@ -207,6 +210,21 @@ pub fn may_attempt(last: Option<(&str, i64)>, version: &str, now: i64) -> bool {
             time > now || now - time >= ATTEMPT_INTERVAL
         }
         _ => true,
+    }
+}
+
+/// How the `last` attempt (version and time in seconds) has ended, asked by the version `running` now:
+/// `Some(true)` if it is the one that was installed, `Some(false)` if the older one is still there.
+/// `None` if there was no attempt just now.
+pub fn outcome(last: Option<(&str, i64)>, running: &str, now: i64) -> Option<bool> {
+    let (tried, time) = last?;
+    if !(0..=SETUP_TIME).contains(&(now - time)) {
+        return None;
+    }
+    match compare(tried, running)? {
+        Ordering::Equal => Some(true),
+        Ordering::Greater => Some(false),
+        Ordering::Less => None,
     }
 }
 
@@ -505,6 +523,22 @@ mod tests {
         assert!(may_attempt(last(now - ATTEMPT_INTERVAL), "1.5.5.4", now));
         assert!(may_attempt(last(now), "1.5.5.5", now));
         assert!(may_attempt(last(now + 60), "1.5.5.4", now));
+    }
+
+    #[test]
+    fn test_outcome() {
+        let now = 1_800_000_000;
+        let after = |seconds| outcome(Some(("1.6.1", now - seconds)), "1.6.1", now);
+        assert_eq!(after(0), Some(true));
+        assert_eq!(after(SETUP_TIME), Some(true));
+        assert_eq!(after(SETUP_TIME + 1), None);
+        assert_eq!(after(-1), None);
+        let of = |tried| outcome(Some((tried, now - 30)), "1.6.1", now);
+        assert_eq!(of("1.7"), Some(false));
+        // Installed by hand over a version that was tried.
+        assert_eq!(of("1.6"), None);
+        assert_eq!(of("x"), None);
+        assert_eq!(outcome(None, "1.6.1", now), None);
     }
 
     #[test]

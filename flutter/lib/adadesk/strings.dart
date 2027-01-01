@@ -64,6 +64,10 @@ class AdaStrings {
   String get statusReady => _t('Hazır', 'Ready');
   String get statusConnecting => _t('Bağlanıyor…', 'Connecting…');
   String get statusOffline => _t('Bağlantı yok', 'No connection');
+
+  /// In a window that was started without installing, beside an installed copy.
+  String get statusInstalledRuns =>
+      _t('Kurulu sürüm çalışıyor', 'Installed copy is running');
   String get statusStopped => _t('Servis kapalı', 'Service is off');
   String get start => _t('Başlat', 'Start');
 
@@ -88,6 +92,9 @@ class AdaStrings {
       'Alttaki $kAdaDisplayName simgesine sağ tıkla, "Görev çubuğuna sabitle"yi seç.',
       'Right-click the $kAdaDisplayName icon below and choose "Pin to taskbar".');
   String get ok => _t('Tamam', 'OK');
+  String get olderInstalledText => _t(
+      'Bu bilgisayarda kurulu $kAdaDisplayName daha eski. Bu sürüme geçmek için güncelle.',
+      'The $kAdaDisplayName installed on this computer is older. Update it to this version.');
   String get serviceTitle => _t('Servisi kur', 'Install the service');
   String get securityTitle => _t('Güvenlik güncellemesi', 'Security update');
   String get notice => _t('Duyuru', 'Announcement');
@@ -109,6 +116,11 @@ class AdaStrings {
   String get updateInstalling => _t(
       'Kuruluyor… $kAdaDisplayName birazdan yeniden açılacak.',
       'Installing… $kAdaDisplayName will open again in a moment.');
+
+  /// The card stands in the very window the service waits for.
+  String get updateReady => _t('Güncelleme hazır. Pencere kapanınca kurulur.',
+      'The update is ready. It will be installed once this window is closed.');
+  String get installNow => _t('Şimdi kur', 'Install now');
   String get updateClosesSessions => _t(
       'Açık bağlantıların kapanacak.', 'Your open connections will be closed.');
   String get cancel => _t('Vazgeç', 'Cancel');
@@ -117,8 +129,8 @@ class AdaStrings {
 
   /// [reason] is one of the reasons in src/adadesk/update.rs.
   String updateError(String reason) => switch (reason) {
-        'connected' => _t('Bağlantı sürerken güncellenmez.',
-            'No update while somebody is connected.'),
+        'connected' => _t('Bağlantı bitince güncellenir.',
+            'It will be updated once the connection ends.'),
         'session' => _t('Hazır. Kurulursa açtığın bağlantı kapanacak.',
             'Ready. Installing it will close the connection you opened.'),
         'network' => _t('İndirilemedi. İnternet bağlantını denetle.',
@@ -180,6 +192,7 @@ class AdaStrings {
   String get about => _t('Hakkında', 'About');
   String adadeskVersion(String version) =>
       _t('$kAdaDisplayName sürümü: $version', '$kAdaDisplayName version: $version');
+  String get terms => _t('Kullanım Şartları', 'Terms of Use');
   String get privacy => _t('Gizlilik', 'Privacy');
   String get license => _t('Lisans', 'License');
   String get licenseNote => _t('AGPL-3.0 ile lisanslıdır; garanti verilmez.',

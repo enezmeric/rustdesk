@@ -260,27 +260,17 @@ pub fn core_main() -> Option<CoreMainAction> {
                     return None;
                 }
 
-                let text = match crate::platform::prepare_custom_client_update() {
-                    Err(e) => {
-                        log::error!("Error preparing custom client update: {}", e);
-                        "Update failed!".to_string()
-                    }
-                    Ok(false) => "Update failed!".to_string(),
+                // Adadesk: no notification from here, this process is SYSTEM's. The tray, started
+                // again by `update_me`, says that it is done (`adadesk::upgrade`); the service, that
+                // it has failed (`adadesk::update`).
+                match crate::platform::prepare_custom_client_update() {
+                    Err(e) => log::error!("Error preparing custom client update: {}", e),
+                    Ok(false) => log::error!("Update failed!"),
                     Ok(true) => match platform::update_me(false) {
-                        Ok(_) => "Updated successfully!".to_string(),
-                        Err(err) => {
-                            log::error!("Failed with error: {err}");
-                            "Update failed!".to_string()
-                        }
+                        Ok(_) => log::info!("Updated successfully!"),
+                        Err(err) => log::error!("Failed with error: {err}"),
                     },
-                };
-                Toast::new(Toast::POWERSHELL_APP_ID)
-                    .title(crate::adadesk::DISPLAY_NAME)
-                    .text1(&translate(text))
-                    .sound(Some(Sound::Default))
-                    .duration(Duration::Short)
-                    .show()
-                    .ok();
+                }
                 return None;
             } else if args[0] == "--after-install" {
                 if let Err(err) = platform::run_after_install() {

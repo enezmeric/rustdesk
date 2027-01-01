@@ -85,6 +85,9 @@ class AdaInfoCard extends StatelessWidget {
       AdaUpdateStage.downloading => s.updateDownloading(status?.percent),
       AdaUpdateStage.verifying => s.updateVerifying,
       AdaUpdateStage.installing => s.updateInstalling,
+      AdaUpdateStage.waiting => status!.waitsForConnection
+          ? s.updateError(status.error)
+          : s.updateReady,
       AdaUpdateStage.error => s.updateError(status!.error),
       _ => null,
     };
@@ -100,7 +103,9 @@ class AdaInfoCard extends StatelessWidget {
       actionLabel: isBusy
           ? null
           : canUpdate
-              ? s.update
+              ? status.stage == AdaUpdateStage.waiting
+                  ? s.installNow
+                  : s.update
               : hasFailed
                   ? s.downloadFromSite
                   : s.download,

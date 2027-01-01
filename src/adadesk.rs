@@ -9,6 +9,8 @@ use std::collections::HashMap;
 pub mod release;
 #[cfg(windows)]
 pub mod update;
+#[cfg(any(windows, test))]
+pub mod upgrade;
 
 /// The name as people see it: texts, window titles, shortcuts, the list of programs. The same as
 /// `kAdaDisplayName` in flutter/lib/adadesk/strings.dart. `crate::get_app_name()` stays "Adadesk":
