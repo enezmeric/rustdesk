@@ -2054,7 +2054,9 @@ Future<bool> restoreWindowPosition(WindowType type,
           }
         });
       } else if (lpos.isMaximized == true) {
-        await restoreFrame();
+        // Adadesk: on Windows a frame given to a window that is maximized, or is
+        // about to be, stays: it was then maximized but some way down.
+        if (!isWindows) await restoreFrame();
         // An duration is needed to avoid the window being restored after maximized.
         Future.delayed(Duration(milliseconds: 300), () async {
           await wc.maximize();
