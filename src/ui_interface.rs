@@ -117,7 +117,16 @@ pub fn install_me(_options: String, _path: String, _silent: bool, _debug: bool) 
     std::thread::spawn(move || {
         if let Err(err) = crate::platform::windows::install_me(&_options, _path, _silent, _debug) {
             log::error!("Installation failed: {err:#}");
-            if !_silent
+            if !_silent && err.is::<crate::platform::windows::FilesNotReplaced>() {
+                // Adadesk
+                let is_update = crate::platform::is_installed();
+                let text = if is_update {
+                    "update_not_done_tip"
+                } else {
+                    "install_not_done_tip"
+                };
+                crate::platform::windows::message_box(&crate::client::translate(text.to_owned()));
+            } else if !_silent
                 && !err
                     .downcast_ref::<::windows::core::Error>()
                     .is_some_and(|err| {

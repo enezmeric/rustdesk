@@ -319,6 +319,17 @@ pub fn core_main() -> Option<CoreMainAction> {
                     .show()
                     .ok();
                 return None;
+            } else if args[0] == "--replace-files" {
+                // Adadesk: a step of the script of an installation or an update.
+                let res = match args.get(1) {
+                    Some(path) => platform::replace_files(path),
+                    None => Err(hbb_common::anyhow::anyhow!("no folder")),
+                };
+                if let Err(err) = res {
+                    log::error!("Failed to replace the files: {err}");
+                    platform::end_this_process(1);
+                }
+                return None;
             } else if args[0] == "--uninstall-cert" {
                 #[cfg(windows)]
                 hbb_common::allow_err!(crate::platform::windows::uninstall_cert());

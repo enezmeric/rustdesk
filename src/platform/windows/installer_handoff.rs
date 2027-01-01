@@ -15,6 +15,19 @@ use std::{fs, io, path::Path};
 const CHCP_RELATIVE_PATH: &str = "chcp.com";
 const UTF8_CODE_PAGE: u32 = 65001;
 const BATCH_CODE_PAGE_FAILURE_EXIT_CODE: u32 = 0x5253_0005;
+pub(super) const FILES_NOT_REPLACED_EXIT_CODE: u32 = 0x5253_0AD1;
+
+/// Adadesk: the new files could not be put in place, those of before are still there.
+#[derive(Debug)]
+pub struct FilesNotReplaced;
+
+impl std::fmt::Display for FilesNotReplaced {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("the files of the program could not be replaced")
+    }
+}
+
+impl std::error::Error for FilesNotReplaced {}
 
 pub(super) struct InstallCommands {
     pub script: String,
@@ -135,6 +148,9 @@ pub(super) fn run_cmds(cmds: impl Into<InstallCommands>, show: bool, tip: &str) 
             "Protected installer directory may remain at {}: {err}",
             directory.display()
         ),
+    }
+    if exit_code == FILES_NOT_REPLACED_EXIT_CODE {
+        return Err(FilesNotReplaced.into());
     }
     if exit_code != 0 {
         bail!(

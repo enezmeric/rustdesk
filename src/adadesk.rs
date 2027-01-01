@@ -10,6 +10,8 @@ pub mod files;
 pub mod record;
 #[cfg(any(windows, test))]
 pub mod release;
+#[cfg(any(windows, test))]
+pub mod replace;
 #[cfg(windows)]
 pub mod report;
 #[cfg(windows)]

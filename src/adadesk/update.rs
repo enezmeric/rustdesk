@@ -294,6 +294,13 @@ fn has_own_sessions() -> bool {
 }
 
 fn work(requests: Receiver<()>) {
+    if let Some(folder) = std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(Path::parent)
+    {
+        super::replace::remove_old(folder);
+    }
     remove_setups(|version| !release::is_newer(version, super::version()));
     report_failed_setup();
     let mut next_check = Instant::now() + random(2 * MINUTE, 10 * MINUTE);

@@ -5,8 +5,6 @@
 #[cfg(windows)]
 pub use self::shell::{after_start, forget_notice_id, is_uninstall_shortcut_turkish, language};
 
-use super::release::{FOLDER, PARTIAL_FILE};
-
 /// The icon of our notification, as the Flutter asset it is shipped as. Windows wants a picture file,
 /// the one in the exe does not do.
 const NOTICE_ICON: &str = "assets/adadesk/simge.png";
@@ -30,18 +28,6 @@ pub fn rename_uninstall_shortcut_cmd(dir: &str, is_turkish: bool) -> String {
         "if exist \"{dir}\\{old}.lnk\" if not exist \"{dir}\\{new}.lnk\" ren \"{dir}\\{old}.lnk\" \"{new}.lnk\"
 if exist \"{dir}\\{new}.lnk\" if exist \"{dir}\\{old}.lnk\" del /f /q \"{dir}\\{old}.lnk\"
 "
-    )
-}
-
-/// For the script of an update into `path`: before the files are copied, and after it but before
-/// anything is started again. They leave `release::PARTIAL_FILE` there if some file could not be
-/// replaced, and take away that of an earlier update, so that neither the service nor the tray takes a half new installation for a new one.
-pub fn partial_update_cmds(path: &str) -> (String, String) {
-    let folder = format!("{path}\\{FOLDER}");
-    let file = format!("{folder}\\{PARTIAL_FILE}");
-    (
-        format!("if exist \"{file}\" del /f /q \"{file}\""),
-        format!("if defined ADADESK_NOT_COPIED if exist \"{folder}\" type nul > \"{file}\""),
     )
 }
 
@@ -312,19 +298,6 @@ if exist \"C:\\M\\AdaDesk'i Kaldır.lnk\" if exist \"C:\\M\\Uninstall AdaDesk.ln
         // Whatever the language, the name that stays is never deleted.
         assert!(english.ends_with("del /f /q \"C:\\M\\AdaDesk'i Kaldır.lnk\"\n"));
         assert!(!english.contains("del /f /q \"C:\\M\\Uninstall"));
-    }
-
-    #[test]
-    fn test_partial_update() {
-        let (before, after) = partial_update_cmds("C:\\P (x86)\\A");
-        assert_eq!(
-            before,
-            r#"if exist "C:\P (x86)\A\guncelleme\yarim.txt" del /f /q "C:\P (x86)\A\guncelleme\yarim.txt""#
-        );
-        assert_eq!(
-            after,
-            r#"if defined ADADESK_NOT_COPIED if exist "C:\P (x86)\A\guncelleme" type nul > "C:\P (x86)\A\guncelleme\yarim.txt""#
-        );
     }
 
     /// Without the file Windows would show the notification with no icon, and nobody would be told.

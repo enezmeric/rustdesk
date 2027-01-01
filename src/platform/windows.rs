@@ -60,8 +60,8 @@ use winapi::{
             SecurityImpersonation, TokenElevation, TokenGroups, TokenImpersonation, TokenType,
             DOMAIN_ALIAS_RID_ADMINS, ES_AWAYMODE_REQUIRED, ES_CONTINUOUS, ES_DISPLAY_REQUIRED,
             ES_SYSTEM_REQUIRED, HANDLE, PROCESS_ALL_ACCESS, PROCESS_QUERY_LIMITED_INFORMATION,
-            PSID, SECURITY_BUILTIN_DOMAIN_RID, SECURITY_NT_AUTHORITY, SID_IDENTIFIER_AUTHORITY,
-            TOKEN_ELEVATION, TOKEN_GROUPS, TOKEN_QUERY, TOKEN_TYPE,
+            PROCESS_TERMINATE, PSID, SECURITY_BUILTIN_DOMAIN_RID, SECURITY_NT_AUTHORITY,
+            SID_IDENTIFIER_AUTHORITY, TOKEN_ELEVATION, TOKEN_GROUPS, TOKEN_QUERY, TOKEN_TYPE,
         },
         winreg::HKEY_CURRENT_USER,
         winspool::{
@@ -113,7 +113,8 @@ pub use acl::{
     set_path_permission_for_portable_service_shmem_file,
     validate_path_for_portable_service_shmem_dir,
 };
-use installer_handoff::{run_cmds, InstallCommands};
+pub use installer_handoff::FilesNotReplaced;
+use installer_handoff::{run_cmds, InstallCommands, FILES_NOT_REPLACED_EXIT_CODE};
 use installer_shell::{
     escape_nested_cmd_ampersands, shortcut_bytes, staged_shortcut_commands,
     staged_tray_shortcut_commands, validate_install_value,
@@ -1528,20 +1529,139 @@ pub fn copy_exe_cmd(src_exe: &str, exe: &str, path: &str) -> ResultType<String> 
     ))
 }
 
-/// Adadesk: `copy_exe_cmd` for an update that nobody watches. With /C, XCOPY leaves out a file that is
-/// still locked and yet reports success, and the installation stays half old, half new. Without it
-/// XCOPY stops there and fails, so it is tried again for about 20 seconds. If that does not help,
-/// whatever can be copied is copied, and `ADADESK_NOT_COPIED` stays set for the end of the script.
-/// No `goto`: it can miss its label in a UTF-8 script.
-fn copy_exe_again_cmd(src_exe: &str, exe: &str, path: &str) -> ResultType<String> {
-    let copy = copy_raw_cmd(src_exe, exe, path)?;
-    let copy_or_fail = copy.replace(" /C ", " ");
-    let copy_again = format!(
-        "set \"ADADESK_NOT_COPIED=1\"
-for /L %%i in (1,1,10) do if defined ADADESK_NOT_COPIED ({copy_or_fail} && set \"ADADESK_NOT_COPIED=\" || ping -n 3 127.0.0.1 > nul)
-if defined ADADESK_NOT_COPIED {copy}"
-    );
-    Ok(copy_exe_cmd(src_exe, exe, path)?.replacen(&copy, &copy_again, 1))
+/// Adadesk: for the scripts of an installation and an update, instead of XCOPY, which leaves out a file
+/// that is locked: the files of this version into `path`, all or none (`adadesk::replace`). If that
+/// fails, the script does `on_failure` and ends, the old version is still there.
+fn replace_files_cmd(src_exe: &str, path: &str, on_failure: &str) -> String {
+    format!(
+        "start \"\" /b /wait \"{src_exe}\" --replace-files \"{path}\"
+if not \"%errorlevel%\"==\"0\" (
+{on_failure}
+exit /b {FILES_NOT_REPLACED_EXIT_CODE}
+)
+copy /Y \"{ORIGIN_PROCESS_EXE}\" \"{path}\\{broker_exe}\"",
+        ORIGIN_PROCESS_EXE = win_topmost_window::ORIGIN_PROCESS_EXE,
+        broker_exe = win_topmost_window::INJECTED_PROCESS_EXE,
+    )
+}
+
+/// Adadesk: what `replace_files_cmd` runs, as administrator.
+pub fn replace_files(path: &str) -> ResultType<()> {
+    let exe = std::env::current_exe()?;
+    let (Some(from), Some(name)) = (exe.parent(), exe.file_name()) else {
+        bail!("No folder for {}", exe.display());
+    };
+    let path = Path::new(path);
+    let installed_exe = format!("{}.exe", crate::get_app_name());
+    crate::adadesk::replace::replace_all(
+        from,
+        &name.to_string_lossy(),
+        path,
+        &installed_exe,
+        || end_processes_in(path),
+    )?;
+    // What a program still uses. The service tries it too when it starts, but it may be off.
+    for file in crate::adadesk::replace::remove_old(path) {
+        let file = wide_string(&file.to_string_lossy());
+        unsafe { MoveFileExW(file.as_ptr(), null_mut(), MOVEFILE_DELAY_UNTIL_REBOOT) };
+    }
+    Ok(())
+}
+
+/// Ends the programs that were started from `folder` itself, not those from a folder in it, and waits
+/// until they are gone. Also one that hangs while it is ending: taskkill says that it is not running.
+fn end_processes_in(folder: &Path) {
+    const PATIENCE: Duration = Duration::from_secs(10);
+    if let Err(err) = enable_debug_privilege() {
+        log::warn!("The processes of the service may not be ended: {err}");
+    }
+    let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
+    let started = Instant::now();
+    loop {
+        let running = process_ids()
+            .into_iter()
+            .filter(|id| *id != get_current_pid())
+            .filter(|id| {
+                get_process_executable_path(*id)
+                    .ok()
+                    .and_then(|exe| std::fs::canonicalize(exe.parent()?).ok())
+                    .is_some_and(|of| of == folder)
+            })
+            .collect::<Vec<_>>();
+        if running.is_empty() {
+            return;
+        }
+        if started.elapsed() > PATIENCE {
+            // Their files can still be moved aside.
+            log::warn!("Still running in {}: {running:?}", folder.display());
+            return;
+        }
+        for id in running {
+            log::info!("Ending the process {id}");
+            unsafe {
+                let process = OpenProcess(PROCESS_TERMINATE, FALSE, id);
+                if !process.is_null() {
+                    TerminateProcess(process, 1);
+                    CloseHandle(process);
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn process_ids() -> Vec<DWORD> {
+    let mut ids = Vec::new();
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return ids;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut next = Process32FirstW(snapshot, &mut entry);
+        while next.is_ok() {
+            ids.push(entry.th32ProcessID);
+            next = Process32NextW(snapshot, &mut entry);
+        }
+        let _ = WinCloseHandle(snapshot);
+    }
+    ids
+}
+
+/// Without it an administrator cannot end a process of SYSTEM.
+fn enable_debug_privilege() -> ResultType<()> {
+    use windows::{
+        core::{w, PCWSTR},
+        Win32::Security::{
+            AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES,
+            SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
+        },
+    };
+    unsafe {
+        let mut token = WinHANDLE::default();
+        WinOpenProcessToken(
+            windows::Win32::System::Threading::GetCurrentProcess(),
+            TOKEN_ADJUST_PRIVILEGES,
+            &mut token,
+        )?;
+        let mut privileges = TOKEN_PRIVILEGES {
+            PrivilegeCount: 1,
+            Privileges: [LUID_AND_ATTRIBUTES {
+                Attributes: SE_PRIVILEGE_ENABLED,
+                ..Default::default()
+            }],
+        };
+        let adjusted = LookupPrivilegeValueW(
+            PCWSTR::null(),
+            w!("SeDebugPrivilege"),
+            &mut privileges.Privileges[0].Luid,
+        )
+        .and_then(|()| AdjustTokenPrivileges(token, false, Some(&privileges), 0, None, None));
+        let _ = WinCloseHandle(token);
+        Ok(adjusted?)
+    }
 }
 
 /// Adadesk: up to 1.5.5.5 the shortcuts were spelled "Adadesk". To Windows that is the same name, so
@@ -1713,7 +1833,6 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     if get_windows_installer_state(&installed_subkey)? == Some(true) {
         bail!("Cannot install the EXE package over an existing MSI installation");
     }
-    let uninstall_str = get_uninstall(false, false)?;
     let mut path = path.trim_end_matches('\\').to_owned();
     let (subkey, _path, start_menu, exe) = get_default_install_info();
     let mut exe = exe;
@@ -1722,6 +1841,17 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     } else {
         exe = exe.replace(&_path, &path);
     }
+    // Adadesk: of an earlier version everything goes but its files: those have been replaced by then.
+    let uninstall_str = get_uninstall(false, false, Some(&path))?;
+    let was_installed = Path::new(&exe).exists();
+    let stop_cmds = format!(
+        "sc stop {app_name}
+taskkill /F /IM {broker_exe}
+taskkill /F /IM {app_name}.exe /FI \"PID ne {pid}\"",
+        app_name = crate::get_app_name(),
+        broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
+        pid = get_current_pid(),
+    );
     let mut version_major = "0";
     let mut version_minor = "0";
     let mut version_build = "0";
@@ -1862,10 +1992,12 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
     // New code should be written in a common function.
     let cmds = format!(
         "
+chcp 65001
+{stop_cmds}
+{replace_files}
 {uninstall_str}
 chcp 65001
-md \"{path}\"
-{copy_exe}
+if exist \"{path}\\*.lnk\" del /f /q \"{path}\\*.lnk\"
 reg add {subkey} /f
 reg add {subkey} /f /v DisplayIcon /t REG_SZ /d \"{display_icon}\"
 reg add {subkey} /f /v DisplayName /t REG_SZ /d \"{display_name}\"
@@ -1897,7 +2029,11 @@ copy /Y \"{tmp_path}\\{uninstall_name}.lnk\" \"{path}\\\"
         build_date = crate::BUILD_DATE,
         sleep = if debug { "timeout 300" } else { "" },
         dels = if debug { "" } else { &dels },
-        copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
+        replace_files = replace_files_cmd(
+            &src_exe,
+            &path,
+            &format!("sc start {}", crate::get_app_name())
+        ),
         import_config = get_import_config(&exe),
     );
     run_cmds(
@@ -1907,7 +2043,13 @@ copy /Y \"{tmp_path}\\{uninstall_name}.lnk\" \"{path}\\\"
         },
         debug,
         "install",
-    )?;
+    )
+    .map_err(|err| {
+        if was_installed && err.is::<FilesNotReplaced>() {
+            run_after_run_cmds(true); // the old version goes on
+        }
+        err
+    })?;
     run_after_run_cmds(silent);
     Ok(())
 }
@@ -1961,7 +2103,13 @@ fn get_before_uninstall(kill_self: bool) -> ResultType<String> {
 /// The `uninstall_printer` parameter determines whether the command to uninstall the remote printer
 /// is included in the generated uninstall script. If `uninstall_printer` is `false`, the printer
 /// related command is omitted from the script.
-fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String> {
+///
+/// Adadesk: `new_path` is where a new version has been installed already, that folder stays.
+fn get_uninstall(
+    kill_self: bool,
+    uninstall_printer: bool,
+    new_path: Option<&str>,
+) -> ResultType<String> {
     let (subkey, path, start_menu, _) = get_install_info();
     let installer_state = get_windows_installer_state(&subkey)?;
     if let Some(product_code) = get_msi_product_code(&subkey, installer_state)? {
@@ -1981,6 +2129,11 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
             }
         }
     }
+    let remove_files_cmd = if new_path.is_some_and(|new| Path::new(new).starts_with(&path)) {
+        "".to_owned()
+    } else {
+        format!("if exist \"{path}\" rd /s /q \"{path}\"")
+    };
     Ok(format!(
         "
     {before_uninstall}
@@ -1988,7 +2141,7 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
     {uninstall_cert_cmd}
     reg delete {subkey} /f
     {uninstall_amyuni_idd}
-    if exist \"{path}\" rd /s /q \"{path}\"
+    {remove_files_cmd}
     if exist \"{start_menu}\" rd /s /q \"{start_menu}\"
     if exist \"%PUBLIC%\\Desktop\\{app_name}.lnk\" del /f /q \"%PUBLIC%\\Desktop\\{app_name}.lnk\"
     if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
@@ -2018,7 +2171,7 @@ pub fn uninstall_me(kill_self: bool) -> ResultType<()> {
             }
         }
     }
-    let cmds = get_uninstall(kill_self, true)?;
+    let cmds = get_uninstall(kill_self, true, None)?;
     // Adadesk: from here, not from the script: an elevated one may run as another user, and it ends
     // this process.
     crate::adadesk::upgrade::forget_notice_id();
@@ -3791,11 +3944,8 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     //
     // Adadesk: `sc config` gives the service of an earlier version its new display name.
     //
-    // Adadesk: `ping` waits two seconds for the files of the processes just killed. The broker runs
-    // from the same folder. If a file could not be replaced the service is started all the same, but
-    // the script fails, so that it is in the log. The service and the tray learn it from a file, which
-    // is therefore written before either is started.
-    let (clear_partial, mark_partial) = crate::adadesk::upgrade::partial_update_cmds(&path);
+    // Adadesk: first the files. If they could not be replaced, the old version is started again and the
+    // script fails; the service sees that it is still the old one.
     let cmds = format!(
         "
 chcp 65001
@@ -3803,26 +3953,20 @@ sc stop {app_name}
 sc config {app_name} DisplayName= \"{service_display_name}\"
 taskkill /F /IM {app_name}.exe{filter}
 taskkill /F /IM {broker_exe}
-ping -n 3 127.0.0.1 > nul
+{replace_files}
 {reg_cmd}
 {rename_shortcuts}
-{clear_partial}
-{copy_exe}
-{mark_partial}
-{rename_exe}
 {remove_meta_toml}
 {restore_service_cmd}
 {uninstall_printer_cmd}
 {install_printer_cmd}
 {sleep}
-if defined ADADESK_NOT_COPIED exit /b 1
     ",
         app_name = app_name,
         service_display_name = crate::adadesk::SERVICE_DISPLAY_NAME,
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
-        copy_exe = copy_exe_again_cmd(&src_exe, &exe, &path)?,
+        replace_files = replace_files_cmd(&src_exe, &path, &restore_service_cmd),
         rename_shortcuts = rename_shortcuts_cmd(&start_menu, &path, is_turkish),
-        rename_exe = rename_exe_cmd(&src_exe, &path)?,
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
         sleep = if debug { "timeout 300" } else { "" },
     );

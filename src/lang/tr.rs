@@ -859,5 +859,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Handshake failed: invalid message type", "Güvenli bağlantı kurulamadı: ileti türü geçersiz"),
         ("Handshake failed: invalid message format", "Güvenli bağlantı kurulamadı: ileti biçimi geçersiz"),
         ("tray_open_tip", "AdaDesk'i aç"),
+        ("update_not_done_tip", "Güncelleme tamamlanamadı, önceki sürüm yerinde duruyor. Bilgisayarı yeniden başlatıp tekrar dene!"),
+        ("install_not_done_tip", "Kurulum tamamlanamadı. Bilgisayarı yeniden başlatıp tekrar dene!"),
     ].iter().cloned().collect();
 }

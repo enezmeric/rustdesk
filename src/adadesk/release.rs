@@ -23,7 +23,7 @@ pub const MAX_REDIRECTS: usize = 3;
 /// Below the installed program, where only administrators may write: the setup file and what the
 /// last attempt was.
 pub const FOLDER: &str = "guncelleme";
-/// There while the last update has not replaced every file, see `upgrade::partial_update_cmds`.
+/// There while an update has not replaced every file, see `replace`.
 pub const PARTIAL_FILE: &str = "yarim.txt";
 
 /// Seconds between two automatic attempts to install the same version.
