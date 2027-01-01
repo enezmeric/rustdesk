@@ -48,6 +48,26 @@ pub fn is_part_of<'a>(request: &Request, live: impl IntoIterator<Item = Live<'a>
         })
 }
 
+/// The id to send with a login, at the side that connects: that of the session only where nobody else
+/// can read it, otherwise `fresh`. A computer reached by its address (`is_direct`) is never encrypted
+/// and lends nothing; it needs the id to know a password again. From then on the id is `is_exposed`.
+pub fn id_to_send(
+    session_id: u64,
+    fresh: u64,
+    is_secured: bool,
+    is_direct: bool,
+    is_exposed: &mut bool,
+) -> u64 {
+    if !is_secured && is_direct {
+        *is_exposed = true;
+        return session_id;
+    }
+    if is_secured && !*is_exposed {
+        return session_id;
+    }
+    fresh.max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,5 +190,22 @@ mod tests {
         assert!(!lends(true, false, true));
         assert!(!lends(false, true, true));
         assert!(!lends(true, true, false));
+    }
+
+    #[test]
+    fn test_id_is_never_sent_unencrypted() {
+        let mut is_exposed = false;
+        assert_eq!(id_to_send(ID, 7, true, false, &mut is_exposed), ID);
+        // The same session, connected again without encryption, and then with it.
+        assert_eq!(id_to_send(ID, 7, false, false, &mut is_exposed), 7);
+        assert_eq!(id_to_send(ID, 0, false, false, &mut is_exposed), 1);
+        assert!(!is_exposed);
+        assert_eq!(id_to_send(ID, 7, true, false, &mut is_exposed), ID);
+        // By address it is, and is no secret from then on.
+        assert_eq!(id_to_send(ID, 7, false, true, &mut is_exposed), ID);
+        assert!(is_exposed);
+        for is_direct in [false, true] {
+            assert_eq!(id_to_send(ID, 7, true, is_direct, &mut is_exposed), 7);
+        }
     }
 }

@@ -2856,8 +2856,8 @@ pub struct LoginConfigHandler {
     pub version: i64,
     features: Option<Features>,
     pub session_id: u64, // used for local <-> server communication
-    /// Adadesk: `session_id` is that of the session this connection was opened from.
-    is_session_shared: bool,
+    /// Adadesk: `session_id` has been sent where others can read it.
+    is_session_exposed: bool,
     pub supported_encoding: SupportedEncoding,
     restarting_remote_device: bool,
     // Start time of the restart grace window. On Windows the peer may briefly
@@ -2971,10 +2971,9 @@ impl LoginConfigHandler {
             .map(|x| serde_json::from_str::<ConnToken>(&x).ok())
             .flatten();
         let mut sid = 0;
-        self.is_session_shared = false;
+        self.is_session_exposed = false;
         if let Some(token) = conn_token {
             sid = token.session_id;
-            self.is_session_shared = sid != 0;
             self.password = token.password; // use as last password
             self.password_source = token.password_source;
         }
@@ -3924,14 +3923,24 @@ impl LoginConfigHandler {
         msg_out
     }
 
-    /// Adadesk: the id of a session lets files in without a question, so nobody on the way may read
-    /// it. A computer reached by its address is never encrypted and does not let them in either.
-    fn keep_session_secret(&mut self, is_secured: bool) {
-        if self.is_session_shared && !is_secured && !crate::common::is_direct_ip_access(&self.id) {
-            log::warn!("Not encrypted, the id of the session is not sent");
-            self.session_id = rand::random::<u64>().max(1);
-            self.is_session_shared = false;
-        }
+    /// Adadesk: `create_login_msg` for a connection that is encrypted or not. The id of a session
+    /// lets files in without a question, so nobody on the way may read it.
+    fn create_login_msg_for(
+        &mut self,
+        is_secured: bool,
+        os_username: String,
+        os_password: String,
+        password: Vec<u8>,
+    ) -> Message {
+        let mut msg = self.create_login_msg(os_username, os_password, password);
+        msg.mut_login_request().session_id = crate::adadesk::files::id_to_send(
+            self.session_id,
+            rand::random(),
+            is_secured,
+            crate::common::is_direct_ip_access(&self.id),
+            &mut self.is_session_exposed,
+        );
+        msg
     }
 
     pub fn restart_remote_device(&self) -> Message {
@@ -3970,6 +3979,9 @@ impl LoginConfigHandler {
     /// side has accepted; the id of the session tells it that it need not ask again, see
     /// `crate::adadesk::files`.
     pub fn get_conn_token(&self) -> Option<String> {
+        if self.password.is_empty() && self.is_session_exposed {
+            return None;
+        }
         serde_json::to_string(&ConnToken {
             password: self.password.clone(),
             password_source: self.password_source.clone(),
@@ -4671,11 +4683,7 @@ pub async fn handle_hash(
     trust: &mut crate::trusted_devices::client::Session,
     peer: &mut Stream,
 ) -> bool {
-    {
-        let mut lc = lc.write().unwrap();
-        lc.hash = hash.clone();
-        lc.keep_session_secret(peer.is_secured());
-    }
+    lc.write().unwrap().hash = hash.clone();
     // Take care of password application order
 
     // switch_uuid
@@ -4865,10 +4873,12 @@ async fn send_login(
     trust: &mut crate::trusted_devices::client::Session,
     peer: &mut Stream,
 ) -> ResultType<()> {
-    let msg_out = lc
-        .read()
-        .unwrap()
-        .create_login_msg(os_username, os_password, password);
+    let msg_out = lc.write().unwrap().create_login_msg_for(
+        peer.is_secured(),
+        os_username,
+        os_password,
+        password,
+    );
     let msg_out = trust.login(msg_out).await?;
     peer.send(&msg_out).await
 }
@@ -4936,9 +4946,9 @@ async fn send_switch_login_request(
     msg_out.set_switch_sides_response(SwitchSidesResponse {
         uuid: Bytes::from(uuid.as_bytes().to_vec()),
         lr: hbb_common::protobuf::MessageField::some(
-            lc.read()
+            lc.write()
                 .unwrap()
-                .create_login_msg("".to_owned(), "".to_owned(), vec![])
+                .create_login_msg_for(peer.is_secured(), "".to_owned(), "".to_owned(), vec![])
                 .login_request()
                 .to_owned(),
         ),

@@ -273,48 +273,63 @@ mod tests {
     }
 
     /// Adadesk: files from an accepted session carry its id, but only when nobody else can read it.
+    /// The same for the screen itself when it connects again, and for a password typed afterwards.
     #[tokio::test]
-    async fn files_of_an_accepted_session_carry_its_id() {
-        let mut screen = client::LoginConfigHandler::default();
-        screen.session_id = 42;
-        assert!(screen.password.is_empty());
-        let token = screen.get_conn_token();
-        assert!(token.is_some());
-        for (is_secured, is_shared) in [(true, true), (false, false)] {
+    async fn the_id_of_a_session_is_never_sent_unencrypted() {
+        for conn_type in [ConnType::DEFAULT_CONN, ConnType::FILE_TRANSFER] {
+            let mut screen = client::LoginConfigHandler::default();
+            screen.session_id = 42;
+            let token = screen.get_conn_token();
+            assert!(token.is_some());
             let session = Session::<FlutterHandler>::default();
             session.lc.write().unwrap().initialize(
                 format!("shared-session-test-{}", uuid::Uuid::new_v4()),
-                ConnType::FILE_TRANSFER,
+                conn_type,
                 None,
                 false,
                 None,
                 None,
-                token.clone(),
+                token,
                 "",
             );
-            let (mut stream, mut peer) = connection().await;
-            if is_secured {
-                let key = hbb_common::sodiumoxide::crypto::secretbox::gen_key();
-                stream.set_key(key.clone());
-                peer.set_key(key);
-            }
-            assert!(
-                client::handle_hash(
+            for is_secured in [true, false, true] {
+                let (mut stream, mut peer) = connection().await;
+                if is_secured {
+                    let key = hbb_common::sodiumoxide::crypto::secretbox::gen_key();
+                    stream.set_key(key.clone());
+                    peer.set_key(key);
+                }
+                let mut trust = Default::default();
+                assert!(
+                    client::handle_hash(
+                        session.lc.clone(),
+                        "",
+                        Hash::default(),
+                        &session,
+                        &mut trust,
+                        &mut stream,
+                    )
+                    .await
+                );
+                client::handle_login_from_ui(
                     session.lc.clone(),
-                    "",
-                    Hash::default(),
-                    &session,
-                    &mut Default::default(),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    false,
+                    &mut trust,
                     &mut stream,
                 )
                 .await
-            );
-            let bytes = peer.next_timeout(3000).await.unwrap().unwrap();
-            let message = Message::parse_from_bytes(&bytes).unwrap();
-            let login = message.login_request();
-            assert!(login.has_file_transfer() && login.password.is_empty());
-            assert_ne!(login.session_id, 0);
-            assert_eq!(login.session_id == 42, is_shared);
+                .unwrap();
+                for _ in 0..2 {
+                    let bytes = peer.next_timeout(3000).await.unwrap().unwrap();
+                    let message = Message::parse_from_bytes(&bytes).unwrap();
+                    let session_id = message.login_request().session_id;
+                    assert_ne!(session_id, 0);
+                    assert_eq!(session_id == 42, is_secured);
+                }
+            }
         }
     }
 }
