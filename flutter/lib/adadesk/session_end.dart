@@ -137,6 +137,10 @@ Future<bool> _mainWindowInSight() async {
 
 // ---- In the connection manager
 
+/// How long the tab of an ended connection and the card of the session end stay
+/// when nobody closes them.
+const Duration kAdaEndedTabStays = Duration(seconds: 5);
+
 class AdaCmSessionEnd extends ChangeNotifier {
   AdaCmSessionEnd({
     AdaFeedController Function(bool Function())? newFeed,
@@ -150,8 +154,6 @@ class AdaCmSessionEnd extends ChangeNotifier {
       if (_duration != null) notifyListeners();
     });
   }
-
-  static const longest = Duration(seconds: 60);
 
   static AdaCmSessionEnd? _instance;
   static AdaCmSessionEnd get instance => _instance ??= AdaCmSessionEnd();
@@ -235,7 +237,7 @@ class AdaCmSessionEnd extends ChangeNotifier {
       return;
     }
     _duration = duration;
-    _timer = Timer(longest, windowManager.close);
+    _timer = Timer(kAdaEndedTabStays, windowManager.close);
     unawaited(windowOnTop(null));
     unawaited(_feedController.count(AdaEvent.sessionEnd));
     notifyListeners();

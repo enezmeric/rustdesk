@@ -99,6 +99,7 @@ class _Bind implements RustdeskImpl {
       'mainHandleRelayId',
       'cmLoginRes',
       'cmCloseConnection',
+      'cmRemoveDisconnectedConnection',
       'cmSwitchPermission',
       'cmElevatePortable',
       'mainStoreFav',
@@ -1521,21 +1522,20 @@ void main() {
       expect(_requests, ['GET /akis.json', 'POST /say/oturum-sonu']);
       await _save(tester, boundary, 'gercek-istek-sonu-$name');
 
-      // A new request takes its place and its minute does not close the window.
+      // A new request takes its place and its end does not close the window.
       await _connection(tester, 4);
       expect(find.byType(AdaSessionEnd), findsNothing);
       _windowCalls.clear();
       await tester.pump(const Duration(seconds: 61));
       expect(_windowCalls, isNot(contains('close')));
 
-      // One minute at most.
+      // It goes by itself.
       gFFI.serverModel.sendLoginResponse(gFFI.serverModel.clients.first, true);
       await _settle(tester);
       await _disconnected(tester, 4);
       expect(find.byType(AdaSessionEnd), findsOneWidget);
-      await tester.pump(const Duration(seconds: 50));
       expect(_windowCalls, isNot(contains('close')));
-      await tester.pump(const Duration(seconds: 11));
+      await tester.pump(const Duration(seconds: 2));
       expect(_windowCalls, contains('close'));
 
       // Changed sides; a session whose file list stays; the switch off.
@@ -1547,7 +1547,12 @@ void main() {
       await _disconnected(tester, 6, close: false);
       expect(find.text('Kapat'), findsOneWidget);
       expect(find.byType(AdaSessionEnd), findsNothing);
-      await _disconnected(tester, 6);
+      expect(_windowCalls, isNot(contains('close')));
+      _bind.calls.clear();
+      await tester.pump(const Duration(seconds: 2));
+      expect(_bind.calls, ['cmRemoveDisconnectedConnection 6']);
+      expect(gFFI.serverModel.clients, isEmpty);
+      expect(_windowCalls, contains('close'));
       _bind.options['kktc-kutu'] = 'N';
       await _connection(tester, 7, authorized: true);
       await _disconnected(tester, 7);
@@ -1557,6 +1562,35 @@ void main() {
       expect(tester.takeException(), isNull);
       await _close(tester);
     }
+  });
+
+  testWidgets('files have ended, the screen goes on', (tester) async {
+    desktopType = DesktopType.cm;
+    addTearDown(() => desktopType = null);
+    await _pump(tester, const Size(300, 490), Brightness.light,
+        home: const DesktopServerPage());
+    await _connection(tester, 41, authorized: true);
+    await _connection(tester, 42, authorized: true, name: 'Ofis');
+    await _connection(tester, 43, authorized: true, file: true);
+    final tabs = gFFI.serverModel.tabController.state.value;
+    expect(tabs.selectedTabInfo.key, '43');
+    _windowCalls.clear();
+    gFFI.serverModel.onClientRemove({'id': '43', 'close': 'false'});
+    // At once in front, the other tab a moment later.
+    expect(tabs.selectedTabInfo.key, '41');
+    await _settle(tester);
+    expect(find.text('İpek Şahin bağlı'), findsOneWidget);
+    expect(tabs.tabs, hasLength(3));
+    gFFI.serverModel.jumpTo(42);
+    await tester.pump(const Duration(seconds: 2));
+    await _settle(tester);
+    expect([for (final t in tabs.tabs) t.key], ['41', '42']);
+    // The user's choice stays.
+    expect(tabs.selectedTabInfo.key, '42');
+    expect(_windowCalls, isNot(contains('close')));
+    await _disconnected(tester, 41);
+    await _disconnected(tester, 42);
+    await _close(tester);
   });
 
   testWidgets('connection window with every button', (tester) async {

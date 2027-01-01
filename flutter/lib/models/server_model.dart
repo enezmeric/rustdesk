@@ -715,6 +715,9 @@ class ServerModel with ChangeNotifier {
             tabController.remove(index);
           } else {
             _clients[index].disconnected = true;
+            if (desktopType == DesktopType.cm) {
+              _leaveEnded(_clients[index]); // Adadesk
+            }
           }
         }
         parent.target?.dialogManager.dismissByTag(getLoginDialogTag(id));
@@ -730,6 +733,38 @@ class ServerModel with ChangeNotifier {
     } catch (e) {
       debugPrint("onClientRemove failed,error:$e");
     }
+  }
+
+  /// Adadesk: what the other side has ended goes by itself: a connection that is
+  /// still open comes to the front at once, the tab closes after a moment.
+  void _leaveEnded(Client ended) {
+    final tabs = tabController.state.value;
+    final next = _clients.firstWhereOrNull((c) => !c.disconnected);
+    if (next != null &&
+        tabs.selected < tabs.tabs.length &&
+        tabs.selectedTabInfo.key == ended.id.toString()) {
+      final chat = parent.target?.chatModel;
+      // The list of files that was open beside it.
+      if (ended.isFileTransfer &&
+          !next.isFileTransfer &&
+          chat?.isShowCMSidePage == true) {
+        unawaited(chat!.toggleCMSidePage());
+      }
+      tabController.jumpToByKey(next.id.toString());
+    }
+    Timer(kAdaEndedTabStays, () async {
+      if (!_clients.any((c) => c.id == ended.id)) return;
+      await bind.cmRemoveDisconnectedConnection(connId: ended.id);
+      final tabs = tabController.state.value;
+      final front = tabs.selected < tabs.tabs.length
+          ? tabs.selectedTabInfo.key
+          : null;
+      onClientRemove({'id': '${ended.id}', 'close': 'true'});
+      // Removing a tab may have chosen another one.
+      if (front != null && front != ended.id.toString()) {
+        tabController.jumpToByKey(front);
+      }
+    });
   }
 
   /// `byOperator` false means the CM's window went away rather than a person asking for the
