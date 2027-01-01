@@ -389,7 +389,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Accept sessions via password", "Parolayla kabul et"),
         ("Accept sessions via click", "Tıklayarak kabul et"),
         ("Accept sessions via both", "Parolayla ya da tıklayarak kabul et"),
-        ("Please wait for the remote side to accept your session request...", "Karşı tarafın oturum isteğini kabul etmesini bekle..."),
+        ("Please wait for the remote side to accept your session request...", "Karşı tarafın oturum isteğini kabul etmesi bekleniyor."),
         ("One-time Password", "Tek kullanımlık parola"),
         ("Use one-time password", "Tek kullanımlık parolayı kullan"),
         ("One-time password length", "Tek kullanımlık parola uzunluğu"),
