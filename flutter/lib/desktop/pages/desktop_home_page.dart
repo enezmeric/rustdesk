@@ -175,10 +175,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               ? AdaStatus.installedRuns
               : status,
           onStartService: () => start_service(true),
-          menu: AdaSeaIconButton(
-              icon: Icons.more_vert_rounded,
-              tooltip: translate('Settings'),
-              onTap: DesktopTabPage.onAddSetting),
           password: _buildAdaPassword(model),
         );
       }),

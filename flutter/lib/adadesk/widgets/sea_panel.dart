@@ -33,7 +33,6 @@ class AdaSeaPanel extends StatefulWidget {
     Key? key,
     required this.number,
     required this.status,
-    this.menu,
     this.password,
     this.onStartService,
     this.onCopy,
@@ -42,10 +41,6 @@ class AdaSeaPanel extends StatefulWidget {
   /// In groups of three, as `formatID` gives it. Empty until it is known.
   final String number;
   final AdaStatus status;
-
-  /// Slot at the right of the label: the existing three-dot menu. See
-  /// [AdaSeaIconButton].
-  final Widget? menu;
 
   /// Slot for [AdaPasswordRow]; null while access by password is off.
   final Widget? password;
@@ -113,13 +108,11 @@ class _AdaSeaPanelState extends State<AdaSeaPanel> {
             children: [
               SizedBox(
                 height: 24,
-                child: Row(children: [
-                  Expanded(
-                    child: Text(s.thisComputer,
-                        style: adaText(13, 700, _white(0.90))),
-                  ),
-                  if (widget.menu != null) widget.menu!,
-                ]),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(s.thisComputer,
+                      style: adaText(13, 700, _white(0.90))),
+                ),
               ),
               const SizedBox(height: 4),
               AdaPressable(
@@ -202,7 +195,7 @@ class _AdaSeaPanelState extends State<AdaSeaPanel> {
   }
 }
 
-/// Icon button for the sea panel: the three-dot menu, refresh and edit.
+/// Icon button for the sea panel: refresh and edit.
 class AdaSeaIconButton extends StatelessWidget {
   const AdaSeaIconButton(
       {Key? key, required this.icon, required this.tooltip, this.onTap})

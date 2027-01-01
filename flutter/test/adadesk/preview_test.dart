@@ -181,10 +181,6 @@ class _Home extends StatelessWidget {
           seaPanel: AdaSeaPanel(
             number: '123 456 789',
             status: bare ? AdaStatus.offline : AdaStatus.ready,
-            menu: AdaSeaIconButton(
-                icon: Icons.more_vert_rounded,
-                tooltip: s.more,
-                onTap: _nothing),
             password: showPassword
                 ? const AdaPasswordRow(
                     password: 'k7m2qx', onRefresh: _nothing, onEdit: _nothing)
