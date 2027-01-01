@@ -62,9 +62,6 @@ class _Bind implements RustdeskImpl {
   bool isSynced = true;
   final builtin = <String, String>{};
 
-  /// What macOS asks for; without it the tests on a Mac show its card.
-  bool canRecordScreen = false;
-
   /// Sessions from other computers, and whether their mouse is moving.
   int sessions = 0;
   bool remoteMouse = false;
@@ -131,8 +128,6 @@ class _Bind implements RustdeskImpl {
         return Future.value(0.0);
       case 'cmCanElevate':
         return canElevate;
-      case 'mainIsCanScreenRecording':
-        return canRecordScreen;
       case 'mainIsInstalled':
         return isInstalled;
       case 'mainSupportedHwdecodings':
@@ -213,9 +208,6 @@ bool _windowMinimized = false;
 String _feedJson = previewFeedJson;
 
 const _installedExe = r'C:\Program Files\Adadesk\adadesk.exe';
-
-AdaVitrinState _installed() => AdaVitrinState(
-    newFeed: _newFeed, isWindows: true, executable: _installedExe);
 
 AdaFeedController _newFeed(bool Function() isEnabled) => AdaFeedController(
     isEnabled: isEnabled,
@@ -712,95 +704,6 @@ void main() {
     expect(find.byType(VitrinBannerCard), findsNothing);
     expect(find.byType(VitrinSmallCard), findsNothing);
     await _close(tester);
-  });
-
-  testWidgets('taskbar tip on an installed Windows', (tester) async {
-    _bind.isInstalled = true;
-    addTearDown(() {
-      _bind.isInstalled = false;
-      _bind.local.remove(kAdaPinTipClosedOption);
-      _bind.options.remove('kktc-kutu');
-      _bind.canRecordScreen = false;
-    });
-    _bind.canRecordScreen = true;
-    final title = find.text('Görev çubuğuna sabitle').hitTestable();
-
-    // The organisation switch has no say in it.
-    _bind.options['kktc-kutu'] = 'N';
-    AdaVitrinState.instance = _installed();
-    await _pump(tester, const Size(1180, 740), Brightness.light);
-    expect(find.byType(VitrinPanelCard), findsNothing);
-    expect(title, findsOneWidget);
-    await _close(tester);
-
-    _bind.options.remove('kktc-kutu');
-    AdaVitrinState.instance = _installed();
-    await _pump(tester, const Size(1180, 740), Brightness.light,
-        name: 'ipucu-karti');
-    expect(tester.takeException(), isNull);
-    expect(title, findsOneWidget);
-    expect(
-        find
-            .text(
-                'Alttaki AdaDesk simgesine sağ tıkla, "Görev çubuğuna sabitle"yi seç.')
-            .hitTestable(),
-        findsOneWidget);
-    await tester.tap(find.widgetWithText(AdaButton, 'Tamam').hitTestable());
-    await _settle(tester);
-    expect(title, findsNothing);
-    expect(_bind.local[kAdaPinTipClosedOption], 'Y');
-    await _close(tester);
-
-    // The next start.
-    AdaVitrinState.instance = _installed();
-    await _pump(tester, const Size(1180, 740), Brightness.light);
-    expect(title, findsNothing);
-    await _close(tester);
-  });
-
-  testWidgets('taskbar tip under the card of an older installation',
-      (tester) async {
-    _bind.isInstalled = true;
-    addTearDown(() => _bind.isInstalled = false);
-    final title = find.text('Görev çubuğuna sabitle').hitTestable();
-    for (final size in const [Size(1180, 900), Size(960, 640)]) {
-      AdaVitrinState.instance = _installed();
-      _feedJson = jsonEncode({'s': 2, 'vitrin': noticeVitrin});
-      await _pump(tester, size, Brightness.light);
-      expect(tester.takeException(), isNull);
-      expect(title, findsOneWidget);
-      final cards = find.byType(AdaInfoCard).hitTestable();
-      expect(cards, findsNWidgets(2));
-      expect(tester.getTopLeft(title).dy,
-          greaterThan(tester.getTopLeft(cards.first).dy));
-      await _close(tester);
-    }
-  });
-
-  testWidgets('no taskbar tip outside the installed copy', (tester) async {
-    addTearDown(() {
-      _bind.isInstalled = false;
-      _bind.isLowerVersion = false;
-      _bind.builtin.remove('hide-help-cards');
-    });
-    // What the packer unpacks a downloaded file to.
-    const unpacked = r'C:\Users\a\AppData\Local\adadesk\adadesk.exe';
-    for (final (why, windows, installed, older, hidden, exe) in const [
-      ('not installed', true, false, false, false, _installedExe),
-      ('not Windows', false, true, false, false, _installedExe),
-      ('run without installing', true, true, false, false, unpacked),
-      ('older installation', true, true, true, false, _installedExe),
-      ('help cards hidden', true, true, false, true, _installedExe),
-    ]) {
-      _bind.isInstalled = installed;
-      _bind.isLowerVersion = older;
-      _bind.builtin['hide-help-cards'] = hidden ? 'Y' : '';
-      AdaVitrinState.instance = AdaVitrinState(
-          newFeed: _newFeed, isWindows: windows, executable: exe);
-      await _pump(tester, const Size(1180, 740), Brightness.light);
-      expect(find.text('Görev çubuğuna sabitle'), findsNothing, reason: why);
-      await _close(tester);
-    }
   });
 
   test('run without installing beside an installed copy', () async {

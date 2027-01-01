@@ -27,7 +27,6 @@ const String kAdaLastVitrinOption = 'kktc-kutu-son';
 const String _kVitrinTabOption = 'vitrin-sekme';
 const String _kVitrinChoiceOption = 'vitrin-sec-';
 const String _kVitrinClosedOption = 'vitrin-kapali';
-const String kAdaPinTipClosedOption = 'gorev-cubugu-ipucu-kapali';
 
 // ---- Connection status
 
@@ -249,18 +248,8 @@ class AdaVitrinState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The hint about the taskbar: in the window of the installed copy until it
-  /// is closed. The organisation switch of the vitrin has no say in it.
-  bool get showsPinTip =>
-      _isWindows &&
-      bind.mainGetBuildinOption(key: kOptionHideHelpCards) != 'Y' &&
-      _read(kAdaPinTipClosedOption) != 'Y' &&
-      _isInstalledCopy() &&
-      !bind.mainIsInstalledLowerVersion();
-
   /// Not so for a downloaded file run without installing, also on a computer
-  /// that has Adadesk: pinned, its window would leave an icon of the copy in
-  /// the folder it unpacked to.
+  /// that has Adadesk.
   bool _isInstalledCopy() {
     if (!bind.mainIsInstalled()) return false;
     final folder = bind.installInstallPath().toLowerCase();
@@ -274,8 +263,6 @@ class AdaVitrinState extends ChangeNotifier {
       !_switch._synced &&
       bind.mainIsInstalled() &&
       !_isInstalledCopy();
-
-  void closePinTip() => _write(kAdaPinTipClosedOption, 'Y');
 
   /// Name of the chosen tab, empty before the first choice.
   String get tab => _read(_kVitrinTabOption);

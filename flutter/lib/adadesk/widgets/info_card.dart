@@ -36,20 +36,6 @@ class AdaInfoCard extends StatelessWidget {
     );
   }
 
-  /// Windows lets no program pin itself to the taskbar, so an installed one
-  /// says once how to do it.
-  factory AdaInfoCard.pinTip({Key? key, required VoidCallback onClose}) {
-    final s = AdaStrings.current;
-    return AdaInfoCard(
-      key: key,
-      icon: Icons.push_pin_outlined,
-      title: s.pinTitle,
-      text: s.pinText,
-      actionLabel: s.ok,
-      onAction: onClose,
-    );
-  }
-
   /// [onDownload] opens only `kAdaHomeUrl`. With a [status] Adadesk can update
   /// itself: then the button is [onUpdate] and the card shows how far it is.
   factory AdaInfoCard.update(

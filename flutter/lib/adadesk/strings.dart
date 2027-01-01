@@ -87,11 +87,6 @@ class AdaStrings {
       'Açılışta hazır olur, yönetici pencereleri de karşıya görünür.',
       'It is ready at startup, and the other side also sees administrator windows.');
   String get install => _t('Kur', 'Install');
-  String get pinTitle => _t('Görev çubuğuna sabitle', 'Pin to taskbar');
-  String get pinText => _t(
-      'Alttaki $kAdaDisplayName simgesine sağ tıkla, "Görev çubuğuna sabitle"yi seç.',
-      'Right-click the $kAdaDisplayName icon below and choose "Pin to taskbar".');
-  String get ok => _t('Tamam', 'OK');
   String get olderInstalledText => _t(
       'Bu bilgisayarda kurulu $kAdaDisplayName daha eski. Bu sürüme geçmek için güncelle.',
       'The $kAdaDisplayName installed on this computer is older. Update it to this version.');
