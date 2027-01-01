@@ -57,7 +57,6 @@ class AdaStrings {
   String get copy => _t('Kopyala', 'Copy');
   String get copied => _t('Kopyalandı', 'Copied');
   String get inviteText => _t('Davet metni', 'Invitation');
-  String get inviteCopied => _t('Davet metni kopyalandı', 'Invitation copied');
   String get oneTimePassword =>
       _t('Tek kullanımlık parola', 'One-time password');
   String get refreshPassword => _t('Parolayı yenile', 'New password');

@@ -33,8 +33,7 @@ final _noImages = VitrinImages(
     isEnabled: () => false, newClient: () => throw StateError('no request'));
 
 Widget _panel(VitrinPanel panel, {void Function(String)? onOpen}) =>
-    VitrinPanelCard(
-        panel: panel, images: _noImages, onOpen: onOpen ?? (_) {});
+    VitrinPanelCard(panel: panel, images: _noImages, onOpen: onOpen ?? (_) {});
 
 Widget _boxes(VitrinPanel panel,
         {String Function(String)? choiceOf,
@@ -62,12 +61,17 @@ void main() {
     await tester.tap(find.text('123 456 789'));
     await tester.pumpAndSettle();
     expect(find.text('Kopyalandı'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 1700));
+    expect(find.text('Kopyala'), findsNothing);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.text('Kopyalandı'), findsNothing);
+    expect(find.text('Kopyala'), findsOneWidget);
     await tester.tap(find.text('Davet metni'));
     await tester.pumpAndSettle();
-    expect(find.text('Davet metni kopyalandı'), findsOneWidget);
+    expect(find.text('Kopyalandı'), findsOneWidget);
+    expect(find.text('Davet metni'), findsNothing);
+    expect(find.text('Kopyala'), findsOneWidget);
     expect(copied, ['123456789', AdaStrings.tr.invitation('123 456 789')]);
     await tester.pump(const Duration(seconds: 2));
   });
@@ -107,8 +111,8 @@ void main() {
       expect(isAdaUrlAllowed(terms), isTrue);
       expect(isAdaUrlAllowed(privacy), isTrue);
       final opened = <String>[];
-      await tester.pumpWidget(
-          _app(AdaAbout(key: ValueKey(terms), onOpen: opened.add)));
+      await tester
+          .pumpWidget(_app(AdaAbout(key: ValueKey(terms), onOpen: opened.add)));
       await tester.tap(find.text(strings.terms));
       await tester.tap(find.text(strings.privacy));
       expect(opened, [terms, privacy]);
@@ -171,7 +175,8 @@ void main() {
     addTearDown(tester.view.reset);
     final panel = parseAdaFeed(previewFeedJson)!.vitrin!.panel!;
     final opened = <String>[];
-    await tester.pumpWidget(_app(_panel(panel, onOpen: opened.add), width: 320));
+    await tester
+        .pumpWidget(_app(_panel(panel, onOpen: opened.add), width: 320));
     await tester.pumpAndSettle();
     expect(find.text('Haberler'), findsOneWidget);
     expect(find.text('İlanlar'), findsOneWidget);
@@ -231,9 +236,8 @@ void main() {
         VitrinItem(title: 'Masa', url: kAdaKktcUrl, info: '5 dk', play: true)
       ])
     ]);
-    await tester.pumpWidget(_app(
-        SizedBox(height: 500, child: _panel(panel)),
-        width: 320));
+    await tester.pumpWidget(
+        _app(SizedBox(height: 500, child: _panel(panel)), width: 320));
     await tester.pumpAndSettle();
     expect(find.text('Masa'), findsOneWidget);
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
@@ -500,8 +504,8 @@ void main() {
         await tester.pumpAndSettle();
         final list = tester.getRect(find.byType(ListView));
         // Under its name.
-        final place = Rect.fromLTRB(
-            list.left, list.top + 30, list.right, list.bottom);
+        final place =
+            Rect.fromLTRB(list.left, list.top + 30, list.right, list.bottom);
         final drawn = tester.getRect(face);
         expect(drawn.size.aspectRatio, closeTo(size.aspectRatio, 0.01));
         expect(drawn.top, place.top);
@@ -558,8 +562,7 @@ void main() {
       const alone = VitrinPanel(tabs: [picture], button: button);
       expect(isVitrinPanelReady(alone, await images(tester, null)), isFalse);
       expect(
-          isVitrinPanelReady(
-              alone, await images(tester, const Size(560, 720))),
+          isVitrinPanelReady(alone, await images(tester, const Size(560, 720))),
           isTrue);
     });
 

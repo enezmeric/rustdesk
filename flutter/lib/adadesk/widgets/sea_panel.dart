@@ -53,11 +53,14 @@ class AdaSeaPanel extends StatefulWidget {
   State<AdaSeaPanel> createState() => _AdaSeaPanelState();
 }
 
+enum _Copied { number, invitation }
+
 class _AdaSeaPanelState extends State<AdaSeaPanel> {
-  String? _notice;
+  /// What was just copied; its button says so for a moment.
+  _Copied? _copied;
   Timer? _timer;
 
-  Future<void> _copy(String text, String notice) async {
+  Future<void> _copy(String text, _Copied copied) async {
     final copy = widget.onCopy;
     if (copy != null) {
       await copy(text);
@@ -65,10 +68,10 @@ class _AdaSeaPanelState extends State<AdaSeaPanel> {
       await Clipboard.setData(ClipboardData(text: text));
     }
     if (!mounted) return;
-    setState(() => _notice = notice);
+    setState(() => _copied = copied);
     _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 1600), () {
-      if (mounted) setState(() => _notice = null);
+    _timer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = null);
     });
   }
 
@@ -84,9 +87,8 @@ class _AdaSeaPanelState extends State<AdaSeaPanel> {
     final number = widget.number;
     final hasNumber = number.isNotEmpty;
     final copyNumber = hasNumber
-        ? () => _copy(number.replaceAll(RegExp(r'\s'), ''), s.copied)
+        ? () => _copy(number.replaceAll(RegExp(r'\s'), ''), _Copied.number)
         : null;
-    final notice = _notice;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: AdaBrand.seaGradient,
@@ -137,51 +139,29 @@ class _AdaSeaPanelState extends State<AdaSeaPanel> {
                 ),
               ),
               const SizedBox(height: 2),
-              // The notice takes the place of the hint, so nothing moves.
-              AnimatedSwitcher(
-                duration: kAdaFast,
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [...previous, if (current != null) current],
-                ),
-                child: Row(
-                  key: ValueKey(notice),
-                  children: [
-                    if (notice != null) ...[
-                      const Icon(Icons.check_circle_rounded,
-                          size: 15, color: Colors.white),
-                      const SizedBox(width: 5),
-                    ],
-                    Expanded(
-                      child: Semantics(
-                        liveRegion: notice != null,
-                        child: Text(
-                          notice ??
-                              (widget.status == AdaStatus.serviceStopped
-                                  ? s.nobodyCanConnect
-                                  : s.tellThisNumber),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: notice == null
-                              ? adaText(13, 500, _white(0.90))
-                              : adaText(13, 700, Colors.white),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              Text(
+                widget.status == AdaStatus.serviceStopped
+                    ? s.nobodyCanConnect
+                    : s.tellThisNumber,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: adaText(13, 500, _white(0.90)),
               ),
               const SizedBox(height: 14),
               Row(children: [
                 Expanded(
                     child: _SeaButton(
-                        label: s.copy, onTap: copyNumber, filled: true)),
+                        label: s.copy,
+                        onTap: copyNumber,
+                        copied: _copied == _Copied.number,
+                        filled: true)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: _SeaButton(
                     label: s.inviteText,
+                    copied: _copied == _Copied.invitation,
                     onTap: hasNumber
-                        ? () => _copy(s.invitation(number), s.inviteCopied)
+                        ? () => _copy(s.invitation(number), _Copied.invitation)
                         : null,
                   ),
                 ),
@@ -290,10 +270,16 @@ class AdaPasswordRow extends StatelessWidget {
 
 class _SeaButton extends StatelessWidget {
   const _SeaButton(
-      {required this.label, required this.onTap, this.filled = false});
+      {required this.label,
+      required this.onTap,
+      this.copied = false,
+      this.filled = false});
 
   final String label;
   final VoidCallback? onTap;
+
+  /// Says "copied" in place of its [label].
+  final bool copied;
 
   /// White with sea coloured text; otherwise dark glass with white text.
   final bool filled;
@@ -303,33 +289,44 @@ class _SeaButton extends StatelessWidget {
         onTap: onTap,
         radius: AdaRadius.small,
         ringColor: Colors.white,
-        builder: (context, states) => AnimatedContainer(
-          duration: kAdaFast,
-          height: 34,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: filled
-                ? states.contains(WidgetState.disabled)
-                    ? _white(0.55)
-                    : states.contains(WidgetState.hovered)
-                        ? AdaBrand.buz
-                        : Colors.white
-                : _glass(states.contains(WidgetState.hovered) ? 0.50 : 0.38),
-            borderRadius: BorderRadius.circular(AdaRadius.small),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: adaText(
-                12.5,
-                700,
-                filled
-                    ? AdaBrand.denizHover
-                    : _white(states.contains(WidgetState.disabled) ? 0.5 : 1)),
-          ),
-        ),
+        builder: (context, states) {
+          final color = filled
+              ? AdaBrand.denizHover
+              : _white(states.contains(WidgetState.disabled) ? 0.5 : 1);
+          return AnimatedContainer(
+            duration: kAdaFast,
+            height: 34,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: filled
+                  ? states.contains(WidgetState.disabled)
+                      ? _white(0.55)
+                      : states.contains(WidgetState.hovered)
+                          ? AdaBrand.buz
+                          : Colors.white
+                  : _glass(states.contains(WidgetState.hovered) ? 0.50 : 0.38),
+              borderRadius: BorderRadius.circular(AdaRadius.small),
+            ),
+            child: Semantics(
+              liveRegion: copied,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(
+                  child: Text(
+                    copied ? AdaStrings.current.copied : label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: adaText(12.5, 700, color),
+                  ),
+                ),
+                if (copied) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.check_rounded, size: 16, color: color),
+                ],
+              ]),
+            ),
+          );
+        },
       );
 }
 
