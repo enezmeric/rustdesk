@@ -27,6 +27,10 @@ const String _kStarted = 'adadesk_session_started';
 const String _kEnded = 'adadesk_session_ended';
 const String _kSwitched = 'adadesk_session_switched';
 
+/// How long the card of the session end, on both sides, and the tab of an ended
+/// connection stay when nobody closes them.
+const Duration kAdaEndedTabStays = Duration(seconds: 5);
+
 // ---- In a session window
 
 /// The other side has answered; also called again after a reconnection and
@@ -62,6 +66,7 @@ class AdaMainSessionEnd extends ChangeNotifier {
   final _starts = <String, DateTime>{};
   ({int window, Duration duration})? _ended;
   Duration? _duration;
+  Timer? _timer;
   bool _disposed = false;
 
   /// Null while there is no card.
@@ -104,6 +109,8 @@ class AdaMainSessionEnd extends ChangeNotifier {
     final shown = _duration;
     if (shown != null && shown >= ended.duration) return;
     _duration = ended.duration;
+    _timer?.cancel();
+    _timer = Timer(kAdaEndedTabStays, close);
     if (shown == null) {
       unawaited(
           AdaVitrinState.instance.feedController.count(AdaEvent.sessionEnd));
@@ -112,6 +119,7 @@ class AdaMainSessionEnd extends ChangeNotifier {
   }
 
   void close() {
+    _timer?.cancel();
     if (_duration == null) return;
     _duration = null;
     notifyListeners();
@@ -120,6 +128,7 @@ class AdaMainSessionEnd extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _timer?.cancel();
     super.dispose();
   }
 }
@@ -136,10 +145,6 @@ Future<bool> _mainWindowInSight() async {
 }
 
 // ---- In the connection manager
-
-/// How long the tab of an ended connection and the card of the session end stay
-/// when nobody closes them.
-const Duration kAdaEndedTabStays = Duration(seconds: 5);
 
 class AdaCmSessionEnd extends ChangeNotifier {
   AdaCmSessionEnd({

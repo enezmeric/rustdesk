@@ -1342,6 +1342,12 @@ void main() {
     await tester.tap(find.text('Kapat'));
     await _settle(tester);
     expect(find.byType(AdaSessionEnd), findsNothing);
+    // It goes by itself too.
+    await session('c');
+    expect(find.byType(AdaSessionEnd), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.byType(AdaSessionEnd), findsNothing);
     // With the switch off there is no card at all.
     _bind.options['kktc-kutu'] = 'N';
     addTearDown(() => _bind.options.remove('kktc-kutu'));
