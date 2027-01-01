@@ -283,6 +283,10 @@ class AdaStrings {
       'The connection to the other side was lost. Try again.');
   String get endedByPeer => _t('Karşı taraf bağlantıyı sonlandırdı.',
       'The other side ended the connection.');
+  String get connecting => _t('Bağlanıyor', 'Connecting');
+  String get passwordOrAccept => _t(
+      'Parolayı yaz ya da karşıdakinin kabul etmesini bekle.',
+      'Type the password, or wait for the other side to accept.');
   String get requestRejected => _t('Karşı taraf isteği kabul etmedi.',
       'The other side did not accept the request.');
 

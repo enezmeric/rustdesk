@@ -5,6 +5,7 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/session_end.dart';
+import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -1113,6 +1114,13 @@ _connectDialog(
               }
             },
           ),
+          // Adadesk: the other side is asked at the same time.
+          if (isDesktop)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(AdaStrings.current.passwordOrAccept,
+                  style: const TextStyle(fontSize: 13)),
+            ).paddingOnly(top: 4),
         ],
       );
     }
@@ -1404,7 +1412,8 @@ void showWaitAcceptDialog(SessionID sessionId, String type, String title,
 
     return CustomAlertDialog(
       title: null,
-      content: msgboxContent(type, title, text),
+      content: msgboxContent(type,
+          isDesktop ? AdaStrings.current.connecting : title, text), // Adadesk
       actions: [
         dialogButton('Cancel', onPressed: onCancel, isOutline: true),
       ],

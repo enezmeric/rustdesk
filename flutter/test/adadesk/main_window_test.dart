@@ -36,6 +36,7 @@ import 'package:flutter_hbb/adadesk/widgets/session_end.dart';
 import 'package:flutter_hbb/adadesk/widgets/title_bar.dart';
 import 'package:flutter_hbb/adadesk/widgets/vitrin.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/peer_card.dart';
 import 'package:flutter_hbb/common/widgets/peer_tab_page.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
@@ -1768,6 +1769,36 @@ void main() {
       await _disconnected(tester, id);
     }
     await _close(tester);
+  });
+
+  testWidgets('before a session begins', (tester) async {
+    desktopType = DesktopType.remote;
+    addTearDown(() => desktopType = null);
+    final boundary = await _pump(
+        tester, const Size(1000, 640), Brightness.light,
+        home: const Scaffold());
+    final session = SessionID('123e4567-e89b-12d3-a456-426614174000');
+    enterPasswordDialog(session, gFFI.dialogManager);
+    await _settle(tester);
+    expect(find.text('Parola gerekli'), findsOneWidget);
+    expect(find.text('Parolayı yaz ya da karşıdakinin kabul etmesini bekle.'),
+        findsOneWidget);
+    await _save(tester, boundary, 'gercek-parola-sor');
+    showWaitAcceptDialog(
+        session,
+        'wait-remote-accept-nook',
+        'Prompt',
+        'Please wait for the remote side to accept your session request...',
+        gFFI.dialogManager);
+    await _settle(tester);
+    expect(find.text('Bağlanıyor'), findsOneWidget);
+    expect(find.text('Bilgi'), findsNothing);
+    expect(tester.takeException(), isNull);
+    gFFI.dialogManager.dismissAll();
+    await _settle(tester);
+    // The names of the tabs.
+    expect(getDesktopTabLabel('537928826', ''), '537 928 826');
+    expect(getDesktopTabLabel('537928826', 'Ofis'), 'Ofis');
   });
 
   testWidgets('toolbar of a session', (tester) async {
