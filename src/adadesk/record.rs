@@ -39,15 +39,22 @@ const PAUSES: [Duration; 5] = [
     Duration::from_secs(10 * 60),
     Duration::from_secs(60 * 60),
 ];
-const MAX_PAUSE: Duration = Duration::from_secs(6 * 60 * 60);
+/// The site may ask for the rest of the day.
+const MAX_PAUSE: Duration = Duration::from_secs(24 * 60 * 60);
+/// A new connection makes the next try come sooner, but not sooner than that after a failure.
+const EARLY_PAUSE: Duration = Duration::from_secs(3 * 60);
+/// While the site does not take anything from this computer.
+pub const BLOCKED_PAUSE: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Proves to the site that a number is always told by the same computer, also after Adadesk has been
-/// installed again. Neither for the log nor for the user interface nor for our file.
-pub fn secret(machine_id: &str) -> String {
-    format!(
-        "{:x}",
-        Sha256::digest(format!("adadesk-kayit-1:{machine_id}"))
-    )
+/// installed again. Neither for the log nor for the user interface nor for our file. `None` if the
+/// id is empty: everybody could make that one.
+pub fn secret(machine_id: &str) -> Option<String> {
+    if machine_id.trim().is_empty() {
+        return None;
+    }
+    let digest = Sha256::digest(format!("adadesk-kayit-1:{machine_id}"));
+    Some(format!("{digest:x}"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,11 +245,18 @@ impl Message {
 
 /// The connections that the site does not know completely yet. They are kept in a file, so that
 /// nothing is lost without a network, or if Adadesk is closed or the computer switched off.
-pub struct Journal(Vec<Entry>);
+pub struct Journal {
+    entries: Vec<Entry>,
+    /// The ids for which the site takes nothing, until when they have to wait.
+    blocked: Vec<(String, Instant)>,
+}
 
 impl Journal {
     pub const fn new() -> Self {
-        Self(Vec::new())
+        Self {
+            entries: Vec::new(),
+            blocked: Vec::new(),
+        }
     }
 
     /// The file of an earlier run, whose connections have ended since. Lines that are broken are
@@ -260,14 +274,15 @@ impl Journal {
                 tries: 0,
             })
         };
-        let mut journal = Self(text.lines().filter_map(entry).collect());
+        let mut journal = Self::new();
+        journal.entries = text.lines().filter_map(entry).collect();
         journal.trim(now);
         journal
     }
 
     /// One line for each. The duration of a connection that goes on is the one up to now.
     pub fn to_text(&self) -> String {
-        self.0
+        self.entries
             .iter()
             .filter(|entry| !entry.is_refused)
             .map(|entry| {
@@ -288,11 +303,11 @@ impl Journal {
     pub fn end(&mut self, connection: Connection, duration: Duration, now: i64) {
         let seconds = duration.as_secs();
         match self.position(&connection) {
-            Some(index) if self.0[index].is_refused => {
-                self.0.remove(index);
+            Some(index) if self.entries[index].is_refused => {
+                self.entries.remove(index);
             }
             Some(index) => {
-                let entry = &mut self.0[index];
+                let entry = &mut self.entries[index];
                 entry.clock = Clock::Ended(seconds);
                 entry.tries = 0;
             }
@@ -305,7 +320,7 @@ impl Journal {
     }
 
     fn push(&mut self, connection: Connection, clock: Clock, began: i64) {
-        self.0.push(Entry {
+        self.entries.push(Entry {
             connection,
             began,
             clock,
@@ -316,7 +331,7 @@ impl Journal {
     }
 
     fn position(&self, connection: &Connection) -> Option<usize> {
-        self.0
+        self.entries
             .iter()
             .position(|entry| entry.connection.key == connection.key)
     }
@@ -324,26 +339,26 @@ impl Journal {
     /// Gives up what is too old, and the oldest if there are too many, rather those that have ended.
     /// Returns how many.
     pub fn trim(&mut self, now: i64) -> usize {
-        let before = self.0.len();
-        self.0
+        let before = self.entries.len();
+        self.entries
             .retain(|entry| entry.is_running() || now.saturating_sub(entry.began) <= MAX_AGE);
-        while self.0.len() > MAX_ENTRIES {
-            let ended = self.0.iter().position(|entry| !entry.is_running());
-            self.0.remove(ended.unwrap_or_default());
+        while self.entries.len() > MAX_ENTRIES {
+            let ended = self.entries.iter().position(|entry| !entry.is_running());
+            self.entries.remove(ended.unwrap_or_default());
         }
-        before - self.0.len()
+        before - self.entries.len()
     }
 
     pub fn has_running(&self) -> bool {
-        self.0.iter().any(Entry::is_running)
+        self.entries.iter().any(Entry::is_running)
     }
 
     /// The one that has failed least often, so that a single one cannot hold up the others.
-    pub fn next(&self) -> Option<Message> {
+    pub fn next(&self, now: Instant) -> Option<Message> {
         let entry = self
-            .0
+            .entries
             .iter()
-            .filter(|entry| entry.is_waiting())
+            .filter(|entry| entry.is_waiting() && !self.is_blocked(&entry.connection.id, now))
             .min_by_key(|entry| entry.tries)?;
         Some(Message {
             connection: entry.connection.clone(),
@@ -351,20 +366,36 @@ impl Journal {
         })
     }
 
+    fn is_blocked(&self, id: &str, now: Instant) -> bool {
+        self.blocked
+            .iter()
+            .any(|(blocked, until)| blocked == id && now < *until)
+    }
+
+    /// Nothing of this id is sent for a while.
+    pub fn block(&mut self, id: &str, now: Instant) {
+        self.unblock(id);
+        self.blocked.push((id.to_owned(), now + BLOCKED_PAUSE));
+    }
+
+    pub fn unblock(&mut self, id: &str) {
+        self.blocked.retain(|(blocked, _)| blocked != id);
+    }
+
     /// After sending `message`. Only what the site has taken, or never will, goes away.
     pub fn finish(&mut self, message: &Message, outcome: Outcome) {
         let Some(index) = self.position(&message.connection) else {
             return;
         };
-        let entry = &mut self.0[index];
+        let entry = &mut self.entries[index];
         match outcome {
             // It may have ended while the start was on its way.
             Outcome::Delivered if message.seconds.is_none() => entry.is_start_told = true,
             Outcome::Refused if entry.is_running() => entry.is_refused = true,
             Outcome::Delivered | Outcome::Refused => {
-                self.0.remove(index);
+                self.entries.remove(index);
             }
-            Outcome::Failed | Outcome::Limited | Outcome::UnknownDevice => entry.tries += 1,
+            Outcome::Failed | Outcome::Blocked | Outcome::UnknownDevice => entry.tries += 1,
         }
     }
 }
@@ -456,8 +487,9 @@ pub enum Outcome {
     Delivered,
     /// It may work later: no connection, or the site has a problem.
     Failed,
-    /// The same, and the site says when: too many for now.
-    Limited,
+    /// The number belongs to another computer, or something in front of the site is in the way. Both
+    /// can be put right there, so it is kept and tried again after a long time.
+    Blocked,
     /// The site wants to know the device first.
     UnknownDevice,
     /// The same again would never be taken.
@@ -468,10 +500,9 @@ pub enum Outcome {
 pub fn outcome(status: u16) -> Outcome {
     match status {
         204 => Outcome::Delivered,
-        // Malformed, or the secret is not the one that the number belongs to.
-        400 | 403 | 413 | 415 => Outcome::Refused,
+        400 | 413 | 415 => Outcome::Refused,
+        403 => Outcome::Blocked,
         409 => Outcome::UnknownDevice,
-        429 => Outcome::Limited,
         _ => Outcome::Failed,
     }
 }
@@ -480,6 +511,48 @@ pub fn outcome(status: u16) -> Outcome {
 pub fn pause(failures: u32, retry_after: Option<Duration>) -> Duration {
     let index = (failures.max(1) as usize - 1).min(PAUSES.len() - 1);
     PAUSES[index].max(retry_after.unwrap_or_default().min(MAX_PAUSE))
+}
+
+/// When the next connection may be told.
+pub struct Backoff {
+    next: Instant,
+    /// Not sooner than that, whatever happens.
+    earliest: Instant,
+    failures: u32,
+}
+
+impl Backoff {
+    pub fn new(now: Instant, next: Instant) -> Self {
+        Self {
+            next,
+            earliest: now,
+            failures: 0,
+        }
+    }
+
+    pub fn next(&self) -> Instant {
+        self.next
+    }
+
+    /// Somebody has connected or left, so there is a network and it may work again.
+    pub fn wake(&mut self, now: Instant) {
+        self.next = self.next.min(self.earliest.max(now));
+    }
+
+    pub fn succeed(&mut self, now: Instant) {
+        *self = Self::new(now, now);
+    }
+
+    /// What the site asks for with `retry_after` cannot be shortened.
+    pub fn fail(&mut self, now: Instant, retry_after: Option<Duration>) {
+        self.failures = self.failures.saturating_add(1);
+        self.next = now + pause(self.failures, retry_after);
+        self.earliest = if retry_after.is_some() {
+            self.next
+        } else {
+            now + EARLY_PAUSE
+        };
+    }
 }
 
 #[cfg(test)]
@@ -518,8 +591,11 @@ mod tests {
 
     #[test]
     fn test_secret() {
+        for empty in ["", " ", "\r\n"] {
+            assert_eq!(secret(empty), None);
+        }
         assert_eq!(
-            secret("00000000-0000-0000-0000-000000000000"),
+            secret("00000000-0000-0000-0000-000000000000").unwrap(),
             "758093e01f5e89bfce01562a78b57ce95e789ed18764675a567d7defbe842c85"
         );
     }
@@ -555,7 +631,7 @@ mod tests {
                 memory_mb: u64::MAX,
                 ..device()
             }
-            .body("999.999.999.999", &secret("1"))
+            .body("999.999.999.999", &secret("1").unwrap())
             .unwrap();
             assert!(body.len() <= MAX_BODY);
             let body: Value = serde_json::from_str(&body).unwrap();
@@ -653,7 +729,7 @@ mod tests {
         }
         let ip = "1111:2222:3333:4444:5555:6666:7777:8888";
         let most = Connection::new(&long[..32], &long[..32], ip, false, "remote", "1.7").unwrap();
-        let most = message(&most, Some(u64::MAX)).body(&secret("1"));
+        let most = message(&most, Some(u64::MAX)).body(&secret("1").unwrap());
         assert!(most.len() < MAX_BODY / 4);
         assert_eq!(parse(most)["sure_sn"], MAX_SECONDS);
     }
@@ -669,27 +745,27 @@ mod tests {
     #[test]
     fn test_journal() {
         let mut journal = Journal::new();
-        assert!(journal.next().is_none() && !journal.has_running());
+        assert!(journal.next(Instant::now()).is_none() && !journal.has_running());
         let a = connection("2");
         journal.start(a.clone(), ago(50), NOW);
-        let start = journal.next().unwrap();
+        let start = journal.next(Instant::now()).unwrap();
         assert_eq!(start, message(&a, None));
 
         // Nothing goes away without an answer.
-        for outcome in [Outcome::Failed, Outcome::Limited, Outcome::UnknownDevice] {
+        for outcome in [Outcome::Failed, Outcome::Blocked, Outcome::UnknownDevice] {
             journal.finish(&start, outcome);
-            assert_eq!(journal.next().as_ref(), Some(&start));
+            assert_eq!(journal.next(Instant::now()).as_ref(), Some(&start));
         }
         journal.finish(&start, Outcome::Delivered);
-        assert!(journal.next().is_none() && journal.has_running());
+        assert!(journal.next(Instant::now()).is_none() && journal.has_running());
 
         journal.end(a.clone(), Duration::from_secs(61), NOW);
-        let end = journal.next().unwrap();
+        let end = journal.next(Instant::now()).unwrap();
         assert_eq!(end, message(&a, Some(61)));
         journal.finish(&end, Outcome::Failed);
         assert!(!journal.to_text().is_empty());
         journal.finish(&end, Outcome::Delivered);
-        assert!(journal.next().is_none() && journal.to_text().is_empty());
+        assert!(journal.next(Instant::now()).is_none() && journal.to_text().is_empty());
         journal.finish(&end, Outcome::Delivered);
     }
 
@@ -699,15 +775,15 @@ mod tests {
         let (a, b) = (connection("2"), connection("3"));
         // The end comes while the start is on its way, or fails, or has never come in here.
         journal.start(a.clone(), ago(5), NOW);
-        let start = journal.next().unwrap();
+        let start = journal.next(Instant::now()).unwrap();
         journal.end(a.clone(), Duration::from_secs(5), NOW);
         journal.finish(&start, Outcome::Delivered);
-        assert_eq!(journal.next(), Some(message(&a, Some(5))));
+        assert_eq!(journal.next(Instant::now()), Some(message(&a, Some(5))));
         journal.end(b.clone(), Duration::from_secs(7), NOW);
-        assert_eq!(journal.next(), Some(message(&a, Some(5))));
+        assert_eq!(journal.next(Instant::now()), Some(message(&a, Some(5))));
         // One that fails again and again does not hold up the other.
         journal.finish(&message(&a, Some(5)), Outcome::Failed);
-        assert_eq!(journal.next(), Some(message(&b, Some(7))));
+        assert_eq!(journal.next(Instant::now()), Some(message(&b, Some(7))));
     }
 
     #[test]
@@ -716,12 +792,12 @@ mod tests {
         let a = connection("2");
         journal.start(a.clone(), ago(5), NOW);
         journal.finish(&message(&a, None), Outcome::Refused);
-        assert!(journal.next().is_none() && journal.to_text().is_empty());
+        assert!(journal.next(Instant::now()).is_none() && journal.to_text().is_empty());
         journal.end(a.clone(), Duration::from_secs(5), NOW);
-        assert!(journal.next().is_none() && !journal.has_running());
+        assert!(journal.next(Instant::now()).is_none() && !journal.has_running());
         journal.end(a.clone(), Duration::from_secs(5), NOW);
         journal.finish(&message(&a, Some(5)), Outcome::Refused);
-        assert!(journal.next().is_none());
+        assert!(journal.next(Instant::now()).is_none());
     }
 
     #[test]
@@ -736,13 +812,13 @@ mod tests {
         // After a power cut: the connection goes on no longer.
         let journal = Journal::parse(&text, NOW + 60);
         assert!(!journal.has_running());
-        assert_eq!(journal.0.len(), 2);
-        assert!(journal.0[0].is_start_told && !journal.0[1].is_start_told);
-        let next = journal.next().unwrap();
+        assert_eq!(journal.entries.len(), 2);
+        assert!(journal.entries[0].is_start_told && !journal.entries[1].is_start_told);
+        let next = journal.next(Instant::now()).unwrap();
         assert_eq!(next.connection, a);
         assert!((50..60).contains(&next.seconds.unwrap()));
-        assert_eq!(journal.0[1].connection, b);
-        assert_eq!(journal.0[1].seconds(), 7);
+        assert_eq!(journal.entries[1].connection, b);
+        assert_eq!(journal.entries[1].seconds(), 7);
         assert_eq!(
             journal.to_text(),
             Journal::parse(&journal.to_text(), NOW).to_text()
@@ -750,7 +826,7 @@ mod tests {
 
         // Cut off, or changed by somebody.
         let line = text.lines().next().unwrap();
-        assert_eq!(Journal::parse(line, NOW).0.len(), 1);
+        assert_eq!(Journal::parse(line, NOW).entries.len(), 1);
         for broken in [
             "",
             "{}",
@@ -762,7 +838,7 @@ mod tests {
             &line.replace("1.7", "1"),
             &line.replace(&a.key, "1"),
         ] {
-            assert!(Journal::parse(broken, NOW).0.is_empty(), "{broken}");
+            assert!(Journal::parse(broken, NOW).entries.is_empty(), "{broken}");
         }
     }
 
@@ -776,8 +852,8 @@ mod tests {
         }
         assert_eq!(journal.trim(NOW), 6);
         // The running one stays, the oldest of the others are gone.
-        assert_eq!(journal.0[0].connection, running);
-        assert_eq!(journal.0[1].connection.peer, "6");
+        assert_eq!(journal.entries[0].connection, running);
+        assert_eq!(journal.entries[1].connection.peer, "6");
         assert_eq!(journal.trim(NOW + MAX_AGE), 0);
         assert!(journal.to_text().len() < 256 * 1024);
         assert_eq!(journal.trim(NOW + MAX_AGE + 1), MAX_ENTRIES - 1);
@@ -854,11 +930,11 @@ mod tests {
     fn test_outcome() {
         assert_eq!(outcome(204), Outcome::Delivered);
         assert_eq!(outcome(409), Outcome::UnknownDevice);
-        assert_eq!(outcome(429), Outcome::Limited);
-        for status in [400, 403, 413, 415] {
+        assert_eq!(outcome(403), Outcome::Blocked);
+        for status in [400, 413, 415] {
             assert_eq!(outcome(status), Outcome::Refused, "{status}");
         }
-        for status in [200, 301, 302, 404, 408, 500, 503] {
+        for status in [200, 301, 302, 404, 408, 429, 500, 503] {
             assert_eq!(outcome(status), Outcome::Failed, "{status}");
         }
     }
@@ -872,6 +948,64 @@ mod tests {
         assert_eq!(pauses, [5, 5, 30, 120, 600, 3600, 3600, 3600]);
         assert_eq!(seconds(1, Some(60)), 60);
         assert_eq!(seconds(5, Some(60)), 3600);
-        assert_eq!(seconds(1, Some(u64::MAX)), MAX_PAUSE.as_secs());
+        assert_eq!(seconds(1, Some(20 * 60 * 60)), 20 * 60 * 60);
+        assert_eq!(seconds(1, Some(u64::MAX)), 24 * 60 * 60);
+    }
+
+    #[test]
+    fn test_backoff() {
+        let now = Instant::now();
+        let after = |seconds| now + Duration::from_secs(seconds);
+        let mut backoff = Backoff::new(now, after(20));
+        backoff.wake(after(3));
+        assert_eq!(backoff.next(), after(3));
+        // Many connections while the site is in trouble: every three minutes at most.
+        for _ in 0..5 {
+            backoff.fail(now, None);
+        }
+        assert_eq!(backoff.next(), after(3600));
+        for seconds in [1, 2, 100] {
+            backoff.wake(after(seconds));
+            assert_eq!(backoff.next(), after(180));
+        }
+        backoff.wake(after(200));
+        assert_eq!(backoff.next(), after(180));
+        // Never later because of a connection.
+        backoff.succeed(now);
+        backoff.fail(now, None);
+        backoff.wake(after(1));
+        assert_eq!(backoff.next(), after(5));
+        // What the site asks for counts, whatever the status was.
+        backoff.fail(now, Some(Duration::from_secs(3600)));
+        backoff.wake(after(600));
+        assert_eq!(backoff.next(), after(3600));
+        backoff.succeed(after(3600));
+        assert_eq!(backoff.next(), after(3600));
+        backoff.fail(after(3600), None);
+        assert_eq!(backoff.next(), after(3605));
+    }
+
+    #[test]
+    fn test_journal_blocked() {
+        let now = Instant::now();
+        let mut journal = Journal::new();
+        let (a, b) = (connection("2"), connection("3"));
+        let old = Connection::new("old-id", "4", "", false, "remote", "1.7").unwrap();
+        journal.end(a.clone(), Duration::from_secs(5), NOW);
+        let first = journal.next(now).unwrap();
+        journal.finish(&first, Outcome::Blocked);
+        journal.block(first.id(), now);
+        // Nothing is lost, and nothing more of this id is sent, but that of another one is.
+        journal.end(b, Duration::from_secs(5), NOW);
+        assert!(journal.next(now).is_none());
+        assert_eq!(Journal::parse(&journal.to_text(), NOW).entries.len(), 2);
+        journal.end(old.clone(), Duration::from_secs(5), NOW);
+        assert_eq!(journal.next(now), Some(message(&old, Some(5))));
+        journal.finish(&message(&old, Some(5)), Outcome::Delivered);
+        assert!(journal.next(now + BLOCKED_PAUSE).is_some());
+        // The site has taken the device again.
+        journal.unblock(first.id());
+        assert!(journal.next(now).is_some());
+        assert!(journal.blocked.is_empty());
     }
 }

@@ -6,7 +6,7 @@
 //! Nothing that is in a record gets into the log.
 
 use super::{
-    record::{self, Connection, Device, Journal, Message, Outcome, Route},
+    record::{self, Backoff, Connection, Device, Journal, Message, Outcome, Route},
     release, upgrade, version,
 };
 use crate::platform::is_cur_exe_the_installed;
@@ -18,7 +18,7 @@ use std::{
     fs::{self, File},
     io::{ErrorKind, Read},
     sync::{
-        mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender},
+        mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender},
         Mutex, MutexGuard, OnceLock,
     },
     time::{Duration, Instant},
@@ -37,8 +37,6 @@ use windows::Win32::{
 };
 use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
 
-/// Emptied at once, it only has to last while the file is written.
-const QUEUE: usize = 256;
 /// In the config folder of this process, see `Journal`.
 const JOURNAL_FILE: &str = "bekleyen-kayitlar.txt";
 /// More than it can get.
@@ -49,8 +47,8 @@ const SAVE_INTERVAL: Duration = Duration::from_secs(30);
 const FIRST_LOOK: Duration = Duration::from_secs(20);
 /// How often to look whether something about the device has changed.
 const LOOK_INTERVAL: Duration = Duration::from_secs(10 * 60);
-/// After the site has refused the device.
-const REFUSED_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+/// The longest sleep: what has been blocked is looked at again.
+const MAX_SLEEP: Duration = Duration::from_secs(60 * 60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// Windows may have to download the root certificate first.
@@ -61,7 +59,7 @@ enum Event {
     Ended(Connection, Duration),
 }
 
-static EVENTS: OnceLock<SyncSender<Event>> = OnceLock::new();
+static EVENTS: OnceLock<Sender<Event>> = OnceLock::new();
 static JOURNAL: Mutex<Journal> = Mutex::new(Journal::new());
 
 fn journal() -> MutexGuard<'static, Journal> {
@@ -76,7 +74,9 @@ fn now() -> i64 {
 
 /// Called, once or more, where the incoming connections are about to be taken.
 pub fn start() {
-    let (sender, receiver) = sync_channel(QUEUE);
+    // Without a limit: a lost end would make a connection last for days. There are never more than
+    // authorized connections while the file is written.
+    let (sender, receiver) = channel();
     if EVENTS.set(sender).is_err() {
         return;
     }
@@ -114,8 +114,8 @@ fn queue(event: Event) {
     let Some(events) = EVENTS.get() else {
         return;
     };
-    if events.try_send(event).is_err() {
-        log::warn!("Adadesk record: a connection is not told, too many are waiting");
+    if events.send(event).is_err() {
+        log::warn!("Adadesk record: a connection is not told, nobody takes it");
     }
 }
 
@@ -200,44 +200,38 @@ struct Reporter {
     known: Option<Device>,
     reported: Option<(Device, Instant)>,
     next_look: Instant,
-    /// Before that no connection is told.
-    next_try: Instant,
-    failures: u32,
-    is_limited: bool,
+    backoff: Backoff,
 }
 
 impl Reporter {
     fn new() -> Self {
-        let next_look = Instant::now() + FIRST_LOOK;
+        let now = Instant::now();
+        let next_look = now + FIRST_LOOK;
         Self {
             known: None,
             reported: None,
             next_look,
             // What is left of an earlier run comes after the device.
-            next_try: next_look,
-            failures: 0,
-            is_limited: false,
+            backoff: Backoff::new(now, next_look),
         }
     }
 
     fn work(mut self, wakes: Receiver<()>) {
         loop {
-            let message = journal().next();
-            let mut next = self.next_look;
+            let now = Instant::now();
+            let message = journal().next(now);
+            let mut next = self.next_look.min(now + MAX_SLEEP);
             if message.is_some() {
-                next = next.min(self.next_try);
+                next = next.min(self.backoff.next());
             }
-            match wakes.recv_timeout(next.saturating_duration_since(Instant::now())) {
-                // Who is connected has a network, so it may work again. A limit stays one.
-                Ok(()) => {
-                    if !self.is_limited {
-                        self.next_try = Instant::now();
-                    }
-                }
+            match wakes.recv_timeout(next.saturating_duration_since(now)) {
+                Ok(()) => self.backoff.wake(Instant::now()),
                 Err(RecvTimeoutError::Timeout) if Instant::now() >= self.next_look => self.look(),
                 Err(RecvTimeoutError::Timeout) => {
                     if let Some(message) = message {
-                        self.tell(&message);
+                        if Instant::now() >= self.backoff.next() {
+                            self.tell(&message);
+                        }
                     }
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -256,9 +250,9 @@ impl Reporter {
         if device.is_due(last) {
             let (outcome, retry_after) = self.tell_device(&device);
             pause = match outcome {
-                Outcome::Refused => REFUSED_INTERVAL,
-                Outcome::Limited => record::pause(1, retry_after).max(LOOK_INTERVAL),
-                _ => LOOK_INTERVAL,
+                Outcome::Blocked | Outcome::Refused => record::BLOCKED_PAUSE,
+                Outcome::Delivered => LOOK_INTERVAL,
+                _ => record::pause(1, retry_after).max(LOOK_INTERVAL),
             };
         }
         self.known = Some(device);
@@ -271,6 +265,7 @@ impl Reporter {
         });
         if answer.0 == Outcome::Delivered {
             self.reported = Some((device.clone(), Instant::now()));
+            journal().unblock(&device.id);
         }
         answer
     }
@@ -289,23 +284,28 @@ impl Reporter {
                 ..this_device(self.known.as_ref())
             };
             answer = self.tell_device(&device);
-            if answer.0 == Outcome::Delivered {
-                answer = send();
+            match answer.0 {
+                Outcome::Delivered => answer = send(),
+                // That is about the device, the connection is kept.
+                Outcome::Refused => answer.0 = Outcome::Blocked,
+                _ => {}
             }
         }
         let (outcome, retry_after) = answer;
+        let now = Instant::now();
         {
             let mut journal = journal();
             journal.finish(message, outcome);
+            if outcome == Outcome::Blocked {
+                journal.block(message.id(), now);
+            }
             save(&mut journal);
         }
-        self.is_limited = outcome == Outcome::Limited;
-        self.next_try = Instant::now();
-        if matches!(outcome, Outcome::Delivered | Outcome::Refused) {
-            self.failures = 0;
-        } else {
-            self.failures = self.failures.saturating_add(1);
-            self.next_try += record::pause(self.failures, retry_after);
+        match outcome {
+            Outcome::Delivered | Outcome::Refused => self.backoff.succeed(now),
+            // The others of this id wait already.
+            Outcome::Blocked if retry_after.is_none() => self.backoff.succeed(now),
+            _ => self.backoff.fail(now, retry_after),
         }
     }
 }
@@ -316,9 +316,12 @@ fn secret() -> Option<&'static str> {
     static SECRET: OnceLock<String> = OnceLock::new();
     if SECRET.get().is_none() {
         match machine_uid::get() {
-            Ok(id) => {
-                SECRET.set(record::secret(&id)).ok();
-            }
+            Ok(id) => match record::secret(&id) {
+                Some(secret) => {
+                    SECRET.set(secret).ok();
+                }
+                None => log::warn!("Adadesk record: the id of the computer is empty"),
+            },
             Err(err) => log::warn!("Adadesk record: the computer has no id: {err}"),
         }
     }
