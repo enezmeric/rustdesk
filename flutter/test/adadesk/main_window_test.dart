@@ -133,6 +133,10 @@ class _Bind implements RustdeskImpl {
             : '';
       case 'getLocalFlutterOption':
         return flutterOptions[args['k']] ?? '';
+      case 'sessionIsKeyboardModeSupported':
+        return true;
+      case 'mainSupportedInputSource':
+        return '[["a","Kaynak 1"],["b","Kaynak 2"]]';
       case 'sessionGetToggleOption':
         return Future<bool?>.value(toggles.contains(args['arg']));
       case 'mainIsUsingPublicServer':
@@ -1894,6 +1898,22 @@ void main() {
       await tester.tap(find.text('Menü'));
       await _settle(tester);
       expect(end.hitTestable(), findsOneWidget);
+      await _close(tester);
+    }
+
+    // What nobody but an expert knows is out of sight until asked for.
+    addTearDown(() => _bind.local.remove(kAdaAdvancedSettingsOption));
+    for (final advanced in [false, true]) {
+      await AdaAdvancedSettings.instance.show(advanced);
+      await open(ToolbarState(), Brightness.light);
+      expect(find.byTooltip('Sürükleyip taşı'), findsOneWidget);
+      await tester.tap(find.byTooltip(_tr('Keyboard Settings')));
+      await _settle(tester);
+      expect(find.text(_tr('View Mode')), findsOneWidget);
+      for (final text in [_tr('Legacy mode'), _tr('Map mode'), 'Kaynak 1']) {
+        expect(find.text(text), advanced ? findsOneWidget : findsNothing);
+      }
+      expect(tester.takeException(), isNull);
       await _close(tester);
     }
 

@@ -286,6 +286,9 @@ class AdaStrings {
     ].join(' ')}';
   }
 
+  /// The grip of the toolbar of a session.
+  String get dragToMove => _t('Sürükleyip taşı', 'Drag to move');
+
   /// While connecting, or when the other side ends it.
   String get noInternet => _t('İnternet bağlantısı yok. Bağlantını denetle.',
       'No internet connection. Check your connection.');

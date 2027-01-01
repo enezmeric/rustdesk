@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/adadesk/advanced_settings.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
@@ -2611,10 +2612,13 @@ class _KeyboardMenu extends StatelessWidget {
         color: _ToolbarTheme.blueColor,
         hoverColor: _ToolbarTheme.hoverBlueColor,
         menuChildrenGetter: (_) => [
-              keyboardMode(),
-              localKeyboardType(),
-              inputSource(),
-              Divider(),
+              // Adadesk: for who knows what they are.
+              if (AdaAdvancedSettings.instance.isShown) ...[
+                keyboardMode(),
+                localKeyboardType(),
+                inputSource(),
+                Divider(),
+              ],
               viewMode(),
               if ([kPeerPlatformWindows, kPeerPlatformMacOS, kPeerPlatformLinux]
                   .contains(pi.platform))
@@ -3644,10 +3648,13 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
         // unmoored. When multi-edge is on we need 2D drag for snap-to-edge.
         axis: widget.multiEdgeEnabled ? null : Axis.horizontal,
         child: child ??
-            Icon(
-              widget.isHorizontal ? Icons.drag_indicator : Icons.drag_handle,
-              size: 20,
-              color: MyTheme.color(context).drag_indicator,
+            Tooltip(
+              message: AdaStrings.current.dragToMove,
+              child: Icon(
+                widget.isHorizontal ? Icons.drag_indicator : Icons.drag_handle,
+                size: 20,
+                color: MyTheme.color(context).drag_indicator,
+              ),
             ),
         feedback: widget,
         onDragStarted: () {
