@@ -24,7 +24,6 @@ import 'widgets/sea_panel.dart';
 
 const String kAdaVitrinOption = 'kktc-kutu';
 const String kAdaLastVitrinOption = 'kktc-kutu-son';
-const String _kVitrinTabOption = 'vitrin-sekme';
 const String _kVitrinChoiceOption = 'vitrin-sec-';
 const String _kVitrinClosedOption = 'vitrin-kapali';
 
@@ -263,10 +262,6 @@ class AdaVitrinState extends ChangeNotifier {
       !_switch._synced &&
       bind.mainIsInstalled() &&
       !_isInstalledCopy();
-
-  /// Name of the chosen tab, empty before the first choice.
-  String get tab => _read(_kVitrinTabOption);
-  set tab(String value) => _write(_kVitrinTabOption, value);
 
   /// Id of the option chosen in a [VitrinChoiceBox], empty before the first
   /// choice.

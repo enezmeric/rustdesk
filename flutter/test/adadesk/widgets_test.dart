@@ -9,6 +9,7 @@ import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/adadesk/widgets/about.dart';
 import 'package:flutter_hbb/adadesk/vitrin_images.dart';
+import 'package:flutter_hbb/adadesk/widgets/buttons.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
 import 'package:flutter_hbb/adadesk/widgets/still_image.dart';
@@ -31,17 +32,18 @@ Widget _app(Widget child, {double width = 500}) => MaterialApp(
 final _noImages = VitrinImages(
     isEnabled: () => false, newClient: () => throw StateError('no request'));
 
-Widget _panel(VitrinPanel panel,
-        {String tab = '',
-        ValueChanged<String>? onTabChanged,
-        String Function(String)? choiceOf,
+Widget _panel(VitrinPanel panel, {void Function(String)? onOpen}) =>
+    VitrinPanelCard(
+        panel: panel, images: _noImages, onOpen: onOpen ?? (_) {});
+
+Widget _boxes(VitrinPanel panel,
+        {String Function(String)? choiceOf,
         void Function(String, String)? onChoice,
         void Function(String)? onOpen}) =>
-    VitrinPanelCard(
+    VitrinBoxesCard(
         panel: panel,
+        brand: const VitrinBrand(name: 'Marka'),
         images: _noImages,
-        tab: tab,
-        onTabChanged: onTabChanged ?? (_) {},
         choiceOf: choiceOf ?? (_) => '',
         onChoice: onChoice ?? (_, __) {},
         onOpen: onOpen ?? (_) {});
@@ -161,30 +163,49 @@ void main() {
     expect(find.byIcon(Icons.close_rounded), findsNothing);
   });
 
-  testWidgets('panel: rows, tabs and an undecodable picture', (tester) async {
+  testWidgets('panel: both lists, their links, and an undecodable picture',
+      (tester) async {
     tester.view
       ..devicePixelRatio = 1
-      ..physicalSize = const Size(320, 700);
+      ..physicalSize = const Size(320, 900);
     addTearDown(tester.view.reset);
     final panel = parseAdaFeed(previewFeedJson)!.vitrin!.panel!;
     final opened = <String>[];
-    final chosen = <String>[];
-    await tester.pumpWidget(_app(
-        _panel(panel, onOpen: opened.add, onTabChanged: chosen.add),
-        width: 320));
+    await tester.pumpWidget(_app(_panel(panel, onOpen: opened.add), width: 320));
     await tester.pumpAndSettle();
+    expect(find.text('Haberler'), findsOneWidget);
+    expect(find.text('İlanlar'), findsOneWidget);
+    expect(find.byType(VitrinRow), findsNWidgets(10));
+    final links = find.widgetWithText(AdaTextLink, 'Tümünü gör');
+    expect(links, findsNWidgets(2));
     await tester.tap(find.text('Işık festivali bu akşam'));
-    await tester.tap(find.text('Sterlin'));
-    await tester.tap(find.text('İlanlar'));
-    await tester.tap(find.text('Tümünü gör'));
-    await tester.tap(find.byTooltip('Tarayıcıda aç'));
+    await tester.tap(links.first);
+    await tester.tap(links.last);
+    await tester.tap(find.byType(VitrinMainButton));
     expect(opened, [
       panel.tabs.first.items[3].url,
-      (panel.boxes[1] as VitrinValueBox).url,
+      '${kAdaLinkPrefix}t/haberler?k=uygulama',
+      '${kAdaLinkPrefix}t/ilanlar?k=uygulama',
       kAdaKktcUrl,
-      kAdaKktcUrl
     ]);
-    expect(chosen, ['İlanlar']);
+
+    // Without an address of its own a list falls back on the button; no more
+    // than five are drawn.
+    opened.clear();
+    const item = VitrinItem(title: 'x', url: '${kAdaLinkPrefix}v/x');
+    await tester.pumpWidget(_app(
+        _panel(
+            VitrinPanel(
+                tabs: [VitrinTab(name: 'Liste', items: List.filled(6, item))],
+                button: const VitrinButton(
+                    label: "KKTC.co'ya git", url: kAdaKktcUrl)),
+            onOpen: opened.add),
+        width: 320));
+    await tester.pumpAndSettle();
+    expect(find.byType(VitrinRow), findsNWidgets(5));
+    expect(find.text("KKTC.co'ya git"), findsOneWidget);
+    await tester.tap(find.text('Tümünü gör'));
+    expect(opened, [kAdaKktcUrl]);
 
     await tester.pumpWidget(_app(
         VitrinRow(
@@ -203,7 +224,7 @@ void main() {
     expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
   });
 
-  testWidgets('one tab has no choice above it; the sign for a video',
+  testWidgets('one list, no address for all of it; the sign for a video',
       (tester) async {
     const panel = VitrinPanel(tabs: [
       VitrinTab(name: 'Videolar', strong: false, items: [
@@ -211,14 +232,14 @@ void main() {
       ])
     ]);
     await tester.pumpWidget(_app(
-        SizedBox(height: 500, child: _panel(panel, tab: 'gone')),
+        SizedBox(height: 500, child: _panel(panel)),
         width: 320));
     await tester.pumpAndSettle();
     expect(find.text('Masa'), findsOneWidget);
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
-    expect(find.text('Videolar'), findsNothing);
+    expect(find.text('Videolar'), findsOneWidget);
+    expect(find.text('Tümünü gör'), findsNothing);
     expect(find.byType(VitrinMainButton), findsNothing);
-    expect(find.byTooltip('Tarayıcıda aç'), findsNothing);
   });
 
   testWidgets('a box with a choice, by mouse and by keyboard', (tester) async {
@@ -231,7 +252,7 @@ void main() {
     var chosen = 'gone';
     await tester.pumpWidget(_app(
         StatefulBuilder(
-            builder: (context, setState) => _panel(panel,
+            builder: (context, setState) => _boxes(panel,
                 onOpen: opened.add,
                 choiceOf: (box) => box == 'hava' ? chosen : '',
                 onChoice: (box, option) {
@@ -437,33 +458,31 @@ void main() {
     }
 
     Widget panel(List<VitrinTab> tabs, VitrinImages images,
-            {String tab = '', void Function(String)? onOpen}) =>
+            {void Function(String)? onOpen}) =>
         _app(
             SizedBox(
                 height: 500,
                 child: ListenableBuilder(
                   listenable: images,
                   builder: (_, __) => VitrinPanelCard(
-                      panel: VitrinPanel(
-                          boxes: const [VitrinValueBox('Kutu', '1')],
-                          tabs: tabs,
-                          button: button),
-                      brand: const VitrinBrand(name: 'Marka'),
+                      panel: VitrinPanel(tabs: tabs, button: button),
                       images: images,
-                      tab: tab,
-                      onTabChanged: (_) {},
-                      choiceOf: (_) => '',
-                      onChoice: (_, __) {},
                       onOpen: onOpen ?? (_) {}),
                 )),
             width: 320);
 
-    testWidgets('no tab at all: boxes and button stay', (tester) async {
-      await tester.pumpWidget(panel(const [], _noImages));
+    testWidgets('no tab at all: no panel, the boxes stay', (tester) async {
+      const panel = VitrinPanel(
+          boxes: [VitrinValueBox('Kutu', '1')], tabs: [], button: button);
+      expect(isVitrinPanelReady(panel, _noImages), isFalse);
+      final opened = <String>[];
+      await tester
+          .pumpWidget(_app(_boxes(panel, onOpen: opened.add), width: 260));
       await tester.pumpAndSettle();
+      expect(find.text('Marka'), findsOneWidget);
       expect(find.text('Kutu'), findsOneWidget);
-      expect(find.text(button.label), findsOneWidget);
-      expect(find.byType(VitrinRow), findsNothing);
+      await tester.tap(find.byTooltip('Tarayıcıda aç'));
+      expect(opened, [button.url]);
       expect(tester.takeException(), isNull);
     });
 
@@ -479,7 +498,10 @@ void main() {
             const [picture], await images(tester, size),
             onOpen: opened.add));
         await tester.pumpAndSettle();
-        final place = tester.getRect(find.byType(AnimatedSwitcher).first);
+        final list = tester.getRect(find.byType(ListView));
+        // Under its name.
+        final place = Rect.fromLTRB(
+            list.left, list.top + 30, list.right, list.bottom);
         final drawn = tester.getRect(face);
         expect(drawn.size.aspectRatio, closeTo(size.aspectRatio, 0.01));
         expect(drawn.top, place.top);
@@ -508,8 +530,6 @@ void main() {
                   .first)
               .mouseCursor,
           SystemMouseCursors.click);
-      // Site, picture.
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -531,20 +551,16 @@ void main() {
       expect(find.byType(Image), findsNothing);
       wait.complete(http.Response('', 404));
       await tester.pumpAndSettle();
-      // One tab is left, so there is nothing to choose.
       expect(find.text('Resim'), findsNothing);
       expect(find.text('Öğe'), findsOneWidget);
 
-      // None is left: the rest of the panel stays.
-      await tester.pumpWidget(
-          panel(const [picture], await images(tester, null), tab: 'Resim'));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.text('Marka'), findsOneWidget);
-      expect(find.text('Kutu'), findsOneWidget);
-      expect(find.text('Tümü'), findsOneWidget);
-      expect(find.byType(AspectRatio), findsNothing);
-      expect(tester.getSize(find.byType(VitrinPanelCard)).height, 500);
+      // None is left, so there is no panel either.
+      const alone = VitrinPanel(tabs: [picture], button: button);
+      expect(isVitrinPanelReady(alone, await images(tester, null)), isFalse);
+      expect(
+          isVitrinPanelReady(
+              alone, await images(tester, const Size(560, 720))),
+          isTrue);
     });
 
     testWidgets('banner: target, and the open half of its picture',

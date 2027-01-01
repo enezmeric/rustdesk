@@ -156,7 +156,7 @@ class VitrinOption {
 
 class VitrinTab {
   const VitrinTab(
-      {required this.name, this.strong = false, required this.items})
+      {required this.name, this.strong = false, required this.items, this.all})
       : image = null,
         url = null;
 
@@ -166,13 +166,17 @@ class VitrinTab {
       required String this.image,
       required String this.url})
       : strong = false,
-        items = const [];
+        items = const [],
+        all = null;
 
   final String name;
 
   /// The line under the titles is bold (a price), not pale (a time).
   final bool strong;
   final List<VitrinItem> items;
+
+  /// The whole list on the site.
+  final String? all;
 
   /// Path of a picture, and what it opens.
   final String? image;
@@ -358,7 +362,11 @@ VitrinTab? _tab(Map<String, dynamic> m) {
   final items = _list(m['ogeler'], _maxItems, _item);
   if (name.isEmpty) return null;
   if (items.isNotEmpty) {
-    return VitrinTab(name: name, strong: m['vurgu'] == true, items: items);
+    return VitrinTab(
+        name: name,
+        strong: m['vurgu'] == true,
+        items: items,
+        all: _link(m['tumu']));
   }
   final image = vitrinImagePath(m['resim']);
   final url = _link(m['u']);

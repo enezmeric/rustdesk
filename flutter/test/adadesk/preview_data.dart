@@ -145,8 +145,17 @@ Map<String, Object?> _kktc(List<Map<String, Object?>> news) => {
       'panel': {
         'kutular': _boxes,
         'sekmeler': [
-          {'ad': 'Haberler', 'ogeler': news},
-          {'ad': 'İlanlar', 'vurgu': true, 'ogeler': _ads},
+          {
+            'ad': 'Haberler',
+            'ogeler': news,
+            'tumu': '${kAdaLinkPrefix}t/haberler?k=uygulama'
+          },
+          {
+            'ad': 'İlanlar',
+            'vurgu': true,
+            'ogeler': _ads,
+            'tumu': '${kAdaLinkPrefix}t/ilanlar?k=uygulama'
+          },
         ],
         'dugme': {'ad': 'Tümünü gör', 'u': kAdaKktcUrl},
       },

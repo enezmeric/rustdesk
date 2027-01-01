@@ -103,28 +103,24 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       builder: (context, _) {
         final vitrin = state.vitrin;
         final panel = vitrin?.panel;
-        final banner = vitrin?.banner;
         final images = state.feedController.images;
         final home = AdaHomeLayout(
           seaPanel: _buildAdaSeaPanel(),
           infoCard: _buildAdaInfoCard(state),
           center: const ConnectionPage(),
-          panel: panel != null
-              ? (_) => VitrinPanelCard(
-                    panel: panel,
-                    brand: vitrin!.brand,
-                    images: images,
-                    tab: state.tab,
-                    onTabChanged: (tab) => state.tab = tab,
-                    choiceOf: state.choiceOf,
-                    onChoice: state.choose,
-                  )
+          panel: isVitrinPanelReady(panel, images)
+              ? (_) => VitrinPanelCard(panel: panel!, images: images)
               : state.enabled && state.feedController.loading
                   ? (_) => const VitrinPanelSkeleton()
                   : null,
-          banner: isVitrinBannerReady(banner, images)
-              ? (_) => VitrinBannerCard(
-                  banner: banner!, brand: vitrin!.brand, images: images)
+          boxes: panel != null && panel.boxes.isNotEmpty
+              ? (_) => VitrinBoxesCard(
+                    panel: panel,
+                    brand: vitrin!.brand,
+                    images: images,
+                    choiceOf: state.choiceOf,
+                    onChoice: state.choose,
+                  )
               : null,
           smallCard: panel != null && panel.hasSummary
               ? (_, compact) => VitrinSmallCard(

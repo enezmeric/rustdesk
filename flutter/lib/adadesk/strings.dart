@@ -208,6 +208,7 @@ class AdaStrings {
   String get kktcProductAfter => _t("'nun bir ürünüdür", '');
 
   // Vitrin. Every other text in it comes from the server.
+  String get seeAll => _t('Tümünü gör', 'See all');
   String get openInBrowser => _t('Tarayıcıda aç', 'Open in the browser');
 
   static const _months = [

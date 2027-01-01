@@ -514,7 +514,7 @@ void main() {
         name: 'gercek-koyu-960x640');
     expect(tester.takeException(), isNull);
     expect(find.text('k7m2qx'), findsOneWidget);
-    expect(find.byType(VitrinSmallCard).hitTestable(), findsOneWidget);
+    expect(find.byType(VitrinBoxesCard).hitTestable(), findsOneWidget);
     _bind.options['stop-service'] = 'Y';
     await _settle(tester);
     expect(find.text('Servis kapalı'), findsOneWidget);
@@ -530,8 +530,6 @@ void main() {
     expect(
         find.text('Bu gece kısa bir bakım var').hitTestable(), findsOneWidget);
     expect(find.text('Duyuru').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('İlanlar'));
-    await _settle(tester);
     await tester.tap(find.text('Hava, Lefkoşa'));
     await _settle(tester);
     await tester.tap(find.text('İskele'));
@@ -542,7 +540,6 @@ void main() {
         .hitTestable());
     await _settle(tester);
     expect(find.text('Bu gece kısa bir bakım var').hitTestable(), findsNothing);
-    expect(_bind.local['vitrin-sekme'], 'İlanlar');
     expect(_bind.local['vitrin-sec-hava'], 'iskele');
     expect(_bind.local['vitrin-kapali'], 'bakim-1');
     await _close(tester);
@@ -552,7 +549,6 @@ void main() {
     await _pump(tester, const Size(1180, 740), Brightness.light);
     expect(find.text('Bu gece kısa bir bakım var').hitTestable(), findsNothing);
     expect(find.text('Hava, İskele'), findsOneWidget);
-    expect(find.text('İkinci el çalışma masası'), findsOneWidget);
     await _close(tester);
 
     // Another notice, and one that cannot be closed.
@@ -594,9 +590,53 @@ void main() {
         expect(find.byType(VitrinPanelCard), findsNothing);
         expect(find.byType(VitrinPanelSkeleton), findsNothing);
         expect(find.byType(VitrinBannerCard), findsNothing);
+        expect(find.byType(VitrinBoxesCard), findsNothing);
         expect(find.byType(VitrinSmallCard), findsNothing);
         expect(find.textContaining('Eski'), findsNothing);
         expect(find.textContaining('KKTC'), findsNothing);
+        await _close(tester);
+      }
+    }
+  });
+
+  testWidgets('main window: boxes at the left, both lists at the right',
+      (tester) async {
+    _feedJson = previewFeedJson;
+    for (final (name, brightness) in const [
+      ('acik', Brightness.light),
+      ('koyu', Brightness.dark)
+    ]) {
+      for (final size in const [Size(1920, 1080), Size(1280, 720)]) {
+        final boundary = await _pump(tester, size, brightness);
+        await _loadPeers(tester);
+        expect(tester.takeException(), isNull);
+        final panel = find.byType(VitrinPanelCard);
+        final boxes = find.byType(VitrinBoxesCard).hitTestable();
+        expect(tester.getRect(boxes).right, lessThan(size.width / 2));
+        expect(tester.getRect(boxes).bottom, lessThanOrEqualTo(size.height));
+        expect(find.text('Ücretsiz ilan ver'), findsNothing);
+        final list = tester
+            .state<ScrollableState>(
+                find.descendant(of: panel, matching: find.byType(Scrollable)))
+            .position;
+        // All ten stand in a maximized window, title bar and taskbar included.
+        if (size.height == 1080) {
+          expect(
+              find.descendant(
+                  of: panel, matching: find.byType(VitrinRow).hitTestable()),
+              findsNWidgets(10));
+          expect(list.maxScrollExtent, 0);
+          final rows = find.descendant(
+              of: panel, matching: find.byType(VitrinRow));
+          expect(
+              tester.getRect(find.byType(VitrinMainButton)).top -
+                  tester.getRect(rows.last).bottom,
+              greaterThan(48));
+        } else {
+          expect(list.maxScrollExtent, greaterThan(0));
+        }
+        await _save(tester, boundary,
+            'ana-$name-${size.width.round()}x${size.height.round()}');
         await _close(tester);
       }
     }
@@ -623,7 +663,7 @@ void main() {
     expect(_requests, contains('GET $previewBannerPath'));
     expect(AdaVitrinState.instance.feedController.images[previewBannerPath],
         isNotNull);
-    expect(find.byType(VitrinBannerCard), findsOneWidget);
+    expect(find.byType(VitrinBannerCard), findsNothing);
     expect(find.textContaining('KKTC'), findsNothing);
     await _close(tester);
   });
@@ -631,7 +671,6 @@ void main() {
   // The pictures of the web site.
   testWidgets('promotional pictures', (tester) async {
     _feedJson = promoFeedJson;
-    _bind.local.remove('vitrin-sekme');
     for (final (name, brightness) in const [
       ('acik', Brightness.light),
       ('koyu', Brightness.dark)
@@ -757,6 +796,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(VitrinPanelCard), findsNothing);
     expect(find.byType(VitrinBannerCard), findsNothing);
+    expect(find.byType(VitrinBoxesCard), findsNothing);
     expect(find.byType(VitrinSmallCard), findsNothing);
     await _close(tester);
   });

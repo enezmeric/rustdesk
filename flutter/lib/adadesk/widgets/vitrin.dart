@@ -1,6 +1,7 @@
-// The places of the vitrin in the main window: the panel at the right, the
-// banner at the bottom left, and the small card that replaces both in a narrow
-// window. What stands in them, texts included, comes from the server.
+// The places of the vitrin in the main window: the panel at the right, its
+// boxes at the bottom left, and the small card that stands for the panel in a
+// narrow window. The banner has no place there at present; the end of a session
+// still shows one. What stands in them, texts included, comes from the server.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -15,7 +16,6 @@ import '../vitrin_model.dart';
 import 'buttons.dart';
 import 'kktc_wordmark.dart';
 import 'pressable.dart';
-import 'segmented.dart';
 import 'still_image.dart';
 
 typedef AdaOpenUrl = void Function(String url);
@@ -33,14 +33,106 @@ Color? _colorOf(int? value) => value == null ? null : Color(value);
 Widget _inset(Widget child) =>
     Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: child);
 
+/// Whether the panel would have a list or a picture in it.
+bool isVitrinPanelReady(VitrinPanel? panel, VitrinImages images) =>
+    panel != null && panel.tabs.any((t) => !images.hasFailed(t.image));
+
+/// Every list of the server under its name, one below the other. To be built
+/// only when [isVitrinPanelReady].
 class VitrinPanelCard extends StatelessWidget {
   const VitrinPanelCard({
     Key? key,
     required this.panel,
+    required this.images,
+    this.onOpen = _openDefault,
+  }) : super(key: key);
+
+  final VitrinPanel panel;
+  final VitrinImages images;
+  final AdaOpenUrl onOpen;
+
+  /// Two lists of this many fit a maximized window of 1080 px.
+  static const _maxRows = 5;
+  static const _headerHeight = 30.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = panel.button;
+    // A tab whose picture cannot be had is left out.
+    final tabs = panel.tabs.where((t) => !images.hasFailed(t.image));
+    return _PanelFrame(children: [
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, box) => ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              for (final (i, tab) in tabs.indexed) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _header(context, tab),
+                if (tab.image != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxHeight: math.max(0, box.maxHeight - _headerHeight)),
+                    child:
+                        _TabPicture(tab: tab, images: images, onOpen: onOpen),
+                  )
+                else
+                  for (final item in tab.items.take(_maxRows))
+                    VitrinRow(
+                        item: item,
+                        strong: tab.strong,
+                        imageSize: 46,
+                        dense: true,
+                        onOpen: onOpen),
+              ],
+            ],
+          ),
+        ),
+      ),
+      if (button != null) ...[
+        const SizedBox(height: 10),
+        _inset(VitrinMainButton(button: button, onOpen: onOpen)),
+      ],
+    ]);
+  }
+
+  Widget _header(BuildContext context, VitrinTab tab) {
+    final c = AdaColors.of(context);
+    // A picture is its own link.
+    final all = tab.image != null ? null : tab.all ?? panel.button?.url;
+    return _inset(SizedBox(
+      height: _headerHeight,
+      child: Row(children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(tab.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: adaText(15, 800, c.text)),
+          ),
+        ),
+        if (all != null)
+          AdaTextLink(
+            label: AdaStrings.current.seeAll,
+            onTap: () => onOpen(all),
+            color: c.link,
+            fontSize: 12.5,
+            weight: 700,
+          ),
+      ]),
+    ));
+  }
+}
+
+/// The boxes of the panel (rates, fuel, weather) at the bottom of the left
+/// column. To be built only when there are any.
+class VitrinBoxesCard extends StatelessWidget {
+  const VitrinBoxesCard({
+    Key? key,
+    required this.panel,
     this.brand,
     required this.images,
-    required this.tab,
-    required this.onTabChanged,
     required this.choiceOf,
     required this.onChoice,
     this.onOpen = _openDefault,
@@ -50,11 +142,6 @@ class VitrinPanelCard extends StatelessWidget {
   final VitrinBrand? brand;
   final VitrinImages images;
 
-  /// Name of a tab. The app remembers the last choice; when there is no such
-  /// tab any more the first one is shown.
-  final String tab;
-  final ValueChanged<String> onTabChanged;
-
   /// The remembered option of a [VitrinChoiceBox], by the ids of both.
   final String Function(String box) choiceOf;
   final void Function(String box, String option) onChoice;
@@ -62,73 +149,39 @@ class VitrinPanelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A tab whose picture cannot be had is left out.
-    final tabs = panel.tabs.where((t) => !images.hasFailed(t.image)).toList();
-    final shown =
-        tabs.where((t) => t.name == tab).firstOrNull ?? tabs.firstOrNull;
     final button = panel.button;
-    return _PanelFrame(children: [
-      _inset(SizedBox(
-        height: 28,
-        child: Row(children: [
-          Expanded(
-            child: Align(
-                alignment: Alignment.centerLeft,
-                child: brand == null
-                    ? null
-                    : VitrinBrandLine(brand: brand!, images: images)),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: AdaColors.of(context).cardDecoration(AdaRadius.card),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (brand != null || button != null) ...[
+          SizedBox(
+            height: 24,
+            child: Row(children: [
+              const SizedBox(width: 2),
+              Expanded(
+                child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: brand == null
+                        ? null
+                        : VitrinBrandLine(
+                            brand: brand!, images: images, fontSize: 14)),
+              ),
+              if (button != null)
+                AdaIconButton(
+                  icon: Icons.open_in_new_rounded,
+                  tooltip: AdaStrings.current.openInBrowser,
+                  onTap: () => onOpen(button.url),
+                  size: 24,
+                  iconSize: 16,
+                ),
+            ]),
           ),
-          if (button != null)
-            AdaIconButton(
-              icon: Icons.open_in_new_rounded,
-              tooltip: AdaStrings.current.openInBrowser,
-              onTap: () => onOpen(button.url),
-              size: 28,
-              iconSize: 17,
-            ),
-        ]),
-      )),
-      const SizedBox(height: 12),
-      if (panel.boxes.isNotEmpty) ...[
-        _inset(_Boxes([for (final box in panel.boxes) _box(box)])),
-        const SizedBox(height: 12),
-      ],
-      if (tabs.length > 1) ...[
-        _inset(AdaSegmented<String>(
-          segments: [for (final t in tabs) AdaSegment(t.name, t.name)],
-          selected: shown!.name,
-          onChanged: onTabChanged,
-          partPadding: tabs.length > 2 ? 6 : 12,
-        )),
-        const SizedBox(height: 8),
-      ],
-      Expanded(
-        child: AnimatedSwitcher(
-          duration: kAdaFade,
-          child: shown == null
-              ? const SizedBox.expand()
-              : shown.image != null
-                  ? _TabPicture(
-                      key: ValueKey(shown.name),
-                      tab: shown,
-                      images: images,
-                      onOpen: onOpen)
-                  : ListView(
-                      key: ValueKey(shown.name),
-                      padding: EdgeInsets.zero,
-                      children: [
-                        for (final item in shown.items)
-                          VitrinRow(
-                              item: item, strong: shown.strong, onOpen: onOpen),
-                      ],
-                    ),
-        ),
-      ),
-      if (button != null) ...[
-        const SizedBox(height: 12),
-        _inset(VitrinMainButton(button: button, onOpen: onOpen)),
-      ],
-    ]);
+          const SizedBox(height: 8),
+        ],
+        _Boxes([for (final box in panel.boxes) _box(box)]),
+      ]),
+    );
   }
 
   Widget _box(VitrinBox box) {
@@ -208,19 +261,18 @@ class VitrinPanelSkeleton extends StatelessWidget {
         );
     return _PanelFrame(children: [
       _inset(Container(
-          height: 28, alignment: Alignment.centerLeft, child: bar(14, 110, 7))),
-      const SizedBox(height: 12),
+          height: 30, alignment: Alignment.centerLeft, child: bar(14, 90, 7))),
       Expanded(
         child: ListView(
           padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
           children: [
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < 5; i++)
               Padding(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
                 child: Row(children: [
-                  bar(60, 60, AdaRadius.small),
-                  const SizedBox(width: 12),
+                  bar(46, 46, AdaRadius.small),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,7 +301,7 @@ class _PanelFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+        padding: const EdgeInsets.fromLTRB(8, 10, 8, 16),
         decoration: AdaColors.of(context).cardDecoration(AdaRadius.large),
         child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
@@ -475,6 +527,7 @@ class VitrinRow extends StatelessWidget {
     required this.strong,
     this.onOpen = _openDefault,
     this.imageSize = 60,
+    this.dense = false,
   }) : super(key: key);
 
   final VitrinItem item;
@@ -482,7 +535,11 @@ class VitrinRow extends StatelessWidget {
   /// [VitrinTab.strong] of its tab.
   final bool strong;
   final AdaOpenUrl onOpen;
+
   final double imageSize;
+
+  /// For the long lists of the panel.
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -494,14 +551,14 @@ class VitrinRow extends StatelessWidget {
         final hover = states.contains(WidgetState.hovered);
         return AnimatedContainer(
           duration: kAdaFast,
-          padding: const EdgeInsets.all(8),
+          padding: EdgeInsets.symmetric(horizontal: 8, vertical: dense ? 5 : 8),
           decoration: BoxDecoration(
             color: hover ? c.rowHover : c.rowHover.withOpacity(0),
             borderRadius: BorderRadius.circular(AdaRadius.control),
           ),
           child: Row(children: [
             _Thumb(item: item, strong: strong, size: imageSize),
-            const SizedBox(width: 12),
+            SizedBox(width: dense ? 10 : 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -509,7 +566,8 @@ class VitrinRow extends StatelessWidget {
                   Text(item.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: adaText(13.5, 700, hover ? c.link : c.text)),
+                      style: adaText(
+                          dense ? 13 : 13.5, 700, hover ? c.link : c.text)),
                   _ItemInfo(
                     item: item,
                     builder: (info) => info.isEmpty && item.label.isEmpty

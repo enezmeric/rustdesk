@@ -79,11 +79,38 @@ void main() {
     expect(panel.tabs.map((t) => t.name), ['Haberler', 'İlanlar']);
     expect(panel.tabs.map((t) => t.strong), [false, true]);
     expect(panel.tabs.map((t) => t.items.length), [5, 5]);
+    expect(panel.tabs.map((t) => t.all), [
+      '${kAdaLinkPrefix}t/haberler?k=uygulama',
+      '${kAdaLinkPrefix}t/ilanlar?k=uygulama'
+    ]);
     expect(panel.button!.url, kAdaKktcUrl);
     expect(v.banner!.button!.label, 'Siteye git');
     expect(v.end!.open, isTrue);
     expect(v.notice, isNull);
     expect(v.images(), isEmpty);
+  });
+
+  test('the address of a whole list: only one of the feed', () {
+    for (final (all, expected) in const [
+      (_url, _url),
+      (null, null),
+      (5, null),
+      ('https://kktc.co/haberler', null),
+    ]) {
+      final tab = _parse({
+        'panel': {
+          'sekmeler': [
+            {
+              'ad': 'x',
+              'ogeler': [_item()],
+              'tumu': all
+            }
+          ]
+        }
+      }).panel!.tabs.single;
+      expect(tab.all, expected);
+      expect(tab.items, hasLength(1));
+    }
   });
 
   test('no vitrin, also with the old fields', () {

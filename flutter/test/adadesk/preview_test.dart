@@ -142,7 +142,6 @@ class _Home extends StatelessWidget {
     super.key,
     this.vitrin,
     this.withVitrin = true,
-    this.tab = '',
     this.showPassword = false,
     this.bare = false,
     this.showInstall = false,
@@ -156,7 +155,6 @@ class _Home extends StatelessWidget {
 
   /// False for an answer without one, and for the organisation switch.
   final bool withVitrin;
-  final String tab;
   final bool showPassword;
 
   /// First start: no connections, the setup card on show.
@@ -172,7 +170,6 @@ class _Home extends StatelessWidget {
     final s = AdaStrings.current;
     final vitrin = withVitrin ? this.vitrin ?? _vitrin : null;
     final panel = vitrin?.panel;
-    final banner = vitrin?.banner;
     final brand = vitrin?.brand;
     final notice = vitrin?.notice;
     return Column(children: [
@@ -234,21 +231,19 @@ class _Home extends StatelessWidget {
           ),
           panel: loading
               ? (_) => const VitrinPanelSkeleton()
-              : panel == null
-                  ? null
-                  : (_) => VitrinPanelCard(
-                      panel: panel,
-                      brand: brand,
-                      images: _images,
-                      tab: tab,
-                      onTabChanged: (_) {},
-                      choiceOf: (_) => '',
-                      onChoice: (_, __) {},
-                      onOpen: _open),
-          banner: isVitrinBannerReady(banner, _images)
-              ? (_) => VitrinBannerCard(
-                  banner: banner!, brand: brand, images: _images, onOpen: _open)
-              : null,
+              : isVitrinPanelReady(panel, _images)
+                  ? (_) => VitrinPanelCard(
+                      panel: panel!, images: _images, onOpen: _open)
+                  : null,
+          boxes: panel == null || panel.boxes.isEmpty
+              ? null
+              : (_) => VitrinBoxesCard(
+                  panel: panel,
+                  brand: brand,
+                  images: _images,
+                  choiceOf: (_) => '',
+                  onChoice: (_, __) {},
+                  onOpen: _open),
           smallCard: panel == null || !panel.hasSummary
               ? null
               : (_, compact) => VitrinSmallCard(
@@ -559,9 +554,6 @@ void main() {
     await _shoot(tester, 'ana-koyu-960x640', const Size(960, 640),
         const _Home(number: '148 302 577', showUpdate: true),
         brightness: Brightness.dark);
-    await _shoot(tester, 'ana-ilanlar-koyu-1180x740', normal,
-        const _Home(tab: 'İlanlar'),
-        brightness: Brightness.dark);
   });
 
   testWidgets('main window without feed and connections', (tester) async {
@@ -627,14 +619,14 @@ void main() {
         const _Home(withVitrin: false, number: '148 302 577'),
         brightness: Brightness.dark);
     expect(find.byType(VitrinPanelCard), findsNothing);
-    expect(find.byType(VitrinBannerCard), findsNothing);
+    expect(find.byType(VitrinBoxesCard), findsNothing);
     expect(find.byType(VitrinSmallCard), findsNothing);
     expect(find.byType(KktcMark), findsNothing);
   });
 
-  testWidgets('ads tab and password row', (tester) async {
-    await _shoot(tester, 'ana-ilanlar-1180x740', normal,
-        const _Home(tab: 'İlanlar', showPassword: true));
+  testWidgets('boxes and password row', (tester) async {
+    await _shoot(tester, 'ana-parola-1180x740', normal,
+        const _Home(showPassword: true));
   });
 
   testWidgets('session end', (tester) async {
@@ -792,8 +784,6 @@ void main() {
         ]),
       );
     }
-    await _shoot(tester, 'ek-vitrin-etiket-ilanlar', normal,
-        _Home(vitrin: label, tab: 'İlanlar'));
     // Only pictures: nothing for the small card but the button.
     final alone = _parse({
       'panel': {
@@ -935,13 +925,17 @@ void main() {
       final wide = width >= 1120;
       expect(
           find.byType(VitrinPanelCard), wide ? findsOneWidget : findsNothing);
-      expect(
-          find.byType(VitrinBannerCard), wide ? findsOneWidget : findsNothing);
+      expect(find.byType(VitrinBannerCard), findsNothing);
+      expect(find.byType(VitrinBoxesCard), findsOneWidget);
+      if (wide) {
+        expect(find.byType(VitrinBoxesCard).hitTestable(), findsOneWidget);
+      }
       // Both sizes are laid out, one is shown.
       expect(
           find.byType(VitrinSmallCard), wide ? findsNothing : findsNWidgets(2));
-      expect(find.byType(VitrinSmallCard).hitTestable(),
-          wide ? findsNothing : findsOneWidget);
+      if (wide) {
+        expect(find.byType(VitrinSmallCard).hitTestable(), findsNothing);
+      }
       expect(tester.getSize(find.byType(AdaSeaPanel)).width,
           width < 900 ? 260 : 300);
     }

@@ -22,7 +22,7 @@ class AdaHomeMetrics {
 
   final double leftWidth;
 
-  /// Room for the panel and the banner; else the small card stands for both.
+  /// Room for the panel; else the small card stands for it.
   final bool isWide;
 }
 
@@ -33,7 +33,7 @@ class AdaHomeLayout extends StatelessWidget {
     this.infoCard,
     required this.center,
     this.panel,
-    this.banner,
+    this.boxes,
     this.smallCard,
   }) : super(key: key);
 
@@ -47,7 +47,9 @@ class AdaHomeLayout extends StatelessWidget {
 
   /// Null when the vitrin has nothing for that place; the rest then takes it.
   final WidgetBuilder? panel;
-  final WidgetBuilder? banner;
+
+  /// Under the sea panel in every window.
+  final WidgetBuilder? boxes;
 
   /// [compact] is the lower one, for when the column has too little height.
   final Widget Function(BuildContext context, bool compact)? smallCard;
@@ -73,9 +75,8 @@ class AdaHomeLayout extends StatelessWidget {
                 child: _LeftColumn(
                   seaPanel: seaPanel,
                   infoCard: infoCard,
-                  bottom: m.isWide
-                      ? banner?.call(context)
-                      : smallCard?.call(context, false),
+                  boxes: boxes?.call(context),
+                  bottom: smallCard?.call(context, false),
                   bottomCompact: smallCard?.call(context, true),
                 ),
               ),
@@ -116,13 +117,19 @@ class AdaHomeCenter extends StatelessWidget {
 
 /// The sea panel takes the height that the cards leave. When there is too
 /// little, the info card shrinks to one line, then the small card to two
-/// titles; only then the column scrolls and shows a scroll bar.
+/// titles, then only the boxes or the small card is shown; only then the column
+/// scrolls and shows a scroll bar.
 class _LeftColumn extends StatefulWidget {
   const _LeftColumn(
-      {required this.seaPanel, this.infoCard, this.bottom, this.bottomCompact});
+      {required this.seaPanel,
+      this.infoCard,
+      this.boxes,
+      this.bottom,
+      this.bottomCompact});
 
   final Widget seaPanel;
   final AdaInfoCard? infoCard;
+  final Widget? boxes;
   final Widget? bottom;
   final Widget? bottomCompact;
 
@@ -175,6 +182,7 @@ class _LeftColumnState extends State<_LeftColumn> {
                   _LeftSlot.info: _card(_LeftSlot.info, info),
                   _LeftSlot.infoCompact:
                       _card(_LeftSlot.infoCompact, info?.asCompact()),
+                  _LeftSlot.boxes: _card(_LeftSlot.boxes, widget.boxes),
                   _LeftSlot.bottom: _card(_LeftSlot.bottom, widget.bottom),
                   _LeftSlot.bottomCompact:
                       _card(_LeftSlot.bottomCompact, widget.bottomCompact),
@@ -188,7 +196,7 @@ class _LeftColumnState extends State<_LeftColumn> {
   }
 }
 
-enum _LeftSlot { sea, info, infoCompact, bottom, bottomCompact }
+enum _LeftSlot { sea, info, infoCompact, boxes, bottom, bottomCompact }
 
 /// Measures both sizes of each card and shows the ones that fit [height].
 class _LeftFit
@@ -253,9 +261,12 @@ class _RenderLeftFit extends RenderBox
         ? _LeftSlot.bottom
         : _LeftSlot.bottomCompact;
     final choices = [
-      const [_LeftSlot.info, _LeftSlot.bottom],
-      const [_LeftSlot.infoCompact, _LeftSlot.bottom],
-      [_LeftSlot.infoCompact, compactBottom],
+      const [_LeftSlot.info, _LeftSlot.boxes, _LeftSlot.bottom],
+      const [_LeftSlot.infoCompact, _LeftSlot.boxes, _LeftSlot.bottom],
+      [_LeftSlot.infoCompact, _LeftSlot.boxes, compactBottom],
+      const [_LeftSlot.infoCompact, _LeftSlot.boxes],
+      // The lower of the two; without a small card the boxes stay.
+      if (heights[compactBottom]! > 0) [_LeftSlot.infoCompact, compactBottom],
     ];
     final cards = choices.firstWhere(
         (cards) => heights[_LeftSlot.sea]! + needs(cards) <= _height,
