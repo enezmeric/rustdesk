@@ -23,7 +23,7 @@ class AdaAbout extends StatelessWidget {
     this.onOpen = openAdaUrl,
   }) : super(key: key);
 
-  /// Build date, fingerprint, number: ready lines.
+  /// The number: ready lines.
   final List<String> details;
   final String license;
   final void Function(String url) onOpen;

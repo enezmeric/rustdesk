@@ -2637,19 +2637,13 @@ class _AboutState extends State<_About> {
   Widget build(BuildContext context) {
     return futureBuilder(future: () async {
       final license = await bind.mainGetLicense();
-      final buildDate = await bind.mainGetBuildDate();
-      final fingerprint = await bind.mainGetFingerprint();
       final myId = await bind.mainGetMyId();
       return {
         'license': license,
-        'buildDate': buildDate,
-        'fingerprint': fingerprint,
         'myId': myId
       };
     }(), hasData: (data) {
       final license = data['license'].toString();
-      final buildDate = data['buildDate'].toString();
-      final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
       final scrollController = ScrollController();
       return SingleChildScrollView(
@@ -2658,11 +2652,7 @@ class _AboutState extends State<_About> {
         child: _Card(title: AdaStrings.current.about, children: [
           AdaAbout(
             license: license,
-            details: [
-              '${translate('Build Date')}: $buildDate',
-              if (!isWeb) '${translate('Fingerprint')}: $fingerprint',
-              '${translate('ID')}: $myId',
-            ],
+            details: ['${translate('ID')}: $myId'],
           ).marginOnly(left: _kContentHMargin, top: 8, bottom: 8)
         ]),
       );
