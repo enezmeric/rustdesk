@@ -545,6 +545,17 @@ closeConnection({String? id}) {
         }));
         return;
       }
+      // Adadesk: the frame is saved for the computers in the tabs, so before the
+      // last of them goes.
+      if (kWindowId != null && kWindowType != null && controller.length == 1) {
+        id ??= controller.state.value.selectedTabInfo.key;
+        unawaited(saveWindowPosition(kWindowType!,
+                windowId: kWindowId, flush: true)
+            .timeout(const Duration(seconds: 1))
+            .catchError((e) => debugPrint('Failed to save the frame: $e'))
+            .whenComplete(() => controller.closeBy(id)));
+        return;
+      }
       controller.closeBy(id);
     }
   }
@@ -1700,7 +1711,10 @@ Future<void> saveWindowPosition(WindowType type,
       (_lastWindowPosition == null) || !pos.equals(_lastWindowPosition!);
   final bool isPreviousNewWindowPositionPending = _saveWindowDebounce.isRunning;
 
-  if (haveNewWindowPosition || isPreviousNewWindowPositionPending) {
+  // Adadesk: the same frame may be new for the computer in the window.
+  if (haveNewWindowPosition ||
+      isPreviousNewWindowPositionPending ||
+      flush == true) {
     _lastWindowPosition = pos;
 
     if (flush ?? false) {
@@ -1756,6 +1770,7 @@ Future _saveSessionWindowPosition(WindowType windowType, int windowId,
 
   if (remoteList != null) {
     for (final peerId in remoteList.split(',')) {
+      if (peerId.isEmpty) continue; // Adadesk: no tab left
       bind.mainSetPeerFlutterOptionSync(
           id: peerId,
           k: windowFramePrefix + windowType.name,
