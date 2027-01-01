@@ -3,7 +3,7 @@
 //! that they are tested on any system.
 
 #[cfg(windows)]
-pub use self::shell::{after_start, is_uninstall_shortcut_turkish};
+pub use self::shell::{after_start, forget_notice_id, is_uninstall_shortcut_turkish};
 
 use super::release::{FOLDER, PARTIAL_FILE};
 
@@ -143,11 +143,27 @@ mod shell {
         }
     }
 
+    fn notice_id_key() -> String {
+        format!(
+            "Software\\Classes\\AppUserModelId\\{}",
+            crate::get_app_name()
+        )
+    }
+
+    /// Takes away what `register_notice_id` has written, for who uninstalls. Other users of the
+    /// computer keep theirs.
+    pub fn forget_notice_id() {
+        match RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(notice_id_key()) {
+            Err(err) if err.kind() != ErrorKind::NotFound => {
+                log::warn!("Failed to remove the id of the notifications: {err}")
+            }
+            _ => {}
+        }
+    }
+
     /// Windows writes the name and the icon registered for the id above a notification.
     fn register_notice_id() -> ResultType<()> {
-        let id = crate::get_app_name();
-        let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
-            .create_subkey(format!("Software\\Classes\\AppUserModelId\\{id}"))?;
+        let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(notice_id_key())?;
         key.set_value("DisplayName", &DISPLAY_NAME)?;
         let exe = std::env::current_exe()?;
         let icon = exe

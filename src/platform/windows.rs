@@ -2017,7 +2017,11 @@ pub fn uninstall_me(kill_self: bool) -> ResultType<()> {
             }
         }
     }
-    run_cmds(get_uninstall(kill_self, true)?, true, "uninstall")
+    let cmds = get_uninstall(kill_self, true)?;
+    // Adadesk: from here, not from the script: an elevated one may run as another user, and it ends
+    // this process.
+    crate::adadesk::upgrade::forget_notice_id();
+    run_cmds(cmds, true, "uninstall")
 }
 
 fn write_vbs(cmds: String, tip: &str) -> ResultType<PathBuf> {
