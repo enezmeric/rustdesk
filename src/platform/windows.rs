@@ -4263,7 +4263,9 @@ pub fn try_remove_temp_update_files() {
                 // Adadesk: with our own prefixes, RustDesk's files are left alone.
                 if (file_name.starts_with("adadesk-")
                     && (file_name.ends_with(".msi") || file_name.ends_with(".exe")))
-                    || (file_name.starts_with("adadesk_install_") && file_name.ends_with(".bat"))
+                    || ((file_name.starts_with("adadesk_install_")
+                        || file_name.starts_with("adadesk-install-"))
+                        && file_name.ends_with(".bat"))
                 {
                     // Skip files modified within the last hour to avoid deleting files being downloaded
                     if let Ok(metadata) = std::fs::metadata(&path) {
