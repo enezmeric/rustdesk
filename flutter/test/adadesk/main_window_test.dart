@@ -107,7 +107,10 @@ class _Bind implements RustdeskImpl {
         return const {
           'hide-server-settings',
           'hide-websocket-settings',
-          'hide-remote-printer-settings'
+          'hide-remote-printer-settings',
+          'hide-view-camera-menu',
+          'hide-terminal-menu',
+          'hide-tcp-tunneling-menu'
         }.contains(args['key'])
             ? 'Y'
             : '';
@@ -802,13 +805,11 @@ void main() {
     // The other kinds of connection.
     await tester.tap(find.byTooltip('Diğer bağlantı türleri'));
     await _settle(tester);
-    for (final name in [
-      _tr('Transfer file'),
-      _tr('View camera'),
-      _tr('TCP tunneling'),
-      'Onay iste'
-    ]) {
+    for (final name in [_tr('Transfer file'), 'Onay iste']) {
       expect(find.text(name), findsOneWidget, reason: name);
+    }
+    for (final name in [_tr('View camera'), _tr('TCP tunneling')]) {
+      expect(find.text(name), findsNothing, reason: name);
     }
     await _save(tester, boundary, 'gercek-baglan-menusu');
     _bind.calls.clear();

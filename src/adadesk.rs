@@ -153,6 +153,11 @@ pub fn init() {
             (keys::OPTION_HIDE_WEBSOCKET_SETTINGS, "Y"),
             // The about page has its own legal line; the "powered by" link is not used.
             (keys::OPTION_HIDE_POWERED_BY_ME, "Y"),
+            // For people who know what they are for; not for ours. The names are those of
+            // flutter/lib/consts.dart, the last one hides RDP as well.
+            ("hide-view-camera-menu", "Y"),
+            ("hide-terminal-menu", "Y"),
+            ("hide-tcp-tunneling-menu", "Y"),
         ],
     );
 }
