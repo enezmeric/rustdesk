@@ -174,15 +174,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (bind.mainGetOptionSync(key: kOptionApproveMode) == 'click') return null;
     final oneTime = model.verificationMethod != kUsePermanentPassword;
     final password = model.serverPasswd.text;
+    final isOff = password == '-';
     return AdaPasswordRow(
-      password: password,
-      onCopy: oneTime && password.isNotEmpty && password != '-'
+      password: isOff ? AdaStrings.current.passwordOff : password,
+      onCopy: oneTime && password.isNotEmpty && !isOff
           ? () {
               Clipboard.setData(ClipboardData(text: password));
               showToast(translate('Copied'));
             }
           : null,
-      onRefresh: oneTime ? () => bind.mainUpdateTemporaryPassword() : null,
+      onRefresh: oneTime && !isOff
+          ? () => bind.mainUpdateTemporaryPassword()
+          : null,
       onEdit: bind.isDisableSettings()
           ? null
           : () => DesktopSettingPage.switch2page(SettingsTabKey.safety),

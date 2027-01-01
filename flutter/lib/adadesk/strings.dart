@@ -59,6 +59,8 @@ class AdaStrings {
   String get inviteText => _t('Davet metni', 'Invitation');
   String get oneTimePassword =>
       _t('Tek kullanımlık parola', 'One-time password');
+  /// In place of the one-time password.
+  String get passwordOff => _t('Kapalı', 'Off');
   String get refreshPassword => _t('Parolayı yenile', 'New password');
   String get editPassword => _t('Parolayı düzenle', 'Edit password');
   String get more => _t('Diğer', 'More');
@@ -316,7 +318,7 @@ class AdaStrings {
   String get unreachableTitle => _t('Bu bilgisayara bağlantı kapatılsın mı?',
       'Turn off connections to this computer?');
   String get unreachableText => _t(
-      'Siz yeniden açana kadar kimse bu bilgisayara bağlanamaz.',
+      'Sen yeniden açana kadar kimse bu bilgisayara bağlanamaz.',
       'Nobody can connect to this computer until you turn it on again.');
   String get turnOff => _t('Kapat', 'Turn off');
   String get showAdvancedSettings =>

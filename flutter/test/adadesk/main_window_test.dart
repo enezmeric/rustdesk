@@ -536,6 +536,12 @@ void main() {
     _bind.options['stop-service'] = 'Y';
     await _settle(tester);
     expect(find.text('Bağlantıya kapalı'), findsOneWidget);
+    // The one-time password, which cannot be renewed now.
+    await tester
+        .runAsync(() async => gFFI.serverModel.updatePasswordModel());
+    await _settle(tester);
+    expect(find.text('Kapalı'), findsOneWidget);
+    expect(find.byTooltip('Parolayı yenile'), findsNothing);
     expect(find.text('Şu an kimse bu bilgisayara bağlanamaz.'), findsOneWidget);
     expect(find.text(AdaStrings.tr.tellThisNumber), findsNothing);
     await tester.tap(find.text('Aç'));
