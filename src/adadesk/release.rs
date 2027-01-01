@@ -201,6 +201,11 @@ fn is_our_url(url: &Url) -> bool {
         && url.password().is_none()
 }
 
+/// Whether `url` leads to our own site, encrypted.
+pub fn is_our_address(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| is_our_url(&url))
+}
+
 /// Whether both are the same address: an HTTP client that followed a redirect by itself would have
 /// ended at another one.
 pub fn is_same_url(a: &str, b: &Url) -> bool {
@@ -483,6 +488,30 @@ mod tests {
             "durum.json",
         ] {
             assert_eq!(version_in_file_name(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_our_address() {
+        for url in [
+            RELEASE_URL,
+            SETUP_URL,
+            "https://adadesk.kktc.co/akis.json",
+            "https://adadesk.kktc.co/vitrin/r/a.png",
+        ] {
+            assert!(is_our_address(url), "{url}");
+        }
+        for url in [
+            "",
+            "/akis.json",
+            "http://adadesk.kktc.co/akis.json",
+            "https://adadesk.kktc.co:8443/akis.json",
+            "https://adadesk.kktc.co@example.com/akis.json",
+            "https://a@adadesk.kktc.co/akis.json",
+            "https://example.com/akis.json",
+            "file:///C:/a",
+        ] {
+            assert!(!is_our_address(url), "{url}");
         }
     }
 

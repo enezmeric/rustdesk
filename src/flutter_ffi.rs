@@ -2807,6 +2807,12 @@ pub fn main_get_common(key: String) -> String {
             return crate::ipc::adadesk_update(None).unwrap_or_default();
         }
         return String::new();
+    } else if let Some(_request) = key.strip_prefix("adadesk-site:") {
+        // Adadesk: blocks until the site has answered, so only on this asynchronous path.
+        #[cfg(target_os = "windows")]
+        return crate::adadesk::site::answer(_request);
+        #[cfg(not(target_os = "windows"))]
+        return String::new();
     } else if key == "permanent-password-set" {
         return ui_interface::is_permanent_password_set().to_string();
     } else if key == "local-permanent-password-set" {
@@ -2885,6 +2891,11 @@ pub fn main_set_common(_key: String, _value: String) {
         if let Err(err) = crate::ipc::adadesk_update(Some("now".to_owned())) {
             log::error!("Failed to ask for the update: {err}");
         }
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    if _key == "adadesk-site-log" {
+        crate::adadesk::site::note(&_value); // Adadesk
         return;
     }
     #[cfg(target_os = "windows")]

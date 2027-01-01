@@ -1,5 +1,5 @@
 // Gets the feed at start and then as often as the feed itself says, but only
-// while the main window is in sight. Errors stay silent.
+// while the main window is in sight. Errors only go to the log.
 
 import 'dart:async';
 import 'dart:convert';
@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'feed_model.dart';
+import 'site_client.dart';
 import 'user_agent.dart';
 import 'version.dart';
 import 'vitrin_images.dart';
@@ -81,9 +82,15 @@ class AdaFeedController extends ChangeNotifier {
     this.isInSight = _always,
     this.sessionEndOnly = false,
     http.Client Function()? newClient,
+    AdaWindowsRequest? askWindows,
+    void Function(String line)? log,
     Duration Function()? clock,
     math.Random? random,
-  })  : _newClient = newClient ?? http.Client.new,
+  })  : _site = AdaSiteClient(
+            isEnabled: isEnabled,
+            newClient: newClient ?? http.Client.new,
+            askWindows: askWindows,
+            log: log),
         _clock = clock ?? (() => _running.elapsed),
         _random = random ?? math.Random() {
     images.addListener(notifyListeners);
@@ -96,7 +103,7 @@ class AdaFeedController extends ChangeNotifier {
 
   /// Gets only the pictures of the card at the end of a session.
   final bool sessionEndOnly;
-  final http.Client Function() _newClient;
+  final AdaSiteClient _site;
   final Duration Function() _clock;
   final math.Random _random;
 
@@ -117,7 +124,7 @@ class AdaFeedController extends ChangeNotifier {
 
   AdaFeed get feed => _feed;
 
-  late final images = VitrinImages(isEnabled: isEnabled, newClient: _newClient);
+  late final images = VitrinImages(isEnabled: isEnabled, site: _site);
 
   void _setFeed(AdaFeed feed) {
     _feed = feed;
@@ -231,61 +238,53 @@ class AdaFeedController extends ChangeNotifier {
   /// a body, with its version and [adaOsCode] and nothing else.
   Future<void> count(AdaEvent event) async {
     if (!isEnabled()) return;
-    final client = _newClient();
-    try {
-      final uri = Uri.parse('$_countUrl${event.path}');
-      final sent = event == AdaEvent.opened
-          ? client.post(uri,
-              headers: {
-                ...adaRequestHeaders(),
-                'Content-Type': 'application/json'
-              },
-              body: jsonEncode({'v': kAdadeskVersion, 'os': _thisOs()}))
-          : client.post(uri, headers: adaRequestHeaders());
-      await sent.timeout(kAdaFeedTimeout);
-    } catch (_) {
-      // Counting must never disturb the user.
-    } finally {
-      client.close();
-    }
+    final isOpened = event == AdaEvent.opened;
+    await _site.send(
+      'POST',
+      Uri.parse('$_countUrl${event.path}'),
+      headers: {
+        ...adaRequestHeaders(),
+        if (isOpened) 'Content-Type': 'application/json',
+      },
+      body: isOpened ? jsonEncode({'v': kAdadeskVersion, 'os': _thisOs()}) : '',
+      maxBytes: 0,
+      timeout: kAdaFeedTimeout,
+    );
   }
 
   /// Null when there was no complete answer.
   Future<_Answer?> _get() async {
-    final client = _newClient();
-    try {
-      return await _read(client, _tag).timeout(kAdaFeedTimeout);
-    } catch (_) {
-      return null;
-    } finally {
-      // Also cuts off a request that ran into the timeout.
-      client.close();
-    }
-  }
-
-  static Future<_Answer?> _read(http.Client client, String? tag) async {
-    final request = http.Request('GET', Uri.parse(_feedUrl))
-      ..followRedirects = false
-      ..headers.addAll(adaRequestHeaders());
-    if (tag != null) request.headers['If-None-Match'] = tag;
-    final response = await client.send(request);
-    if (response.statusCode == 304 && tag != null) {
+    final uri = Uri.parse(_feedUrl);
+    final tag = _tag;
+    final answer = await _site.send(
+      'GET',
+      uri,
+      headers: {
+        ...adaRequestHeaders(),
+        if (tag != null) 'If-None-Match': tag,
+      },
+      maxBytes: kAdaFeedMaxBytes,
+      timeout: kAdaFeedTimeout,
+    );
+    if (answer == null) return null;
+    if (answer.status == 304 && tag != null) {
       return (feed: null, tag: tag, isGood: true);
     }
-    if (response.statusCode != 200) return null;
-    const nothing = (feed: AdaFeed.empty, tag: null, isGood: false);
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in response.stream) {
-      bytes.add(chunk);
-      if (bytes.length > kAdaFeedMaxBytes) return nothing;
+    if (answer.status != 200) return null;
+    final feed = _parse(answer.body);
+    if (feed == null) {
+      _site.note(uri, 'the answer is not a feed');
+      return (feed: AdaFeed.empty, tag: null, isGood: false);
     }
+    return (feed: feed, tag: answer.tag, isGood: true);
+  }
+
+  static AdaFeed? _parse(Uint8List? body) {
+    if (body == null) return null;
     try {
-      final feed = parseAdaFeed(utf8.decode(bytes.takeBytes()));
-      return feed == null
-          ? nothing
-          : (feed: feed, tag: response.headers['etag'], isGood: true);
+      return parseAdaFeed(utf8.decode(body));
     } on FormatException {
-      return nothing;
+      return null;
     }
   }
 

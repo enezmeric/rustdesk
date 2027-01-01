@@ -8,6 +8,8 @@ use std::collections::HashMap;
 #[cfg(any(windows, test))]
 pub mod release;
 #[cfg(windows)]
+pub mod site;
+#[cfg(windows)]
 pub mod update;
 #[cfg(any(windows, test))]
 pub mod upgrade;

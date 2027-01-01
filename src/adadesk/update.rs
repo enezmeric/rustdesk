@@ -9,7 +9,7 @@ use crate::{
     update_hash::sha256_reader_hex,
 };
 use hbb_common::{
-    bail,
+    anyhow, bail,
     config::Config,
     get_time, log,
     rand::{self, Rng},
@@ -456,8 +456,12 @@ fn prepare() -> Result<Option<Release>, Failure> {
 fn open_url(url: &str) -> Result<Response, Failure> {
     match follow(url, TlsType::Rustls) {
         // An older Windows may know a certificate that Rustls does not accept, and a proxy the
-        // other way round. Neither of the two accepts a wrong certificate.
-        Err(err) if err.offline => follow(url, TlsType::NativeTls),
+        // other way round. A fresh Windows stores the root certificate of our site only when its own
+        // check, which is the second one, needs it. Neither of the two accepts a wrong certificate.
+        Err(err) if err.offline => {
+            log::info!("Adadesk update: {}; trying the TLS of Windows", err.detail);
+            follow(url, TlsType::NativeTls)
+        }
         result => result,
     }
 }
@@ -481,7 +485,8 @@ fn follow(url: &str, tls_type: TlsType) -> Result<Response, Failure> {
             .send()
             .map_err(|err| Failure {
                 offline: err.is_connect() || err.is_timeout(),
-                ..failure(NETWORK, err).passing()
+                // With the causes: the error itself does not say that it was the certificate.
+                ..failure(NETWORK, format!("{:#}", anyhow::Error::from(err))).passing()
             })?;
         // Without a usable proxy setting the client is a default one, which follows by itself.
         if !release::is_same_url(&url, response.url()) {

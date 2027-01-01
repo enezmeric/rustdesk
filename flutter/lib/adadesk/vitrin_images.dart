@@ -1,5 +1,5 @@
-// Gets the pictures of the vitrin and keeps them in memory. Errors stay silent:
-// whoever draws takes the fallback while there is no picture.
+// Gets the pictures of the vitrin and keeps them in memory. Errors only go to
+// the log: whoever draws takes the fallback while there is no picture.
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -8,6 +8,7 @@ import 'dart:ui' show Size;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'site_client.dart';
 import 'user_agent.dart';
 import 'vitrin_model.dart';
 import 'widgets/still_image.dart';
@@ -16,10 +17,16 @@ const Duration kVitrinImageTimeout = Duration(seconds: 10);
 
 class VitrinImages extends ChangeNotifier {
   /// [isEnabled] is asked before every request, as for the feed.
-  VitrinImages({required this.isEnabled, required this.newClient});
+  VitrinImages({
+    required this.isEnabled,
+    http.Client Function()? newClient,
+    AdaSiteClient? site,
+  }) : _site = site ??
+            AdaSiteClient(
+                isEnabled: isEnabled, newClient: newClient ?? http.Client.new);
 
   final bool Function() isEnabled;
-  final http.Client Function() newClient;
+  final AdaSiteClient _site;
 
   final _images = <String, AdaStillImage>{};
   final _sizes = <String, Size>{};
@@ -74,29 +81,15 @@ class VitrinImages extends ChangeNotifier {
   }
 
   Future<Uint8List?> _get(String path) async {
-    final client = newClient();
-    try {
-      return await _read(client, path).timeout(kVitrinImageTimeout);
-    } catch (_) {
-      return null;
-    } finally {
-      client.close();
-    }
-  }
-
-  static Future<Uint8List?> _read(http.Client client, String path) async {
-    final request = http.Request('GET', Uri.parse('$kVitrinImageOrigin$path'))
-      ..followRedirects = false
-      ..headers.addAll(adaRequestHeaders());
-    final response = await client.send(request);
-    if (response.statusCode != 200) return null;
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in response.stream) {
-      bytes.add(chunk);
-      if (bytes.length > kVitrinImageMaxBytes) return null;
-    }
-    final result = bytes.takeBytes();
-    return adaImageType(result) == null ? null : result;
+    final answer = await _site.send(
+      'GET',
+      Uri.parse('$kVitrinImageOrigin$path'),
+      headers: adaRequestHeaders(),
+      maxBytes: kVitrinImageMaxBytes,
+      timeout: kVitrinImageTimeout,
+    );
+    final body = answer?.status == 200 ? answer!.body : null;
+    return body == null || adaImageType(body) == null ? null : body;
   }
 
   @override
