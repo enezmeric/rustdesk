@@ -1402,7 +1402,9 @@ void main() {
       expect(
           find.text('AdaDesk kurulumu', skipOffstage: false), findsOneWidget);
       expect(find.byTooltip(kAdaLicenseUrl), findsOneWidget);
+      expect(find.byTooltip(kAdaTermsUrl), findsOneWidget);
       expect(find.byTooltip(kAdaPrivacyUrl), findsOneWidget);
+      expect(find.text(AdaStrings.tr.setupAgreement), findsOneWidget);
       expect(find.text(_tr('Accept and Install')), findsOneWidget);
       await _close(tester);
     }

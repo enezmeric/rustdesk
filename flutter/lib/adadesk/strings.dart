@@ -201,6 +201,11 @@ class AdaStrings {
   String get licenseText =>
       _t('Lisans sözleşmesi (AGPL-3.0)', 'License agreement (AGPL-3.0)');
 
+  /// In the setup window. The privacy notice is only linked, not accepted.
+  String get setupAgreement => _t(
+      "Kurarak lisans sözleşmesini ve Kullanım Şartları'nı kabul etmiş olursun.",
+      'By installing, you accept the license agreement and the Terms of Use.');
+
   /// Around the drawn name: "KKTC.co'nun bir ürünüdür".
   String get kktcProductBefore => _t('', 'A product of ');
   String get kktcProductAfter => _t("'nun bir ürünüdür", '');

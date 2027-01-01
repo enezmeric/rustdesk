@@ -4,8 +4,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
+import 'package:flutter_hbb/adadesk/links.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
+import 'package:flutter_hbb/adadesk/widgets/about.dart';
 import 'package:flutter_hbb/adadesk/vitrin_images.dart';
 import 'package:flutter_hbb/adadesk/widgets/connect_card.dart';
 import 'package:flutter_hbb/adadesk/widgets/sea_panel.dart';
@@ -82,6 +84,34 @@ void main() {
           width: 260));
       expect(tester.takeException(), isNull);
       expect(find.text(text), findsOneWidget);
+    }
+  });
+
+  testWidgets('about: a fixed year, the legal pages in the language shown',
+      (tester) async {
+    for (final (strings, terms, privacy) in const [
+      (
+        AdaStrings.tr,
+        'https://adadesk.kktc.co/kullanim-sartlari',
+        'https://adadesk.kktc.co/gizlilik'
+      ),
+      (
+        AdaStrings.en,
+        'https://adadesk.kktc.co/terms',
+        'https://adadesk.kktc.co/privacy'
+      ),
+    ]) {
+      AdaStrings.current = strings;
+      expect(isAdaUrlAllowed(terms), isTrue);
+      expect(isAdaUrlAllowed(privacy), isTrue);
+      final opened = <String>[];
+      await tester.pumpWidget(
+          _app(AdaAbout(key: ValueKey(terms), onOpen: opened.add)));
+      await tester.tap(find.text(strings.terms));
+      await tester.tap(find.text(strings.privacy));
+      expect(opened, [terms, privacy]);
+      expect(find.textContaining('Copyright © 2026 Purslane'), findsOneWidget);
+      await tester.pumpAndSettle();
     }
   });
 

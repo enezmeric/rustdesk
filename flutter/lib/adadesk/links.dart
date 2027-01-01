@@ -3,17 +3,29 @@
 import 'package:url_launcher/url_launcher.dart';
 
 import 'feed_model.dart';
+import 'strings.dart';
 
 const String kAdaTermsUrl = 'https://adadesk.kktc.co/kullanim-sartlari';
 const String kAdaPrivacyUrl = 'https://adadesk.kktc.co/gizlilik';
+const String kAdaTermsUrlEn = 'https://adadesk.kktc.co/terms';
+const String kAdaPrivacyUrlEn = 'https://adadesk.kktc.co/privacy';
 const String kAdaLicenseUrl = 'https://adadesk.kktc.co/lisans';
 
 const Set<String> _fixedUrls = {
   kAdaHomeUrl,
   kAdaTermsUrl,
   kAdaPrivacyUrl,
+  kAdaTermsUrlEn,
+  kAdaPrivacyUrlEn,
   kAdaLicenseUrl,
 };
+
+/// The legal pages in the language of the texts of the app, which is English for
+/// every language but Turkish.
+String get adaTermsUrl =>
+    AdaStrings.current.isTurkish ? kAdaTermsUrl : kAdaTermsUrlEn;
+String get adaPrivacyUrl =>
+    AdaStrings.current.isTurkish ? kAdaPrivacyUrl : kAdaPrivacyUrlEn;
 
 /// A fixed address of the app, or one under the feed's own prefix.
 bool isAdaUrlAllowed(String url) =>

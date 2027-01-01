@@ -10,6 +10,9 @@ import 'buttons.dart';
 import 'kktc_wordmark.dart';
 import 'pressable.dart';
 
+/// As on the site: it does not move on with the clock of the computer.
+const int kAdaCopyrightYear = 2026;
+
 /// The "About" page of the settings. The copyright of the core, the licence,
 /// "no warranty" and the link to the licence page have to stay here (AGPL-3.0).
 class AdaAbout extends StatelessWidget {
@@ -70,8 +73,8 @@ class AdaAbout extends StatelessWidget {
           spacing: 18,
           runSpacing: 6,
           children: [
-            AdaTextLink(label: s.terms, onTap: () => onOpen(kAdaTermsUrl)),
-            AdaTextLink(label: s.privacy, onTap: () => onOpen(kAdaPrivacyUrl)),
+            AdaTextLink(label: s.terms, onTap: () => onOpen(adaTermsUrl)),
+            AdaTextLink(label: s.privacy, onTap: () => onOpen(adaPrivacyUrl)),
           ],
         ),
         const SizedBox(height: 18),
@@ -82,7 +85,7 @@ class AdaAbout extends StatelessWidget {
           children: [
             SelectionArea(
               child: Text(
-                  'Copyright © ${DateTime.now().year} Purslane Tech Pte. Ltd. '
+                  'Copyright © $kAdaCopyrightYear Purslane Tech Pte. Ltd. '
                   '${s.licenseNote}${license.isEmpty ? '' : '\n$license'}',
                   style: adaText(12, 500, c.text3, height: 1.45)),
             ),

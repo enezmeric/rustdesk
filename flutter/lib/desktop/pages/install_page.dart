@@ -227,49 +227,37 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                       key: kOptionHideRemotePrinterSetting) !=
                   'Y')
                 Option(printer, label: 'Install {$appName} Printer'),
-              Container(
-                  padding: EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AdaColors.of(context).card,
-                    borderRadius: BorderRadius.circular(AdaRadius.control),
-                    border: Border.all(color: AdaColors.of(context).line),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.info_outline_rounded, size: 32)
-                          .marginOnly(right: 16),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(translate('agreement_tip'))
-                              .marginOnly(bottom: em),
-                          // Adadesk: the licence named above, and the privacy page.
-                          Row(children: [
-                            for (final (label, url) in [
-                              (AdaStrings.current.licenseText, kAdaLicenseUrl),
-                              (AdaStrings.current.privacy, kAdaPrivacyUrl),
-                            ])
-                              InkWell(
-                                hoverColor: Colors.transparent,
-                                onTap: () => openAdaUrl(url),
-                                child: Tooltip(
-                                  message: url,
-                                  child: Row(children: [
-                                    Icon(Icons.launch_outlined, size: 16)
-                                        .marginOnly(right: 5),
-                                    Text(
-                                      label,
-                                      style: const TextStyle(
-                                          decoration: TextDecoration.underline),
-                                    )
-                                  ]),
-                                ),
-                              ).marginOnly(right: 20),
+              // Adadesk: one line and the links, no box around them.
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(AdaStrings.current.setupAgreement)
+                      .marginOnly(bottom: em),
+                  Wrap(spacing: 20, runSpacing: 6, children: [
+                    for (final (label, url) in [
+                      (AdaStrings.current.licenseText, kAdaLicenseUrl),
+                      (AdaStrings.current.terms, adaTermsUrl),
+                      (AdaStrings.current.privacy, adaPrivacyUrl),
+                    ])
+                      InkWell(
+                        hoverColor: Colors.transparent,
+                        onTap: () => openAdaUrl(url),
+                        child: Tooltip(
+                          message: url,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.launch_outlined, size: 16)
+                                .marginOnly(right: 5),
+                            Text(
+                              label,
+                              style: const TextStyle(
+                                  decoration: TextDecoration.underline),
+                            )
                           ]),
-                        ],
-                      )
-                    ],
-                  )).marginSymmetric(vertical: 2 * em),
+                        ),
+                      ),
+                  ]),
+                ],
+              ).marginSymmetric(vertical: 2 * em),
               Row(
                 children: [
                   Expanded(
