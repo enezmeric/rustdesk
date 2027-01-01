@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/cm_window.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
-import 'package:flutter_hbb/desktop/widgets/windows_cm_window_position.dart';
 import 'package:flutter_hbb/mobile/pages/home_page.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -328,11 +327,7 @@ class ChatModel with ChangeNotifier {
       await windowManager.show();
       // Adadesk: as high as its content.
       final size = AdaCmWindow.instance.closedSize;
-      if (isWindows) {
-        await setWindowsCmWindowBounds(size);
-      } else {
-        await windowManager.setSizeAlignment(size, Alignment.topRight);
-      }
+      await AdaCmWindow.instance.place(size);
       AdaCmWindow.instance
         ..wasSetTo(size)
         ..apply();
@@ -347,11 +342,7 @@ class ChatModel with ChangeNotifier {
       requestChatInputFocus();
       await windowManager.show();
       final size = AdaCmWindow.instance.openSize; // Adadesk
-      if (isWindows) {
-        await setWindowsCmWindowBounds(size);
-      } else {
-        await windowManager.setSizeAlignment(size, Alignment.topRight);
-      }
+      await AdaCmWindow.instance.place(size);
       _isShowCMSidePage = !_isShowCMSidePage;
       AdaCmWindow.instance
         ..wasSetTo(size)

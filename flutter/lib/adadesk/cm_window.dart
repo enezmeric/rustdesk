@@ -12,6 +12,7 @@ import 'package:window_size/window_size.dart' as window_size;
 
 import '../common.dart';
 import '../consts.dart';
+import '../desktop/widgets/windows_cm_window_position.dart';
 
 class AdaCmWindow {
   AdaCmWindow._();
@@ -30,6 +31,9 @@ class AdaCmWindow {
   bool _ready = false;
   bool _applying = false;
 
+  /// Whether the user has dragged the window; it lives as long as its connections.
+  bool _moved = false;
+
   double get _height =>
       _heights[_selected] ?? kConnectionManagerWindowSizeClosedChat.height;
 
@@ -38,6 +42,14 @@ class AdaCmWindow {
       Size(kConnectionManagerWindowSizeClosedChat.width, _height);
   Size get openSize => Size(kConnectionManagerWindowSizeOpenChat.width,
       math.max(_height, kConnectionManagerWindowSizeOpenChat.height));
+
+  /// Only Windows tells a move by the user from one by the program.
+  void wasMoved() => _moved = isWindows;
+
+  /// Gives the window [size], in its corner unless it was moved.
+  Future<void> place(Size size) => isWindows
+      ? setWindowsCmWindowBounds(size, moved: _moved)
+      : windowManager.setSizeAlignment(size, Alignment.topRight);
 
   /// The window has its first [size], from now on it follows its content.
   void start(Size size) {
@@ -62,7 +74,6 @@ class AdaCmWindow {
   /// To be called when the window was given [size] in another way.
   void wasSetTo(Size size) => _applied = size;
 
-  /// Only the size changes, so a window that was moved stays where it is.
   Future<void> apply() async {
     if (!_ready || _applying) return;
     _applying = true;
@@ -76,7 +87,11 @@ class AdaCmWindow {
             size.height.clamp(_lowest, math.max(_lowest, highest)).toDouble());
         if (fitting == _applied) return;
         _applied = fitting;
-        await windowManager.setSize(fitting);
+        if (isWindows) {
+          await place(fitting);
+        } else {
+          await windowManager.setSize(fitting);
+        }
       }
     } catch (e) {
       debugPrint('Failed to fit the connection window: $e');

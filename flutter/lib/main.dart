@@ -327,8 +327,7 @@ showCmWindow({bool isStartup = false}) async {
       windowManager.setOpacity(1)
     ]);
     // ensure initial window size to be changed
-    await windowManager.setSizeAlignment(
-        kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+    await AdaCmWindow.instance.place(kConnectionManagerWindowSizeClosedChat);
     // Adadesk: from now on as high as its content.
     AdaCmWindow.instance.start(kConnectionManagerWindowSizeClosedChat);
     _isCmReadyToShow = true;
@@ -338,7 +337,7 @@ showCmWindow({bool isStartup = false}) async {
       await windowManager.focus();
       await windowManager.minimize(); //needed
       final size = AdaCmWindow.instance.closedSize;
-      await windowManager.setSizeAlignment(size, Alignment.topRight);
+      await AdaCmWindow.instance.place(size);
       AdaCmWindow.instance.start(size);
       windowOnTop(null);
     }

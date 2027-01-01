@@ -100,6 +100,13 @@ class _DesktopServerPageState extends State<DesktopServerPage>
     super.onWindowRestore();
   }
 
+  // Adadesk: it stays where the user has put it.
+  @override
+  void onWindowMoved() {
+    AdaCmWindow.instance.wasMoved();
+    super.onWindowMoved();
+  }
+
   @override
   void onWindowClose() {
     AdaCmSessionEnd.instance.stop(); // Adadesk
