@@ -35,7 +35,7 @@ pub(in crate::platform::windows) fn path() -> ResultType<PathBuf> {
     let temporary = windows.join("Temp");
     let parent = temporary_parent(&temporary)?;
     Ok(parent.join(format!(
-        "rustdesk-install-{}",
+        "adadesk-install-{}", // Adadesk: Windows shows the path when it asks for permission
         uuid::Uuid::new_v4().simple()
     )))
 }
