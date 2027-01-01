@@ -1619,6 +1619,31 @@ void main() {
     }
   });
 
+  testWidgets('permissions that do not fit can be scrolled to',
+      (tester) async {
+    desktopType = DesktopType.cm;
+    addTearDown(() => desktopType = null);
+    final boundary = await _pump(tester, const Size(300, 490), Brightness.light,
+        home: const DesktopServerPage());
+    final bar = find.byWidgetPredicate(
+        (w) => w is Scrollbar && w.thumbVisibility == true);
+    await _connection(tester, 61);
+    await _fit(tester);
+    await tester.tap(find.text('İzinleri değiştir'));
+    await _settle(tester);
+    // The window stays as low as it was: a small screen.
+    expect(bar, findsOneWidget);
+    await _save(tester, boundary, 'gercek-istek-izinler-alcak');
+    final last = find.byType(AdaSwitchRow).last;
+    expect(last.hitTestable(), findsNothing);
+    await tester.drag(find.text(AdaStrings.tr.requestScreen).hitTestable(),
+        const Offset(0, -600));
+    await _settle(tester);
+    expect(last.hitTestable(), findsOneWidget);
+    await _disconnected(tester, 61);
+    await _close(tester);
+  });
+
   testWidgets('files of a session stay behind, and end with it',
       (tester) async {
     desktopType = DesktopType.cm;

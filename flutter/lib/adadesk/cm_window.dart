@@ -6,7 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
@@ -116,7 +116,7 @@ class AdaCmWindow {
 
 /// Shows [child] from the top and tells [AdaCmWindow] how high the window has to
 /// be for it. Scrolls where the window cannot become that high.
-class AdaCmFit extends StatelessWidget {
+class AdaCmFit extends StatefulWidget {
   const AdaCmFit({Key? key, required this.connection, required this.child})
       : super(key: key);
 
@@ -124,15 +124,38 @@ class AdaCmFit extends StatelessWidget {
   final Widget child;
 
   @override
+  State<AdaCmFit> createState() => _AdaCmFitState();
+}
+
+class _AdaCmFitState extends State<AdaCmFit> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final window = MediaQuery.sizeOf(context).height;
     return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        child: _Measure(
-          // The title bar and the borders around this place.
-          onHeight: (height) => AdaCmWindow.instance
-              ._measured(connection, height + window - constraints.maxHeight),
-          child: child,
+      // The bar is there whenever something is out of sight, not only while
+      // scrolling: nothing else says that the list goes on.
+      builder: (context, constraints) => Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: SingleChildScrollView(
+            controller: _scroll,
+            child: _Measure(
+              // The title bar and the borders around this place.
+              onHeight: (height) => AdaCmWindow.instance._measured(
+                  widget.connection, height + window - constraints.maxHeight),
+              child: widget.child,
+            ),
+          ),
         ),
       ),
     );
