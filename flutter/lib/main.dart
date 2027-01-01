@@ -7,6 +7,7 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/app_state.dart';
+import 'package:flutter_hbb/adadesk/cm_window.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/updater.dart';
 import 'package:flutter_hbb/common/widgets/overlay.dart';
@@ -328,14 +329,17 @@ showCmWindow({bool isStartup = false}) async {
     // ensure initial window size to be changed
     await windowManager.setSizeAlignment(
         kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+    // Adadesk: from now on as high as its content.
+    AdaCmWindow.instance.start(kConnectionManagerWindowSizeClosedChat);
     _isCmReadyToShow = true;
   } else if (_isCmReadyToShow) {
     if (await windowManager.getOpacity() != 1) {
       await windowManager.setOpacity(1);
       await windowManager.focus();
       await windowManager.minimize(); //needed
-      await windowManager.setSizeAlignment(
-          kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+      final size = AdaCmWindow.instance.closedSize;
+      await windowManager.setSizeAlignment(size, Alignment.topRight);
+      AdaCmWindow.instance.start(size);
       windowOnTop(null);
     }
   }

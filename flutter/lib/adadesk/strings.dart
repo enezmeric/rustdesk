@@ -1,6 +1,8 @@
 // Texts that RustDesk's own language files do not have. Turkish and English;
 // every other language falls back to English.
 
+import 'package:flutter/widgets.dart' show StringCharacters;
+
 /// The name as people see it. The same as `DISPLAY_NAME` in src/adadesk.rs. For
 /// files, folders, the service and the like the name stays "Adadesk", which is
 /// what `bind.mainGetAppNameSync()` returns.
@@ -273,4 +275,58 @@ class AdaStrings {
   // Connection request
   String get accept => _t('Kabul et', 'Accept');
   String get reject => _t('Reddet', 'Reject');
+
+  /// [name] comes from the other side, so it is cut and [number] always
+  /// follows it.
+  String requestTitle(String name, String number) {
+    final who = shortName(name);
+    // The number stays on one line.
+    final id = number.replaceAll(' ', '\u00a0');
+    final from = who.isEmpty ? id : '$who ($id)';
+    return _t('$from bu bilgisayara bağlanmak istiyor',
+        '$from wants to connect to this computer');
+  }
+
+  /// What the other side can do once it is accepted.
+  String get requestScreen => _t(
+      'Kabul edersen ekranını görecek, fareni ve klavyeni kullanabilecek.',
+      'If you accept, they will see your screen and can use your mouse and keyboard.');
+  String get requestScreenOnly => _t(
+      'Kabul edersen yalnız ekranını görecek; fareni ve klavyeni kullanamayacak.',
+      'If you accept, they will only see your screen; they cannot use your mouse and keyboard.');
+  String get requestFiles => _t(
+      'Kabul edersen bu bilgisayardaki dosyalara erişebilecek.',
+      'If you accept, they can access the files on this computer.');
+  String get requestCamera => _t(
+      'Kabul edersen bu bilgisayarın kamerasını görecek.',
+      'If you accept, they will see the camera of this computer.');
+  String get requestTerminal => _t(
+      'Kabul edersen bu bilgisayarda komut çalıştırabilecek.',
+      'If you accept, they can run commands on this computer.');
+  String get requestTunnel => _t(
+      'Kabul edersen bu bilgisayar üzerinden ağdaki başka bir adrese bağlanabilecek.',
+      'If you accept, they can reach another address on the network through this computer.');
+  String get changePermissions =>
+      _t('İzinleri değiştir', 'Change permissions');
+
+  String connectedTitle(String name, String number) {
+    final who = shortName(name);
+    return _t('${who.isEmpty ? number : who} bağlı',
+        '${who.isEmpty ? number : who} is connected');
+  }
+
+  /// A name of the other side on one line: without line breaks, characters
+  /// that cannot be seen or that turn the direction of the text, and the end
+  /// of a very long one.
+  static String shortName(String name) {
+    final clean = name
+        .replaceAll(
+            RegExp('[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e'
+                '\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]'),
+            ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final letters = clean.characters;
+    return letters.length <= 28 ? clean : '${letters.take(27)}…';
+  }
 }

@@ -5,6 +5,7 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:draggable_float_widget/draggable_float_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/adadesk/cm_window.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/desktop/widgets/windows_cm_window_position.dart';
@@ -16,7 +17,6 @@ import 'package:uuid/uuid.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../consts.dart';
 import '../common.dart';
 import '../common/widgets/overlay.dart';
 import '../desktop/pages/server_page.dart' show checkClickTime;
@@ -326,12 +326,16 @@ class ChatModel with ChangeNotifier {
       _isShowCMSidePage = !_isShowCMSidePage;
       notifyListeners();
       await windowManager.show();
+      // Adadesk: as high as its content.
+      final size = AdaCmWindow.instance.closedSize;
       if (isWindows) {
-        await setWindowsCmWindowBounds(kConnectionManagerWindowSizeClosedChat);
+        await setWindowsCmWindowBounds(size);
       } else {
-        await windowManager.setSizeAlignment(
-            kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+        await windowManager.setSizeAlignment(size, Alignment.topRight);
       }
+      AdaCmWindow.instance
+        ..wasSetTo(size)
+        ..apply();
     } else {
       final currentSelectedTab =
           gFFI.serverModel.tabController.state.value.selectedTabInfo;
@@ -342,13 +346,16 @@ class ChatModel with ChangeNotifier {
       }
       requestChatInputFocus();
       await windowManager.show();
+      final size = AdaCmWindow.instance.openSize; // Adadesk
       if (isWindows) {
-        await setWindowsCmWindowBounds(kConnectionManagerWindowSizeOpenChat);
+        await setWindowsCmWindowBounds(size);
       } else {
-        await windowManager.setSizeAlignment(
-            kConnectionManagerWindowSizeOpenChat, Alignment.topRight);
+        await windowManager.setSizeAlignment(size, Alignment.topRight);
       }
       _isShowCMSidePage = !_isShowCMSidePage;
+      AdaCmWindow.instance
+        ..wasSetTo(size)
+        ..apply();
       notifyListeners();
     }
     _togglingCMSidePage = false;

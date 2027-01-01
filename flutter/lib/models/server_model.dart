@@ -20,6 +20,7 @@ import '../utils/android_documents.dart';
 import 'model.dart';
 import '../adadesk/links.dart';
 import '../adadesk/session_end.dart';
+import '../adadesk/strings.dart';
 
 const kLoginDialogTag = "LOGIN";
 
@@ -585,7 +586,7 @@ class ServerModel with ChangeNotifier {
   void _addTab(Client client) {
     tabController.add(TabInfo(
         key: client.id.toString(),
-        label: client.name,
+        label: AdaStrings.shortName(client.name), // Adadesk: as in the page
         closable: false,
         onTap: () {},
         page: desktop.buildConnectionCard(client)));

@@ -43,6 +43,7 @@ Vitrin _parse(Map<String, Object?> vitrin) =>
     parseAdaFeed(jsonEncode({'s': 2, 'vitrin': vitrin}))!.vitrin!;
 
 void _nothing() {}
+void _ignore(bool _) {}
 void _open(String url) {}
 
 Future<void> _loadFonts() async {
@@ -337,34 +338,25 @@ Widget _request(BuildContext context) {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const AdaRequestHeader(
+            title:
+                'İpek Şahinoğlu (905 117 264) bu bilgisayara bağlanmak istiyor',
             name: 'İpek Şahinoğlu',
-            number: '905 117 264',
-            status: Text('Bağlanmak istiyor')),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: c.cardDecoration(AdaRadius.card),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('İzinler', style: adaText(14, 800, c.text)),
-              const SizedBox(height: 10),
-              Wrap(spacing: 10, runSpacing: 10, children: [
-                for (final icon in const [
-                  Icons.keyboard_rounded,
-                  Icons.assignment_rounded,
-                  Icons.volume_up_rounded,
-                  Icons.upload_file_rounded,
-                  Icons.restart_alt_rounded,
-                  Icons.videocam_rounded,
-                ])
-                  AdaIconBox(icon: icon, size: 48),
-              ]),
-            ],
-          ),
-        ),
-        const Spacer(),
+            number: '905 117 264'),
+        const SizedBox(height: 10),
+        Text(AdaStrings.tr.requestScreen, style: adaText(13.5, 600, c.text)),
+        const SizedBox(height: 10),
         const AdaRequestButtons(onReject: _nothing, onAccept: _nothing),
+        const SizedBox(height: 10),
+        const AdaFold(
+            label: 'İzinleri değiştir',
+            isOpen: true,
+            onTap: _nothing,
+            children: [
+              AdaSwitchRow(
+                  label: 'Klavye ve fare', value: true, onChanged: _ignore),
+              AdaSwitchRow(label: 'Pano', value: false, onChanged: _ignore),
+              AdaSwitchRow(label: 'Ses', value: true, onChanged: null),
+            ]),
       ],
     ),
   );

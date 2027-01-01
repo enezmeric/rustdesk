@@ -4,7 +4,9 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/adadesk/cm_window.dart';
 import 'package:flutter_hbb/adadesk/session_end.dart';
+import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
 import 'package:flutter_hbb/adadesk/widgets/buttons.dart';
 import 'package:flutter_hbb/adadesk/widgets/connection_request.dart';
@@ -91,6 +93,13 @@ class _DesktopServerPageState extends State<DesktopServerPage>
     );
   }
 
+  // Adadesk: a minimized window is not resized.
+  @override
+  void onWindowRestore() {
+    AdaCmWindow.instance.apply();
+    super.onWindowRestore();
+  }
+
   @override
   void onWindowClose() {
     AdaCmSessionEnd.instance.stop(); // Adadesk
@@ -172,6 +181,7 @@ class ConnectionManagerState extends State<ConnectionManager>
         final client =
             gFFI.serverModel.clients.firstWhereOrNull((e) => e.id == client_id);
         if (client != null) {
+          AdaCmWindow.instance.select(client.id); // Adadesk
           gFFI.chatModel.changeCurrentKey(MessageKey(client.peerId, client.id));
           if (client.unreadChatMessageCount.value > 0) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -221,6 +231,8 @@ class ConnectionManagerState extends State<ConnectionManager>
         debugPrint("CM hidden timer has been canceled");
       }
     }
+
+    if (serverModel.clients.isEmpty) AdaCmWindow.instance.select(null);
 
     return serverModel.clients.isEmpty
         ? Column(
@@ -399,29 +411,65 @@ class ConnectionManagerState extends State<ConnectionManager>
   }
 }
 
-Widget buildConnectionCard(Client client) {
-  return Consumer<ServerModel>(
-    builder: (context, value, child) => Column(
-      mainAxisAlignment: MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      key: ValueKey(client.id),
-      children: [
-        _CmHeader(client: client),
-        client.type_() == ClientType.file ||
-                client.type_() == ClientType.portForward ||
-                client.type_() == ClientType.terminal ||
-                client.disconnected
-            ? Offstage()
-            : _PrivilegeBoard(client: client),
-        Expanded(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: _CmControlPanel(client: client),
-          ),
-        )
-      ],
-    ).paddingSymmetric(vertical: 4.0, horizontal: 8.0),
-  );
+// Adadesk: from the top down what happens, the buttons and, folded, the
+// permissions; the window is as high as that.
+Widget buildConnectionCard(Client client) =>
+    _ConnectionCard(key: ValueKey(client.id), client: client);
+
+class _ConnectionCard extends StatefulWidget {
+  final Client client;
+
+  const _ConnectionCard({Key? key, required this.client}) : super(key: key);
+
+  @override
+  State<_ConnectionCard> createState() => _ConnectionCardState();
+}
+
+class _ConnectionCardState extends State<_ConnectionCard> {
+  Client get client => widget.client;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = client.type_();
+    final hasPermissions = !client.disconnected &&
+        (type == ClientType.remote || type == ClientType.camera);
+    return Consumer<ServerModel>(
+      builder: (context, value, child) => AdaCmFit(
+        connection: client.id,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CmHeader(client: client),
+            if (!client.authorized)
+              Text(
+                _requestText(client),
+                style: adaText(13.5, 600, AdaColors.of(context).text),
+              ).marginOnly(left: 7, right: 7, top: 4, bottom: 8),
+            _CmControlPanel(client: client),
+            if (hasPermissions)
+              // The sentence above names what is switched here.
+              _PrivilegeBoard(client: client, onChanged: () {
+                if (mounted) setState(() {});
+              }),
+          ],
+        ).paddingSymmetric(vertical: 4.0, horizontal: 8.0),
+      ),
+    );
+  }
+}
+
+/// What accepting means; nothing more than the permissions allow.
+String _requestText(Client client) {
+  final s = AdaStrings.current;
+  return switch (client.type_()) {
+    ClientType.remote =>
+      client.keyboard ? s.requestScreen : s.requestScreenOnly,
+    ClientType.file => s.requestFiles,
+    ClientType.camera => s.requestCamera,
+    ClientType.terminal => s.requestTerminal,
+    ClientType.portForward => s.requestTunnel,
+  };
 }
 
 class _AppIcon extends StatelessWidget {
@@ -504,50 +552,34 @@ class _CmHeaderState extends State<_CmHeader>
         '${translate('TCP tunneling')}: ${client.portForward}',
       ClientType.remote => null,
     };
-    final canOpenSidePage = client.authorized &&
-        (client.type_() == ClientType.remote ||
-            client.type_() == ClientType.file ||
-            client.type_() == ClientType.camera);
+    final s = AdaStrings.current;
+    final number = formatID(client.peerId);
     return AdaRequestHeader(
+      title: !client.authorized
+          ? s.requestTitle(client.name, number)
+          : client.disconnected
+              ? '${AdaStrings.shortName(client.name)}: '
+                  '${translate("Disconnected")}'
+              : s.connectedTitle(client.name, number),
       name: client.name,
-      number: formatID(client.peerId),
+      number: number,
       avatar: (initial) =>
           buildAvatarWidget(avatar: client.avatar, size: 44, fallback: initial),
-      status: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (kind != null) Text(kind),
-          if (!client.authorized)
-            Text(translate('Request access to your device'))
-          else
-            Obx(
-              () => Text(
-                '${translate(client.disconnected ? "Disconnected" : "Connected")}'
-                '  ${formatDurationToTime(Duration(seconds: _time.value))}',
-                style: adaText(12.5, 600, Colors.white, tabular: true),
-              ),
-            ),
-        ],
-      ),
-      trailing: !canOpenSidePage
+      status: !client.authorized && kind == null
           ? null
-          : IconButton(
-              onPressed: () => checkClickTime(client.id, () {
-                if (client.type_() == ClientType.file) {
-                  gFFI.chatModel.toggleCMFilePage();
-                } else {
-                  gFFI.chatModel
-                      .toggleCMChatPage(MessageKey(client.peerId, client.id));
-                }
-              }),
-              tooltip: translate(
-                  client.type_() == ClientType.file ? 'Transfer file' : 'Chat'),
-              icon: SvgPicture.asset(client.type_() == ClientType.file
-                  ? 'assets/file_transfer.svg'
-                  : 'assets/chat2.svg'),
-              splashRadius: kDesktopIconButtonSplashRadius,
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (kind != null) Text(kind),
+                if (client.authorized)
+                  Wrap(spacing: 12, children: [
+                    Text(number),
+                    Obx(() => Text(formatDurationToTime(
+                        Duration(seconds: _time.value)))),
+                  ]),
+              ],
             ),
-    ).marginOnly(left: 5, right: 5, top: 10, bottom: 8);
+    ).marginOnly(left: 5, right: 5, top: 8, bottom: 6);
   }
 
   @override
@@ -556,239 +588,84 @@ class _CmHeaderState extends State<_CmHeader>
 
 class _PrivilegeBoard extends StatefulWidget {
   final Client client;
+  final VoidCallback onChanged;
 
-  const _PrivilegeBoard({Key? key, required this.client}) : super(key: key);
+  const _PrivilegeBoard(
+      {Key? key, required this.client, required this.onChanged})
+      : super(key: key);
 
   @override
   State<StatefulWidget> createState() => _PrivilegeBoardState();
 }
 
+// Adadesk: a named switch for each permission, folded until it is asked for.
 class _PrivilegeBoardState extends State<_PrivilegeBoard> {
   late final client = widget.client;
-  Widget buildPermissionIcon(bool enabled, IconData iconData,
-      Function(bool)? onTap, String tooltipText,
+  bool _isOpen = false;
+
+  Widget buildPermission(
+      String label, String name, bool enabled, void Function(bool) set,
       {required bool canModify}) {
-    final c = AdaColors.of(context); // Adadesk
-    return Tooltip(
-      message: "$tooltipText: ${enabled ? "ON" : "OFF"}",
-      waitDuration: Duration.zero,
-      child: Container(
-        decoration: BoxDecoration(
-          color: enabled ? c.primary.withOpacity(canModify ? 1 : 0.6) : c.field,
-          borderRadius: BorderRadius.circular(AdaRadius.small),
-        ),
-        padding: EdgeInsets.all(8.0),
-        child: InkWell(
-          onTap: canModify
-              ? () =>
-                  checkClickTime(widget.client.id, () => onTap?.call(!enabled))
-              : null,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              Expanded(
-                child: Icon(
-                  iconData,
-                  color: enabled ? c.onPrimary : c.text3,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return AdaSwitchRow(
+      label: translate(label),
+      value: enabled,
+      onChanged: canModify
+          ? (enabled) => checkClickTime(client.id, () {
+                bind.cmSwitchPermission(
+                    connId: client.id, name: name, enabled: enabled);
+                set(enabled);
+                widget.onChanged();
+              })
+          : null,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final crossAxisCount = 4;
-    final spacing = 10.0;
-    final canModifyPermission =
+    final canModify =
         bind.mainGetBuildinOption(key: kOptionEnablePermChangeInAcceptWindow) !=
             'N';
-    return Container(
-      width: double.infinity,
-      height: 160.0,
-      margin: EdgeInsets.all(5.0),
-      padding: EdgeInsets.all(5.0),
-      decoration: AdaColors.of(context).cardDecoration(AdaRadius.card),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            translate("Permissions"),
-            style: adaText(14, 800, AdaColors.of(context).text),
-            textAlign: TextAlign.center,
-          ).marginOnly(left: 4.0, top: 2.0, bottom: 8.0),
-          Expanded(
-            child: GridView.count(
-              crossAxisCount: crossAxisCount,
-              padding: EdgeInsets.symmetric(horizontal: spacing),
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-              children: client.type_() == ClientType.camera
-                  ? [
-                      buildPermissionIcon(
-                        client.audio,
-                        Icons.volume_up_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "audio",
-                              enabled: enabled);
-                          setState(() {
-                            client.audio = enabled;
-                          });
-                        },
-                        translate('Enable audio'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.recording,
-                        Icons.videocam_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "recording",
-                              enabled: enabled);
-                          setState(() {
-                            client.recording = enabled;
-                          });
-                        },
-                        translate('Enable recording session'),
-                        canModify: canModifyPermission,
-                      ),
-                    ]
-                  : [
-                      buildPermissionIcon(
-                        client.keyboard,
-                        Icons.keyboard,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "keyboard",
-                              enabled: enabled);
-                          setState(() {
-                            client.keyboard = enabled;
-                          });
-                        },
-                        translate('Enable keyboard/mouse'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.clipboard,
-                        Icons.assignment_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "clipboard",
-                              enabled: enabled);
-                          setState(() {
-                            client.clipboard = enabled;
-                          });
-                        },
-                        translate('Enable clipboard'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.audio,
-                        Icons.volume_up_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "audio",
-                              enabled: enabled);
-                          setState(() {
-                            client.audio = enabled;
-                          });
-                        },
-                        translate('Enable audio'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.file,
-                        Icons.upload_file_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "file",
-                              enabled: enabled);
-                          setState(() {
-                            client.file = enabled;
-                          });
-                        },
-                        translate('Enable file copy and paste'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.restart,
-                        Icons.restart_alt_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "restart",
-                              enabled: enabled);
-                          setState(() {
-                            client.restart = enabled;
-                          });
-                        },
-                        translate('Enable remote restart'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.recording,
-                        Icons.videocam_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "recording",
-                              enabled: enabled);
-                          setState(() {
-                            client.recording = enabled;
-                          });
-                        },
-                        translate('Enable recording session'),
-                        canModify: canModifyPermission,
-                      ),
-                      // only windows support block input
-                      if (isWindows)
-                        buildPermissionIcon(
-                          client.blockInput,
-                          Icons.block,
-                          (enabled) {
-                            bind.cmSwitchPermission(
-                                connId: client.id,
-                                name: "block_input",
-                                enabled: enabled);
-                            setState(() {
-                              client.blockInput = enabled;
-                            });
-                          },
-                          translate('Enable blocking user input'),
-                          canModify: canModifyPermission,
-                        ),
-                      if (bind.mainSupportedPrivacyModeImpls() != '[]')
-                        buildPermissionIcon(
-                          client.privacyMode,
-                          Icons.visibility_off,
-                          (enabled) {
-                            bind.cmSwitchPermission(
-                                connId: client.id,
-                                name: "privacy_mode",
-                                enabled: enabled);
-                            setState(() {
-                              client.privacyMode = enabled;
-                            });
-                          },
-                          translate('Enable privacy mode'),
-                          canModify: canModifyPermission,
-                        )
-                    ],
-            ),
-          ),
+    final isCamera = client.type_() == ClientType.camera;
+    return AdaFold(
+      label: client.authorized || !canModify
+          ? translate('Permissions')
+          : AdaStrings.current.changePermissions,
+      isOpen: _isOpen,
+      onTap: () => setState(() => _isOpen = !_isOpen),
+      children: [
+        if (!isCamera) ...[
+          buildPermission('Enable keyboard/mouse', 'keyboard', client.keyboard,
+              (v) => client.keyboard = v,
+              canModify: canModify),
+          buildPermission('Enable clipboard', 'clipboard', client.clipboard,
+              (v) => client.clipboard = v,
+              canModify: canModify),
         ],
-      ),
-    );
+        buildPermission(
+            'Enable audio', 'audio', client.audio, (v) => client.audio = v,
+            canModify: canModify),
+        if (!isCamera) ...[
+          buildPermission('Enable file copy and paste', 'file', client.file,
+              (v) => client.file = v,
+              canModify: canModify),
+          buildPermission('Enable remote restart', 'restart', client.restart,
+              (v) => client.restart = v,
+              canModify: canModify),
+        ],
+        buildPermission('Enable recording session', 'recording',
+            client.recording, (v) => client.recording = v,
+            canModify: canModify),
+        // only windows support block input
+        if (!isCamera && isWindows)
+          buildPermission('Enable blocking user input', 'block_input',
+              client.blockInput, (v) => client.blockInput = v,
+              canModify: canModify),
+        if (!isCamera && bind.mainSupportedPrivacyModeImpls() != '[]')
+          buildPermission('Enable privacy mode', 'privacy_mode',
+              client.privacyMode, (v) => client.privacyMode = v,
+              canModify: canModify),
+      ],
+    ).marginOnly(left: 5, right: 5, bottom: 8);
   }
 }
 
@@ -814,8 +691,12 @@ class _CmControlPanel extends StatelessWidget {
     final showElevation = canElevate &&
         model.showElevation &&
         client.type_() == ClientType.remote;
+    // Adadesk: was an icon in the header.
+    final canOpenSidePage = client.type_() == ClientType.remote ||
+        client.type_() == ClientType.file ||
+        client.type_() == ClientType.camera;
     return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Offstage(
           offstage: !client.inVoiceCall,
@@ -937,12 +818,20 @@ class _CmControlPanel extends StatelessWidget {
         ),
         Row(
           children: [
+            if (canOpenSidePage)
+              Expanded(
+                child: buildButton(context,
+                    kind: AdaButtonKind.secondary,
+                    onClick: handleSidePage,
+                    text: client.type_() == ClientType.file
+                        ? 'Transfer file'
+                        : 'Chat'),
+              ),
             Expanded(
               child: buildButton(context,
                   kind: AdaButtonKind.dangerFilled,
                   onClick: handleDisconnect,
-                  text: 'Disconnect',
-                  icon: Icons.link_off_rounded),
+                  text: 'Disconnect'),
             ),
           ],
         )
@@ -1054,6 +943,14 @@ class _CmControlPanel extends StatelessWidget {
   void handleAccept(BuildContext context) {
     final model = Provider.of<ServerModel>(context, listen: false);
     model.sendLoginResponse(client, true);
+  }
+
+  void handleSidePage() {
+    if (client.type_() == ClientType.file) {
+      gFFI.chatModel.toggleCMFilePage();
+    } else {
+      gFFI.chatModel.toggleCMChatPage(MessageKey(client.peerId, client.id));
+    }
   }
 
   void handleElevate(BuildContext context) {

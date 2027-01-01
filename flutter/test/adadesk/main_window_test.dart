@@ -16,6 +16,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
 import 'package:flutter_hbb/adadesk/app_state.dart';
+import 'package:flutter_hbb/adadesk/cm_window.dart';
 import 'package:flutter_hbb/adadesk/feed_client.dart';
 import 'package:flutter_hbb/adadesk/links.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
@@ -205,6 +206,9 @@ String _tr(String key) => _Bind._texts[key]!;
 final _previewDir = Platform.environment['ADADESK_PREVIEW_DIR'];
 
 final _windowCalls = <String>[];
+
+/// What the window was last resized to.
+Size? _windowSize;
 final _requests = <String>[];
 bool _windowVisible = true;
 bool _windowMinimized = false;
@@ -240,6 +244,9 @@ Future<void> _connection(WidgetTester tester, int id,
     {bool authorized = false,
     bool fromSwitch = false,
     bool file = false,
+    bool keyboard = true,
+    bool terminal = false,
+    String portForward = '',
     String name = 'İpek Şahin',
     String avatar = ''}) async {
   gFFI.serverModel.addConnection({
@@ -248,11 +255,12 @@ Future<void> _connection(WidgetTester tester, int id,
       'authorized': authorized,
       'is_file_transfer': file,
       'is_view_camera': false,
-      'port_forward': '',
+      'is_terminal': terminal,
+      'port_forward': portForward,
       'name': name,
       'avatar': avatar,
       'peer_id': '148302577',
-      'keyboard': true,
+      'keyboard': keyboard,
       'clipboard': true,
       'audio': true,
       'file': false,
@@ -314,6 +322,17 @@ Future<void> _settle(WidgetTester tester) async {
         .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
     await tester.pump(const Duration(milliseconds: 500));
   }
+}
+
+/// Gives the connection window the size that it has asked for, and then it must
+/// not ask for another one.
+Future<void> _fit(WidgetTester tester) async {
+  final size = _windowSize!;
+  tester.view.physicalSize =
+      Size(tester.view.physicalSize.width, size.height * 2);
+  await _settle(tester);
+  expect(_windowSize, size);
+  expect(tester.takeException(), isNull);
 }
 
 Future<void> _save(WidgetTester tester, GlobalKey boundary, String name) async {
@@ -408,6 +427,10 @@ void main() {
           .setMockMethodCallHandler(MethodChannel(name), (call) async {
         if (name != 'window_manager') return null;
         _windowCalls.add(call.method);
+        if (call.method == 'setBounds' && call.arguments['width'] != null) {
+          _windowSize =
+              Size(call.arguments['width'], call.arguments['height']);
+        }
         return switch (call.method) {
           'isVisible' => _windowVisible,
           'isMinimized' => _windowMinimized,
@@ -425,6 +448,7 @@ void main() {
       return 1;
     });
     _windowCalls.clear();
+    AdaCmWindow.instance.start(kConnectionManagerWindowSizeClosedChat);
     _requests.clear();
     _windowVisible = true;
     _windowMinimized = false;
@@ -1131,17 +1155,43 @@ void main() {
       // The request: refused, nothing of KKTC.co.
       await _connection(tester, 1);
       expect(tester.takeException(), isNull);
-      expect(find.text('148 302 577'), findsOneWidget);
+      expect(
+          find.text(
+              'İpek Şahin (148\u00a0302\u00a0577) '
+              'bu bilgisayara bağlanmak istiyor'),
+          findsOneWidget);
+      expect(find.text(AdaStrings.tr.requestScreen), findsOneWidget);
       expect(find.text('İ'), findsOneWidget);
       expect(
           find.descendant(
               of: find.byType(AdaRequestHeader),
               matching: find.byTooltip('İpek Şahin')),
           findsOneWidget);
-      expect(find.text(_tr('Request access to your device')), findsOneWidget);
       expect(_kind(tester, 'Kabul et'), AdaButtonKind.primary);
       expect(_kind(tester, 'Reddet'), AdaButtonKind.danger);
+      await _fit(tester);
       await _save(tester, boundary, 'gercek-istek-$name');
+      // The permissions are there, with their names, once asked for.
+      expect(find.byType(AdaSwitchRow), findsNothing);
+      final low = _windowSize!.height;
+      final accept = tester.getRect(find.text('Kabul et'));
+      await tester.tap(find.text('İzinleri değiştir'));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(_windowSize!.height, greaterThan(low + 200));
+      expect(tester.getRect(find.text('Kabul et')), accept);
+      await _fit(tester);
+      await _save(tester, boundary, 'gercek-istek-izinler-$name');
+      // The sentence follows the switch.
+      _bind.calls.clear();
+      await tester.tap(find.text(_tr('Enable keyboard/mouse')));
+      await _settle(tester);
+      expect(_bind.calls, ['cmSwitchPermission 1 keyboard false']);
+      expect(find.text(AdaStrings.tr.requestScreen), findsNothing);
+      expect(find.text(AdaStrings.tr.requestScreenOnly), findsOneWidget);
+      await tester.tap(find.text('İzinleri değiştir'));
+      await _settle(tester);
+      expect(_windowSize!.height, closeTo(low, 20));
       _bind.calls.clear();
       await tester.tap(find.text('Reddet'));
       await _settle(tester);
@@ -1160,16 +1210,37 @@ void main() {
       await _settle(tester);
       expect(_bind.calls, ['cmLoginRes 2 true']);
       expect(_windowCalls, contains('minimize'));
+      expect(_windowSize!.width, 300);
+      expect(_windowSize!.height, lessThan(230));
       expect(_requests, ['GET /akis.json']);
       expect(find.byType(AdaSessionEnd), findsNothing);
-      await tester.tap(find.byIcon(Icons.keyboard));
-      await _settle(tester);
-      expect(_bind.calls.last, 'cmSwitchPermission 2 keyboard false');
+      expect(find.text('İpek Şahin bağlı'), findsOneWidget);
+      expect(find.text('Sohbet'), findsOneWidget);
+      expect(_kind(tester, _tr('Disconnect')), AdaButtonKind.dangerFilled);
+      await _fit(tester);
       await _save(tester, boundary, 'gercek-bagli-$name');
+      await tester.tap(find.text('İzinler'));
+      await _settle(tester);
+      await _fit(tester);
+      for (final (key, permission) in const [
+        ('Enable keyboard/mouse', 'keyboard'),
+        ('Enable clipboard', 'clipboard'),
+        ('Enable audio', 'audio'),
+      ]) {
+        await tester.tap(find.text(_tr(key)));
+        await _settle(tester);
+        expect(_bind.calls.last, 'cmSwitchPermission 2 $permission false');
+      }
+      await tester.tap(find.text(_tr('Enable file copy and paste')));
+      await _settle(tester);
+      expect(_bind.calls.last, 'cmSwitchPermission 2 file true');
+      await _fit(tester);
+      await _save(tester, boundary, 'gercek-bagli-izinler-$name');
 
       // A second one; the first ends without a card.
       await _connection(tester, 3, authorized: true, file: true, name: 'Ofis');
       expect(tester.takeException(), isNull);
+      await _fit(tester);
       await _save(tester, boundary, 'gercek-bagli-dosya-$name');
       await _disconnected(tester, 2);
       expect(find.byType(AdaSessionEnd), findsNothing);
@@ -1233,6 +1304,7 @@ void main() {
     await _settle(tester);
     expect(find.text('Kabul et'), findsOneWidget);
     expect(_kind(tester, _tr('Accept and Elevate')), AdaButtonKind.secondary);
+    await _fit(tester);
     await _save(tester, boundary, 'gercek-istek-yetki');
     // Its tooltip stays clear of the buttons below it.
     final hint = find.text(_tr('accept_and_elevate_btn_tooltip'));
@@ -1262,7 +1334,7 @@ void main() {
     expect(_kind(tester, _tr('Elevate')), AdaButtonKind.secondary);
     expect(tester.getTopLeft(end).dy,
         greaterThanOrEqualTo(tester.getBottomLeft(elevate).dy));
-    expect(tester.getSize(end).width, greaterThan(270));
+    expect(tester.getSize(end).width, greaterThan(120));
     expect(
         tester
             .widgetList<AdaButton>(find.byType(AdaButton).hitTestable())
@@ -1270,9 +1342,64 @@ void main() {
                 b.kind == AdaButtonKind.dangerFilled ||
                 b.kind == AdaButtonKind.primary),
         hasLength(1));
+    await _fit(tester);
     await _save(tester, boundary, 'gercek-bagli-dolu');
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 800)));
+    _bind.calls.clear();
+    await tester.tap(find.text(_tr('Disconnect')));
+    await _settle(tester);
+    expect(_bind.calls, ['cmCloseConnection 9']);
     client.disconnected = true;
     await _disconnected(tester, 9);
+    await _close(tester);
+  });
+
+  testWidgets('connection window says what is asked for', (tester) async {
+    desktopType = DesktopType.cm;
+    addTearDown(() => desktopType = null);
+    // As wide as Windows leaves it.
+    final boundary = await _pump(tester, const Size(284, 481), Brightness.light,
+        home: const DesktopServerPage());
+    const s = AdaStrings.tr;
+    Future<void> check(int id, String text, {bool permissions = true}) async {
+      expect(tester.takeException(), isNull);
+      expect(find.text(text), findsOneWidget);
+      expect(find.text(s.changePermissions),
+          permissions ? findsOneWidget : findsNothing);
+      await _fit(tester);
+      await _save(tester, boundary, 'gercek-istek-tur-$id');
+      await _disconnected(tester, id);
+    }
+
+    await _connection(tester, 31, keyboard: false);
+    await check(31, s.requestScreenOnly);
+    await _connection(tester, 32, file: true);
+    expect(find.text(_tr('Transfer file')), findsOneWidget);
+    await check(32, s.requestFiles, permissions: false);
+    await _connection(tester, 33, terminal: true);
+    await check(33, s.requestTerminal, permissions: false);
+    await _connection(tester, 34, portForward: 'localhost:22');
+    expect(find.textContaining('localhost:22'), findsOneWidget);
+    await check(34, s.requestTunnel, permissions: false);
+    // A name cannot push the number away.
+    await _connection(tester, 35, name: 'Destek \n\u202e' * 20);
+    expect(find.textContaining('(148\u00a0302\u00a0577) bu bilgisayara'), findsOneWidget);
+    await check(35, s.requestScreen);
+
+    // Where the permissions are fixed, the switches do nothing.
+    _bind.builtin[kOptionEnablePermChangeInAcceptWindow] = 'N';
+    addTearDown(
+        () => _bind.builtin.remove(kOptionEnablePermChangeInAcceptWindow));
+    await _connection(tester, 36);
+    await tester.tap(find.text('İzinler'));
+    await _settle(tester);
+    await _fit(tester);
+    _bind.calls.clear();
+    await tester.tap(find.text(_tr('Enable audio')));
+    await _settle(tester);
+    expect(_bind.calls, isEmpty);
+    await _disconnected(tester, 36);
     await _close(tester);
   });
 
