@@ -1533,7 +1533,7 @@ void main() {
         await _settle(tester);
         expect(_bind.calls.last, 'cmSwitchPermission 2 $permission false');
       }
-      await tester.tap(find.text(_tr('Enable file copy and paste')));
+      await tester.tap(find.text(_tr('Enable file transfer')));
       await _settle(tester);
       expect(_bind.calls.last, 'cmSwitchPermission 2 file true');
       await _fit(tester);
@@ -1730,13 +1730,13 @@ void main() {
     await _connection(tester, 37,
         keyboard: false, clipboard: false, audio: false, filePaste: true);
     expect(find.textContaining('yalnız'), findsNothing);
-    expect(find.text('Açık izinler: ${_tr('Enable file copy and paste')}'),
+    expect(find.text('Açık izinler: ${_tr('Enable file transfer')}'),
         findsOneWidget);
     await check(37, s.requestScreenNoInput);
     // And once connected.
     await _connection(tester, 38, authorized: true, filePaste: true);
     final summary = find.text('Açık izinler: Klavye ve fare, Pano, Ses, '
-        'Dosya kopyala-yapıştır');
+        'Dosya aktarımı');
     expect(summary, findsOneWidget);
     await _fit(tester);
     await tester.tap(find.text('İzinler'));
@@ -1748,7 +1748,7 @@ void main() {
     await _settle(tester);
     expect(summary, findsNothing);
     expect(
-        find.text('Açık izinler: Klavye ve fare, Ses, Dosya kopyala-yapıştır'),
+        find.text('Açık izinler: Klavye ve fare, Ses, Dosya aktarımı'),
         findsOneWidget);
     await _disconnected(tester, 38);
     await _connection(tester, 32, file: true);

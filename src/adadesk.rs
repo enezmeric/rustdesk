@@ -5,6 +5,7 @@ use base::config::keys;
 use hbb_common::{config, log};
 use std::collections::HashMap;
 
+pub mod files;
 #[cfg(any(windows, test))]
 pub mod record;
 #[cfg(any(windows, test))]

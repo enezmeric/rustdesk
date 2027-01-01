@@ -271,4 +271,50 @@ mod tests {
         PeerConfig::remove(&id);
         assert_eq!(saved, config.password);
     }
+
+    /// Adadesk: files from an accepted session carry its id, but only when nobody else can read it.
+    #[tokio::test]
+    async fn files_of_an_accepted_session_carry_its_id() {
+        let mut screen = client::LoginConfigHandler::default();
+        screen.session_id = 42;
+        assert!(screen.password.is_empty());
+        let token = screen.get_conn_token();
+        assert!(token.is_some());
+        for (is_secured, is_shared) in [(true, true), (false, false)] {
+            let session = Session::<FlutterHandler>::default();
+            session.lc.write().unwrap().initialize(
+                format!("shared-session-test-{}", uuid::Uuid::new_v4()),
+                ConnType::FILE_TRANSFER,
+                None,
+                false,
+                None,
+                None,
+                token.clone(),
+                "",
+            );
+            let (mut stream, mut peer) = connection().await;
+            if is_secured {
+                let key = hbb_common::sodiumoxide::crypto::secretbox::gen_key();
+                stream.set_key(key.clone());
+                peer.set_key(key);
+            }
+            assert!(
+                client::handle_hash(
+                    session.lc.clone(),
+                    "",
+                    Hash::default(),
+                    &session,
+                    &mut Default::default(),
+                    &mut stream,
+                )
+                .await
+            );
+            let bytes = peer.next_timeout(3000).await.unwrap().unwrap();
+            let message = Message::parse_from_bytes(&bytes).unwrap();
+            let login = message.login_request();
+            assert!(login.has_file_transfer() && login.password.is_empty());
+            assert_ne!(login.session_id, 0);
+            assert_eq!(login.session_id == 42, is_shared);
+        }
+    }
 }

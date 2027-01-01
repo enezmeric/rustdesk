@@ -2856,6 +2856,8 @@ pub struct LoginConfigHandler {
     pub version: i64,
     features: Option<Features>,
     pub session_id: u64, // used for local <-> server communication
+    /// Adadesk: `session_id` is that of the session this connection was opened from.
+    is_session_shared: bool,
     pub supported_encoding: SupportedEncoding,
     restarting_remote_device: bool,
     // Start time of the restart grace window. On Windows the peer may briefly
@@ -2969,8 +2971,10 @@ impl LoginConfigHandler {
             .map(|x| serde_json::from_str::<ConnToken>(&x).ok())
             .flatten();
         let mut sid = 0;
+        self.is_session_shared = false;
         if let Some(token) = conn_token {
             sid = token.session_id;
+            self.is_session_shared = sid != 0;
             self.password = token.password; // use as last password
             self.password_source = token.password_source;
         }
@@ -3920,6 +3924,16 @@ impl LoginConfigHandler {
         msg_out
     }
 
+    /// Adadesk: the id of a session lets files in without a question, so nobody on the way may read
+    /// it. A computer reached by its address is never encrypted and does not let them in either.
+    fn keep_session_secret(&mut self, is_secured: bool) {
+        if self.is_session_shared && !is_secured && !crate::common::is_direct_ip_access(&self.id) {
+            log::warn!("Not encrypted, the id of the session is not sent");
+            self.session_id = rand::random::<u64>().max(1);
+            self.is_session_shared = false;
+        }
+    }
+
     pub fn restart_remote_device(&self) -> Message {
         let mut misc = Misc::new();
         misc.set_restart_remote_device(true);
@@ -3952,10 +3966,10 @@ impl LoginConfigHandler {
             .unwrap_or(false)
     }
 
+    /// For another connection to the same computer. Adadesk: also without a password, when the other
+    /// side has accepted; the id of the session tells it that it need not ask again, see
+    /// `crate::adadesk::files`.
     pub fn get_conn_token(&self) -> Option<String> {
-        if self.password.is_empty() {
-            return None;
-        }
         serde_json::to_string(&ConnToken {
             password: self.password.clone(),
             password_source: self.password_source.clone(),
@@ -4657,7 +4671,11 @@ pub async fn handle_hash(
     trust: &mut crate::trusted_devices::client::Session,
     peer: &mut Stream,
 ) -> bool {
-    lc.write().unwrap().hash = hash.clone();
+    {
+        let mut lc = lc.write().unwrap();
+        lc.hash = hash.clone();
+        lc.keep_session_secret(peer.is_secured());
+    }
     // Take care of password application order
 
     // switch_uuid

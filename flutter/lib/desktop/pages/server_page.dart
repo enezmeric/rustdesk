@@ -503,7 +503,9 @@ List<_Permission> _permissionsOf(Client client) {
     permission(
         'Enable audio', 'audio', client.audio, (v) => client.audio = v),
     if (!isCamera) ...[
-      permission('Enable file copy and paste', 'file', client.file,
+      // Adadesk: it covers "Send file" of the same session as well, which is
+      // not asked about again (src/adadesk/files.rs).
+      permission('Enable file transfer', 'file', client.file,
           (v) => client.file = v),
       permission('Enable remote restart', 'restart', client.restart,
           (v) => client.restart = v),

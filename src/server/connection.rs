@@ -924,6 +924,7 @@ impl Connection<'_> {
                                 }
                             } else if &name == "file" {
                                 conn.file = enabled;
+                                conn.update_lends_files();
                                 conn.send_permission(Permission::File, enabled).await;
                                 #[cfg(feature = "unix-file-copy-paste")]
                                 if !enabled {
@@ -2039,6 +2040,11 @@ impl Connection<'_> {
             self.session_key(),
             self.tx_from_authed.clone(),
             self.lr.clone(),
+            crate::adadesk::files::lends(
+                auth_conn_type == AuthConnType::Remote,
+                self.stream.is_secured(),
+                self.file,
+            ),
         ));
         self.session_last_recv_time = SESSIONS
             .lock()
@@ -2831,6 +2837,30 @@ impl Connection<'_> {
         false
     }
 
+    /// Adadesk: whether nobody has to be asked, see `crate::adadesk::files`. Not `SESSIONS`, which
+    /// remembers what has ended.
+    fn is_part_of_live_session(&self) -> bool {
+        use crate::adadesk::files::{is_part_of, Live, Request};
+        let request = Request {
+            peer: (&self.lr.my_id, &self.lr.my_name),
+            session_id: self.lr.session_id,
+            is_for_files: self.file_transfer.is_some(),
+            is_secured: self.stream.is_secured(),
+            is_allowed: Self::permission(
+                keys::OPTION_ENABLE_FILE_TRANSFER,
+                &self.control_permissions,
+            ),
+        };
+        let conns = AUTHED_CONNS.lock().unwrap();
+        let live = conns.iter().map(|c| Live {
+            peer: (&c.session_key.peer_id, &c.session_key.name),
+            session_id: c.session_key.session_id,
+            is_screen: c.conn_type == AuthConnType::Remote,
+            lends_files: c.lends_files,
+        });
+        is_part_of(&request, live)
+    }
+
     fn is_recent_session(&mut self, tfa: bool) -> bool {
         SESSIONS
             .lock()
@@ -3208,7 +3238,18 @@ impl Connection<'_> {
                 crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
                     && is_logon();
 
-            if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
+            if self.is_part_of_live_session() {
+                // Adadesk: the same as a click on "Accept", which has been made for the screen.
+                log::info!("#{} Files for a live session", self.inner.id());
+                self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::Click);
+                self.trusted_device = None;
+                self.require_2fa.take();
+                if !self.send_logon_response_and_keep_alive().await {
+                    return false;
+                }
+                self.try_start_cm(lr.my_id, lr.my_name, self.authorized);
+            } else if (password::approve_mode() == ApproveMode::Click
+                && !allow_logon_screen_password)
                 || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
             {
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -5571,6 +5612,7 @@ impl Connection<'_> {
             return;
         }
         self.closed = true;
+        raii::AuthedConnID::set_lends_files(self.inner.id(), false);
         #[cfg(windows)]
         self.privacy_preparation.take();
         // If voice A,B -> C, and A,B has voice call
@@ -5611,6 +5653,8 @@ impl Connection<'_> {
 
     // The `reason` should be consistent with `check_if_retry` if not empty
     async fn send_close_reason_no_retry(&mut self, reason: &str) {
+        // Adadesk: before the other side is waited for, which may take its time.
+        raii::AuthedConnID::set_lends_files(self.inner.id(), false);
         let mut misc = Misc::new();
         if reason.is_empty() {
             misc.set_close_reason("Closed manually by the peer".to_string());
@@ -6079,6 +6123,17 @@ impl Connection<'_> {
             name: self.lr.my_name.clone(),
             session_id: self.lr.session_id,
         }
+    }
+
+    fn update_lends_files(&self) {
+        raii::AuthedConnID::set_lends_files(
+            self.inner.id(),
+            crate::adadesk::files::lends(
+                self.is_authed_remote_conn(),
+                self.stream.is_secured(),
+                self.file,
+            ),
+        );
     }
 
     fn is_authed_remote_conn(&self) -> bool {
@@ -7158,6 +7213,8 @@ pub struct AuthedConn {
     pub session_key: SessionKey,
     pub sender: mpsc::UnboundedSender<Data>,
     pub printer: bool,
+    /// Adadesk: see `crate::adadesk::files`.
+    pub lends_files: bool,
 }
 
 mod raii {
@@ -7206,6 +7263,7 @@ mod raii {
             session_key: SessionKey,
             sender: mpsc::UnboundedSender<Data>,
             lr: LoginRequest,
+            lends_files: bool,
         ) -> Self {
             let printer = conn_type == crate::server::AuthConnType::Remote
                 && crate::is_support_remote_print(&lr.version)
@@ -7216,6 +7274,7 @@ mod raii {
                 session_key,
                 sender,
                 printer,
+                lends_files,
             });
             Self::check_wake_lock();
             use std::sync::Once;
@@ -7339,6 +7398,15 @@ mod raii {
 
         pub fn conn_type(&self) -> AuthConnType {
             self.1
+        }
+
+        /// Nothing for a connection that is not authorized.
+        pub fn set_lends_files(conn_id: i32, lends_files: bool) {
+            for conn in AUTHED_CONNS.lock().unwrap().iter_mut() {
+                if conn.conn_id == conn_id {
+                    conn.lends_files = lends_files;
+                }
+            }
         }
     }
 
@@ -8267,6 +8335,7 @@ mod test {
             session_key,
             sender: mpsc::unbounded_channel().0,
             printer: false,
+            lends_files: false,
         };
         let mine = key(7, "peer");
         let remote = AuthConnType::Remote;
