@@ -3,7 +3,7 @@
 //! process of the user is used here but "now"; the version file, its signature and the setup file
 //! are fetched and checked by this process itself.
 
-use super::release::{self, Release, FOLDER, PARTIAL_FILE};
+use super::release::{self, Release, FOLDER};
 use crate::{
     platform::{get_current_process_session_id, is_cur_exe_the_installed, is_root},
     update_hash::sha256_reader_hex,
@@ -697,9 +697,10 @@ fn report_failed_setup() {
 }
 
 fn last_outcome() -> Option<(bool, Attempt)> {
-    let folder = std::env::current_exe().ok()?.parent()?.join(FOLDER);
+    let program = std::env::current_exe().ok()?.parent()?.to_owned();
+    let folder = program.join(FOLDER);
     let attempt = last_attempt(&folder)?;
-    let is_partial = folder.join(PARTIAL_FILE).exists();
+    let is_partial = super::replace::is_unfinished(&program);
     let now = get_time() / 1000;
     let last = Some(attempt.version_and_time());
     let is_installed = release::outcome(last, super::version(), now, is_partial)?;
