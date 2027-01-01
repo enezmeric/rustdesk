@@ -185,6 +185,17 @@ fn insert(settings: &std::sync::RwLock<HashMap<String, String>>, values: &[(&str
 
 #[cfg(test)]
 mod tests {
+    /// In the main window `std::process::exit` can hang, see `platform::windows::end_this_process`.
+    #[test]
+    fn test_main_window_ends() {
+        let windows = include_str!("platform/windows.rs").replace("\r\n", "\n");
+        for name in ["uninstall_service(show_new_window", "install_service("] {
+            let (_, rest) = windows.split_once(&format!("\npub fn {name}")).unwrap();
+            let body = rest.split_once("\n}\n").unwrap().0;
+            assert!(body.ends_with("    end_this_process(0);"), "{name}");
+        }
+    }
+
     use super::*;
 
     #[test]

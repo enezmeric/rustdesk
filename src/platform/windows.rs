@@ -46,7 +46,8 @@ use winapi::{
         minwinbase::STILL_ACTIVE,
         processthreadsapi::{
             GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, OpenProcess,
-            OpenProcessToken, ProcessIdToSessionId, PROCESS_INFORMATION, STARTUPINFOW,
+            OpenProcessToken, ProcessIdToSessionId, TerminateProcess, PROCESS_INFORMATION,
+            STARTUPINFOW,
         },
         securitybaseapi::{
             AllocateAndInitializeSid, DuplicateToken, EqualSid, FreeSid, GetTokenInformation,
@@ -3468,6 +3469,18 @@ pub fn try_lock_tray_single_instance() -> bool {
     }
 }
 
+/// Adadesk: for a process with windows, instead of `std::process::exit`. That one first ends all other
+/// threads and then lets every dll clean up; desktop_multi_window destroys the session windows there,
+/// also those that are only hidden, and Flutter waits forever for its threads that are gone. Such a
+/// process keeps the files of the program locked, and taskkill does not find it.
+pub fn end_this_process(exit_code: u32) -> ! {
+    log::logger().flush();
+    unsafe {
+        TerminateProcess(GetCurrentProcess(), exit_code);
+    }
+    std::process::abort();
+}
+
 /// Returns `true` on failure or cancellation so the caller keeps running.
 /// Successful removal exits this process instead of returning.
 pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
@@ -3517,7 +3530,7 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
         return true;
     }
     run_after_run_cmds(!show_new_window);
-    std::process::exit(0);
+    end_this_process(0);
 }
 
 fn get_install_service_commands(path: &str, exe: &str) -> ResultType<InstallCommands> {
@@ -3581,7 +3594,7 @@ pub fn install_service() -> bool {
         return true;
     }
     run_after_run_cmds(false);
-    std::process::exit(0);
+    end_this_process(0);
 }
 
 /// Calculate the total size of a directory in KB

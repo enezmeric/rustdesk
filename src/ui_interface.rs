@@ -100,6 +100,14 @@ pub fn get_id() -> String {
 #[inline]
 pub fn goto_install() {
     allow_err!(crate::run_me(vec!["--install"]));
+    end_ui();
+}
+
+/// Adadesk: on Windows the usual way out hangs if there has been a session window.
+fn end_ui() -> ! {
+    #[cfg(windows)]
+    crate::platform::end_this_process(0);
+    #[cfg(not(windows))]
     std::process::exit(0);
 }
 
@@ -131,7 +139,7 @@ pub fn update_me(_path: String) {
 #[inline]
 pub fn run_without_install() {
     crate::run_me(vec!["--noinstall"]).ok();
-    std::process::exit(0);
+    end_ui();
 }
 
 #[inline]
