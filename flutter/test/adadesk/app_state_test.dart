@@ -122,6 +122,7 @@ void main() {
     expect(of(SvcStatus.connecting), AdaStatus.connecting);
     expect(of(SvcStatus.notReady), AdaStatus.connecting);
     expect(of(SvcStatus.notReady, lasting: true), AdaStatus.offline);
+    expect(of(SvcStatus.connecting, lasting: true), AdaStatus.offline);
     expect(of(SvcStatus.notReady, known: false), AdaStatus.connecting);
     expect(of(SvcStatus.ready, stopped: true), AdaStatus.serviceStopped);
   });

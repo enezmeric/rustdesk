@@ -29,8 +29,9 @@ const String _kVitrinClosedOption = 'vitrin-kapali';
 
 // ---- Connection status
 
-/// How long "not ready" has to last before the panel says "no connection". The
-/// core also reports it at the start and while it is connecting anew.
+/// How long there has to be no answer before the panel says "no connection". The
+/// core has none at the start and while it is connecting anew; without a network
+/// it only goes on waiting.
 const Duration kAdaOfflineAfter = Duration(seconds: 10);
 
 /// Reads the connection status for the sea panel, as OnlineStatusWidget of
@@ -53,7 +54,7 @@ class AdaStatusWatcher {
   /// False until the first answer; until then the panel says "connecting".
   final _known = false.obs;
 
-  /// Start of the present "not ready", and whether it has lasted.
+  /// Since when there is no answer, and whether that has lasted.
   Duration? _notReadySince;
   final _lasting = false.obs;
 
@@ -85,7 +86,7 @@ class AdaStatusWatcher {
         1 => SvcStatus.ready,
         _ => SvcStatus.notReady,
       };
-      if (stateGlobal.svcStatus.value == SvcStatus.notReady) {
+      if (stateGlobal.svcStatus.value != SvcStatus.ready) {
         final since = _notReadySince ??= _clock();
         _lasting.value = _clock() - since >= kAdaOfflineAfter;
       } else {
@@ -103,7 +104,7 @@ class AdaStatusWatcher {
   }
 }
 
-/// [lasting] is whether "not ready" has gone on for [kAdaOfflineAfter].
+/// [lasting] is whether there has been no answer for [kAdaOfflineAfter].
 AdaStatus adaStatusOf(
     {required bool serviceStopped,
     required bool known,
@@ -111,11 +112,8 @@ AdaStatus adaStatusOf(
     required SvcStatus status}) {
   if (serviceStopped) return AdaStatus.serviceStopped;
   if (!known) return AdaStatus.connecting;
-  return switch (status) {
-    SvcStatus.ready => AdaStatus.ready,
-    SvcStatus.connecting => AdaStatus.connecting,
-    SvcStatus.notReady => lasting ? AdaStatus.offline : AdaStatus.connecting,
-  };
+  if (status == SvcStatus.ready) return AdaStatus.ready;
+  return lasting ? AdaStatus.offline : AdaStatus.connecting;
 }
 
 // ---- Organisation switch

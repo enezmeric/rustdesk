@@ -777,8 +777,11 @@ void main() {
     expect(await after(0, -1), AdaStatus.connecting);
     expect(await after(9, -1), AdaStatus.connecting);
     expect(await after(1, -1), AdaStatus.offline);
+    expect(await after(1, 0), AdaStatus.offline);
+    expect(await after(5, 1), AdaStatus.ready);
+    // Without a network the core waits and says no more than that.
     expect(await after(1, 0), AdaStatus.connecting);
-    expect(await after(1, -1), AdaStatus.connecting);
+    expect(await after(10, 0), AdaStatus.offline);
     expect(await after(5, 1), AdaStatus.ready);
     expect(await after(20, -1), AdaStatus.connecting);
     expect(await after(10, -1), AdaStatus.offline);
