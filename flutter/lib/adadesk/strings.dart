@@ -310,6 +310,11 @@ class AdaStrings {
   String get requestScreen => _t(
       'Kabul edersen ekranını görecek, fareni ve klavyeni kullanabilecek.',
       'If you accept, they will see your screen and can use your mouse and keyboard.');
+  String get requestScreenNoInput => _t(
+      'Kabul edersen ekranını görecek; fareni ve klavyeni kullanamayacak.',
+      'If you accept, they will see your screen; they cannot use your mouse and keyboard.');
+
+  /// Only when every other permission is off as well.
   String get requestScreenOnly => _t(
       'Kabul edersen yalnız ekranını görecek; fareni ve klavyeni kullanamayacak.',
       'If you accept, they will only see your screen; they cannot use your mouse and keyboard.');
@@ -325,6 +330,15 @@ class AdaStrings {
   String get requestTunnel => _t(
       'Kabul edersen bu bilgisayar üzerinden ağdaki başka bir adrese bağlanabilecek.',
       'If you accept, they can reach another address on the network through this computer.');
+
+  /// Empty without [names]. In English they are "Enable audio" and so on.
+  String openPermissions(List<String> names) {
+    if (names.isEmpty) return '';
+    final list =
+        names.map((n) => n.replaceFirst(RegExp('^Enable '), '')).join(', ');
+    return _t('Açık izinler: $list', 'Allowed: $list');
+  }
+
   String get changePermissions =>
       _t('İzinleri değiştir', 'Change permissions');
 

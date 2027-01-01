@@ -86,9 +86,13 @@ class AdaFold extends StatelessWidget {
     required this.isOpen,
     required this.onTap,
     required this.children,
+    this.summary = '',
   }) : super(key: key);
 
   final String label;
+
+  /// Under the label while it is folded; never cut.
+  final String summary;
   final bool isOpen;
   final VoidCallback onTap;
   final List<Widget> children;
@@ -106,19 +110,27 @@ class AdaFold extends StatelessWidget {
             onTap: onTap,
             ringGap: -2,
             builder: (context, states) => Container(
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: Row(children: [
                 Expanded(
-                  child: Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: adaText(
-                          13,
-                          700,
-                          states.contains(WidgetState.hovered)
-                              ? c.link
-                              : c.text)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: adaText(
+                              13,
+                              700,
+                              states.contains(WidgetState.hovered)
+                                  ? c.link
+                                  : c.text)),
+                      if (!isOpen && summary.isNotEmpty)
+                        Text(summary, style: adaText(12, 600, c.text2)),
+                    ],
+                  ),
                 ),
                 Icon(
                     isOpen

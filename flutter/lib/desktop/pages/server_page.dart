@@ -436,6 +436,13 @@ class _ConnectionCardState extends State<_ConnectionCard> {
                 _requestText(client),
                 style: adaText(13.5, 600, AdaColors.of(context).text),
               ).marginOnly(left: 7, right: 7, top: 4, bottom: 8),
+            if (!client.authorized &&
+                hasPermissions &&
+                _openPermissions(client).isNotEmpty)
+              Text(
+                _openPermissions(client),
+                style: adaText(12, 600, AdaColors.of(context).text2),
+              ).marginOnly(left: 7, right: 7, bottom: 8),
             _CmControlPanel(client: client),
             if (hasPermissions)
               // The sentence above names what is switched here.
@@ -453,14 +460,65 @@ class _ConnectionCardState extends State<_ConnectionCard> {
 String _requestText(Client client) {
   final s = AdaStrings.current;
   return switch (client.type_()) {
-    ClientType.remote =>
-      client.keyboard ? s.requestScreen : s.requestScreenOnly,
+    ClientType.remote => client.keyboard
+        ? s.requestScreen
+        : _permissionsOf(client).any((p) => p.enabled)
+            ? s.requestScreenNoInput
+            : s.requestScreenOnly,
     ClientType.file => s.requestFiles,
     ClientType.camera => s.requestCamera,
     ClientType.terminal => s.requestTerminal,
     ClientType.portForward => s.requestTunnel,
   };
 }
+
+typedef _Permission = ({
+  String label,
+  String name,
+  bool enabled,
+  void Function(bool) set
+});
+
+/// The permissions of a screen or camera session that exist on this computer.
+List<_Permission> _permissionsOf(Client client) {
+  final isCamera = client.type_() == ClientType.camera;
+  _Permission permission(
+          String label, String name, bool enabled, void Function(bool) set) =>
+      (label: label, name: name, enabled: enabled, set: set);
+  return [
+    if (!isCamera) ...[
+      permission('Enable keyboard/mouse', 'keyboard', client.keyboard,
+          (v) => client.keyboard = v),
+      permission('Enable clipboard', 'clipboard', client.clipboard,
+          (v) => client.clipboard = v),
+    ],
+    permission(
+        'Enable audio', 'audio', client.audio, (v) => client.audio = v),
+    if (!isCamera) ...[
+      permission('Enable file copy and paste', 'file', client.file,
+          (v) => client.file = v),
+      permission('Enable remote restart', 'restart', client.restart,
+          (v) => client.restart = v),
+    ],
+    permission('Enable recording session', 'recording', client.recording,
+        (v) => client.recording = v),
+    // only windows support block input
+    if (!isCamera && isWindows)
+      permission('Enable blocking user input', 'block_input', client.blockInput,
+          (v) => client.blockInput = v),
+    if (!isCamera && bind.mainSupportedPrivacyModeImpls() != '[]')
+      permission('Enable privacy mode', 'privacy_mode', client.privacyMode,
+          (v) => client.privacyMode = v),
+  ];
+}
+
+/// The names of those that are on, so that none is on unseen; empty when all
+/// are off.
+String _openPermissions(Client client) =>
+    AdaStrings.current.openPermissions([
+      for (final p in _permissionsOf(client))
+        if (p.enabled) translate(p.label)
+    ]);
 
 class _AppIcon extends StatelessWidget {
   const _AppIcon({Key? key}) : super(key: key);
@@ -615,44 +673,17 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
     final canModify =
         bind.mainGetBuildinOption(key: kOptionEnablePermChangeInAcceptWindow) !=
             'N';
-    final isCamera = client.type_() == ClientType.camera;
     return AdaFold(
       label: client.authorized || !canModify
           ? translate('Permissions')
           : AdaStrings.current.changePermissions,
+      // Before it is accepted this stands under the sentence.
+      summary: client.authorized ? _openPermissions(client) : '',
       isOpen: _isOpen,
       onTap: () => setState(() => _isOpen = !_isOpen),
       children: [
-        if (!isCamera) ...[
-          buildPermission('Enable keyboard/mouse', 'keyboard', client.keyboard,
-              (v) => client.keyboard = v,
-              canModify: canModify),
-          buildPermission('Enable clipboard', 'clipboard', client.clipboard,
-              (v) => client.clipboard = v,
-              canModify: canModify),
-        ],
-        buildPermission(
-            'Enable audio', 'audio', client.audio, (v) => client.audio = v,
-            canModify: canModify),
-        if (!isCamera) ...[
-          buildPermission('Enable file copy and paste', 'file', client.file,
-              (v) => client.file = v,
-              canModify: canModify),
-          buildPermission('Enable remote restart', 'restart', client.restart,
-              (v) => client.restart = v,
-              canModify: canModify),
-        ],
-        buildPermission('Enable recording session', 'recording',
-            client.recording, (v) => client.recording = v,
-            canModify: canModify),
-        // only windows support block input
-        if (!isCamera && isWindows)
-          buildPermission('Enable blocking user input', 'block_input',
-              client.blockInput, (v) => client.blockInput = v,
-              canModify: canModify),
-        if (!isCamera && bind.mainSupportedPrivacyModeImpls() != '[]')
-          buildPermission('Enable privacy mode', 'privacy_mode',
-              client.privacyMode, (v) => client.privacyMode = v,
+        for (final p in _permissionsOf(client))
+          buildPermission(p.label, p.name, p.enabled, p.set,
               canModify: canModify),
       ],
     ).marginOnly(left: 5, right: 5, bottom: 8);

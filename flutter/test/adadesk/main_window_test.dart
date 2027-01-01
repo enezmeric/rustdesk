@@ -269,6 +269,9 @@ Future<void> _connection(WidgetTester tester, int id,
     bool fromSwitch = false,
     bool file = false,
     bool keyboard = true,
+    bool clipboard = true,
+    bool audio = true,
+    bool filePaste = false,
     bool terminal = false,
     String portForward = '',
     String name = 'İpek Şahin',
@@ -285,9 +288,9 @@ Future<void> _connection(WidgetTester tester, int id,
       'avatar': avatar,
       'peer_id': '148302577',
       'keyboard': keyboard,
-      'clipboard': true,
-      'audio': true,
-      'file': false,
+      'clipboard': clipboard,
+      'audio': audio,
+      'file': filePaste,
       'restart': false,
       'recording': false,
       'block_input': false,
@@ -1377,10 +1380,18 @@ void main() {
       await _settle(tester);
       expect(_bind.calls, ['cmSwitchPermission 1 keyboard false']);
       expect(find.text(AdaStrings.tr.requestScreen), findsNothing);
+      expect(find.text(AdaStrings.tr.requestScreenNoInput), findsOneWidget);
+      expect(find.text('Açık izinler: Pano, Ses'), findsOneWidget);
+      // So does the line under it, down to the last one.
+      for (final label in ['Enable clipboard', 'Enable audio']) {
+        await tester.tap(find.text(_tr(label)));
+        await _settle(tester);
+      }
+      expect(find.textContaining('Açık izinler'), findsNothing);
       expect(find.text(AdaStrings.tr.requestScreenOnly), findsOneWidget);
       await tester.tap(find.text('İzinleri değiştir'));
       await _settle(tester);
-      expect(_windowSize!.height, closeTo(low, 20));
+      expect(_windowSize!.height, closeTo(low, 40));
       _bind.calls.clear();
       await tester.tap(find.text('Reddet'));
       await _settle(tester);
@@ -1575,8 +1586,35 @@ void main() {
       await _disconnected(tester, id);
     }
 
-    await _connection(tester, 31, keyboard: false);
+    await _connection(tester, 31,
+        keyboard: false, clipboard: false, audio: false);
+    expect(find.textContaining('Açık izinler'), findsNothing);
     await check(31, s.requestScreenOnly);
+    // No mouse and keyboard, but files: not "only" the screen.
+    await _connection(tester, 37,
+        keyboard: false, clipboard: false, audio: false, filePaste: true);
+    expect(find.textContaining('yalnız'), findsNothing);
+    expect(find.text('Açık izinler: ${_tr('Enable file copy and paste')}'),
+        findsOneWidget);
+    await check(37, s.requestScreenNoInput);
+    // And once connected.
+    await _connection(tester, 38, authorized: true, filePaste: true);
+    final summary = find.text('Açık izinler: Klavye ve fare, Pano, Ses, '
+        'Dosya kopyala-yapıştır');
+    expect(summary, findsOneWidget);
+    await _fit(tester);
+    await tester.tap(find.text('İzinler'));
+    await _settle(tester);
+    await _fit(tester);
+    await tester.tap(find.text('Pano'));
+    await _settle(tester);
+    await tester.tap(find.text('İzinler'));
+    await _settle(tester);
+    expect(summary, findsNothing);
+    expect(
+        find.text('Açık izinler: Klavye ve fare, Ses, Dosya kopyala-yapıştır'),
+        findsOneWidget);
+    await _disconnected(tester, 38);
     await _connection(tester, 32, file: true);
     expect(find.text(_tr('Transfer file')), findsOneWidget);
     await check(32, s.requestFiles, permissions: false);
