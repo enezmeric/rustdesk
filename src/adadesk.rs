@@ -6,6 +6,8 @@ use hbb_common::{config, log};
 use std::collections::HashMap;
 
 pub mod files;
+#[cfg(windows)]
+pub mod quit;
 #[cfg(any(windows, test))]
 pub mod record;
 #[cfg(any(windows, test))]
@@ -47,6 +49,12 @@ pub const VIRTUAL_DISPLAY: bool = false;
 /// The server is built in. RustDesk also takes one from the exe's file name and saves it when
 /// installing; a renamed copy would then quietly use somebody else's server.
 pub const SERVER_FROM_EXE_NAME: bool = false;
+
+/// Opens the settings in the main window, see `handleUriLink` in flutter/lib/common.dart.
+#[cfg(windows)]
+pub fn settings_link() -> String {
+    format!("{}settings", crate::get_uri_prefix())
+}
 
 /// The version of Adadesk, e.g. "1.6". `crate::VERSION` is that of RustDesk. It is written once,
 /// in version.dart.

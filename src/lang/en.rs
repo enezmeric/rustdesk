@@ -300,6 +300,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Please wait for the remote side to accept your session request...", "Waiting for the remote side to accept your session request."),
         ("Please wait for confirmation of UAC...", "Waiting for the UAC confirmation."),
         ("tray_open_tip", "Open AdaDesk"),
+        ("quit_connected_tip", "There is an open connection. Quit anyway?"),
+        ("quit_failed_tip", "AdaDesk could not be closed. Wait a moment and try again."),
         ("update_not_done_tip", "The update could not be completed, the previous version is still installed. Restart the computer and try again!"),
         ("install_not_done_tip", "The installation could not be completed. Restart the computer and try again!"),
     ].iter().cloned().collect();

@@ -39,6 +39,7 @@ import 'mobile/pages/file_manager_page.dart';
 import 'mobile/pages/remote_page.dart';
 import 'mobile/pages/view_camera_page.dart';
 import 'mobile/pages/terminal_page.dart';
+import 'desktop/pages/desktop_tab_page.dart';
 import 'desktop/pages/remote_page.dart' as desktop_remote;
 import 'desktop/pages/file_manager_page.dart' as desktop_file_manager;
 import 'desktop/pages/view_camera_page.dart' as desktop_view_camera;
@@ -2154,6 +2155,20 @@ setEnvTerminalAdmin() {
   bind.mainSetEnv(key: 'IS_TERMINAL_ADMIN', value: 'Y');
 }
 
+/// Adadesk: "Settings" in the menu of the tray icon, see `settings_link` in src/adadesk.rs.
+const String kAdaSettingsAuthority = 'settings';
+const String kAdaSettingsArg = '--settings';
+
+Future<void> adaOpenSettings() async {
+  if (bind.isIncomingOnly() || bind.isDisableSettings()) return;
+  // The window may just be starting.
+  for (var i = 0; i < 50 && !Get.isRegistered<DesktopTabController>(); i++) {
+    await Future.delayed(const Duration(milliseconds: 100));
+  }
+  DesktopTabPage.onAddSetting();
+  await windowOnTop(null);
+}
+
 // uri link handler
 bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
   List<String>? args;
@@ -2181,6 +2196,11 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
   if (args.isEmpty) {
     windowOnTop(null);
     return true;
+  }
+  // Adadesk: not "handled", at a start that would leave the main window hidden.
+  if (args.first == kAdaSettingsArg) {
+    unawaited(adaOpenSettings());
+    return false;
   }
 
   UriLinkType? type;
@@ -2319,6 +2339,8 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
   if (uri.authority.isEmpty &&
       uri.path.split('').every((char) => char == '/')) {
     return [];
+  } else if (isDesktop && uri.authority == kAdaSettingsAuthority) {
+    return [kAdaSettingsArg];
   } else if (uri.authority == "connection" && uri.path.startsWith("/new/")) {
     // For compatibility
     command = '--connect';

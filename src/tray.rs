@@ -7,7 +7,10 @@ use hbb_common::{allow_err, log};
 use base::config::keys;
 use std::sync::{Arc, Mutex};
 #[cfg(windows)]
-use std::time::Duration;
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 
 pub fn start_tray() {
     if crate::ui_interface::get_builtin_option(keys::OPTION_HIDE_TRAY) == "Y" {
@@ -28,7 +31,7 @@ fn make_tray() -> hbb_common::ResultType<()> {
     use hbb_common::anyhow::Context;
     use tao::event_loop::{ControlFlow, EventLoopBuilder};
     use tray_icon::{
-        menu::{Menu, MenuEvent, MenuItem},
+        menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
         TrayIcon, TrayIconBuilder, TrayIconEvent as TrayEvent,
     };
 
@@ -42,6 +45,8 @@ fn make_tray() -> hbb_common::ResultType<()> {
     // Adadesk: in a thread of its own, the event loop needs this one.
     #[cfg(windows)]
     std::thread::spawn(crate::adadesk::upgrade::after_start);
+    #[cfg(windows)]
+    std::thread::spawn(crate::adadesk::quit::resume_from_tray);
 
     let icon;
     #[cfg(target_os = "macos")]
@@ -70,7 +75,15 @@ fn make_tray() -> hbb_common::ResultType<()> {
     // Adadesk: no "Stop service" here. It removes the service without a question,
     // and nobody could connect any more; the switch is in the settings.
     let open_i = MenuItem::new(translate("tray_open_tip".to_owned()), true, None);
+    let settings_i = MenuItem::new(translate("Settings".to_owned()), true, None);
+    let quit_i = MenuItem::new(translate("Quit".to_owned()), true, None);
     tray_menu.append_items(&[&open_i]).ok();
+    // Adadesk: `adadesk::quit` and the link of the settings are only there on Windows.
+    if cfg!(windows) {
+        tray_menu
+            .append_items(&[&settings_i, &PredefinedMenuItem::separator(), &quit_i])
+            .ok();
+    }
     let tooltip = |count: usize| {
         if count == 0 {
             format!(
@@ -120,6 +133,11 @@ fn make_tray() -> hbb_common::ResultType<()> {
         }
     };
 
+    // Adadesk: `Data::Close` removes the icon and ends this process.
+    #[cfg(windows)]
+    let close_sender = ipc_sender.clone();
+    #[cfg(windows)]
+    let is_quitting = Arc::new(AtomicBool::new(false));
     #[cfg(windows)]
     std::thread::spawn(move || {
         start_query_session_count(ipc_sender.clone());
@@ -182,6 +200,20 @@ fn make_tray() -> hbb_common::ResultType<()> {
             if event.id == open_i.id() {
                 open_func();
             }
+            #[cfg(windows)]
+            if event.id == settings_i.id() {
+                crate::run_me(vec![crate::adadesk::settings_link()]).ok();
+            } else if event.id == quit_i.id() && !is_quitting.swap(true, Ordering::SeqCst) {
+                let (sender, is_quitting) = (close_sender.clone(), is_quitting.clone());
+                // It asks and waits, and the icon goes on meanwhile.
+                std::thread::spawn(move || {
+                    if crate::adadesk::quit::quit() {
+                        sender.send(Data::Close).ok();
+                    } else {
+                        is_quitting.store(false, Ordering::SeqCst);
+                    }
+                });
+            }
         }
 
         if let Ok(_event) = tray_channel.try_recv() {
@@ -215,6 +247,11 @@ fn make_tray() -> hbb_common::ResultType<()> {
                         .unwrap()
                         .as_mut()
                         .map(|t| t.set_tooltip(Some(tooltip(count))));
+                }
+                Data::Close => {
+                    // Windows keeps showing the icon of a process that has just ended.
+                    _tray_icon.lock().unwrap().take();
+                    crate::platform::end_this_process(0);
                 }
                 _ => {}
             }

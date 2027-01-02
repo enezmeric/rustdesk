@@ -262,6 +262,32 @@ pub fn has_window(arguments: &[String]) -> bool {
     )
 }
 
+/// Whether "Quit" in the menu of the tray icon ends a process: the windows and what belongs to a
+/// session, but not the tray icon, the service and its server, nor an installation or an update.
+pub fn ends_with_quit(arguments: &[String]) -> bool {
+    match arguments.get(1).map(|arg| arg.as_str()) {
+        None => !arguments.is_empty(),
+        Some(arg) => {
+            !arg.starts_with("--")
+                || matches!(
+                    arg,
+                    "--connect"
+                        | "--play"
+                        | "--file-transfer"
+                        | "--view-camera"
+                        | "--port-forward"
+                        | "--rdp"
+                        | "--terminal"
+                        | "--terminal-admin"
+                        | "--cm"
+                        | "--cm-no-ui"
+                        | "--whiteboard"
+                        | "--check-hwcodec-config"
+                )
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -608,6 +634,31 @@ mod tests {
         assert!(has(&[]));
         for background in ["--service", "--server", "--tray", "--cm", "--update"] {
             assert!(!has(&["Adadesk.exe", background]));
+        }
+    }
+
+    #[test]
+    fn test_what_quit_ends() {
+        let ends = |arguments: &[&str]| {
+            ends_with_quit(&arguments.iter().map(|x| x.to_string()).collect::<Vec<_>>())
+        };
+        assert!(ends(&["Adadesk.exe"]));
+        assert!(ends(&["Adadesk.exe", "adadesk://settings"]));
+        assert!(ends(&["Adadesk.exe", "--connect", "123"]));
+        assert!(ends(&["Adadesk.exe", "--cm"]));
+        // Not readable: nobody knows what it is.
+        assert!(!ends(&[]));
+        for other in [
+            "--service",
+            "--server",
+            "--tray",
+            "--update",
+            "--install",
+            "--silent-install",
+            "--replace-files",
+            "--uninstall",
+        ] {
+            assert!(!ends(&["Adadesk.exe", other]), "{other}");
         }
     }
 }

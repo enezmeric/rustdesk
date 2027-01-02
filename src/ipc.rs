@@ -527,6 +527,14 @@ pub enum Data {
     /// main window; the answer is the status, see `adadesk::update::answer`.
     #[cfg(target_os = "windows")]
     AdadeskUpdate(Option<String>),
+    /// Adadesk: `None` asks the server whether anybody is connected to this computer, and whether this
+    /// computer is connected to another one.
+    #[cfg(target_os = "windows")]
+    AdadeskConnected(Option<(bool, bool)>),
+    /// Adadesk: to the service, whether the server is to run. It answers the same once that is done,
+    /// see `adadesk::quit`.
+    #[cfg(target_os = "windows")]
+    AdadeskHosting(bool),
     SocksWs(Option<Box<(Option<config::Socks5Server>, String)>>),
     #[cfg(target_os = "macos")]
     HasNoActiveConns(Option<bool>),
@@ -1388,6 +1396,14 @@ async fn handle(data: Data, stream: &mut Connection) {
         Data::AdadeskUpdate(request) => {
             let status = crate::adadesk::update::answer(request.as_deref());
             allow_err!(stream.send(&Data::AdadeskUpdate(Some(status))).await);
+        }
+        #[cfg(target_os = "windows")]
+        Data::AdadeskConnected(None) => {
+            let connected = (
+                !crate::Connection::alive_conns().is_empty(),
+                !crate::updater::has_no_controlling_conns(),
+            );
+            allow_err!(stream.send(&Data::AdadeskConnected(Some(connected))).await);
         }
         Data::ControlPermissionsRemoteModify(_) => {
             use hbb_common::rendezvous_proto::control_permissions::Permission;

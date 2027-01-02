@@ -105,8 +105,17 @@ pub fn core_main() -> Option<CoreMainAction> {
         }
         i += 1;
     }
+    // Adadesk: also if a link opens the window. Without the tray icon the program may have been quit,
+    // and it is the tray that lets others connect again.
+    #[cfg(target_os = "windows")]
+    let is_link = _is_flutter_invoke_new_connection
+        || args
+            .first()
+            .is_some_and(|arg| arg.starts_with(&crate::get_uri_prefix()));
+    #[cfg(target_os = "linux")]
+    let is_link = false;
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    if args.is_empty() {
+    if args.is_empty() || is_link {
         #[cfg(target_os = "linux")]
         let should_check_start_tray = crate::check_process("--server", false);
         // We can use `crate::check_process("--server", false)` on Windows.
@@ -243,7 +252,11 @@ pub fn core_main() -> Option<CoreMainAction> {
         crate::platform::elevate_or_run_as_system(click_setup, _is_elevate, _is_run_as_system);
         return None;
     }
-    if args.is_empty() || crate::common::is_empty_uni_link(&args[0]) {
+    #[cfg(windows)]
+    let is_settings_link = args.first() == Some(&crate::adadesk::settings_link());
+    #[cfg(not(windows))]
+    let is_settings_link = false;
+    if args.is_empty() || crate::common::is_empty_uni_link(&args[0]) || is_settings_link {
         #[cfg(target_os = "macos")]
         {
             crate::platform::macos::try_remove_temp_update_dir(None);

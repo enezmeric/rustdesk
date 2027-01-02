@@ -746,7 +746,13 @@ pub async fn start_server(is_server: bool, no_server: bool) {
         scrap::hwcodec::start_check_process();
         crate::RendezvousMediator::start_all().await;
     } else {
-        match crate::ipc::connect(1000, "").await {
+        let mut server = crate::ipc::connect(1000, "").await;
+        // Adadesk: the program was quit from the tray icon and is opened again.
+        #[cfg(windows)]
+        if server.is_err() && crate::adadesk::quit::resume().await {
+            server = crate::ipc::connect(1000, "").await;
+        }
+        match server {
             Ok(mut conn) => {
                 if conn.send(&Data::SyncConfig(None)).await.is_ok() {
                     if let Ok(Some(data)) = conn.next_timeout(1000).await {

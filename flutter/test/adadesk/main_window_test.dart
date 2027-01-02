@@ -522,6 +522,29 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('the link of the tray icon opens the settings', (tester) async {
+    await _pump(tester, const Size(1180, 740), Brightness.light);
+    final tabs = Get.find<DesktopTabController>();
+    expect(tabs.state.value.selectedTabInfo.key, kTabLabelHomePage);
+    // Twice: the second time they are open, but the home page is in front.
+    for (var i = 0; i < 2; i++) {
+      _windowCalls.clear();
+      // Not handled: at a start the main window is then shown.
+      expect(handleUriLink(uri: Uri.parse('adadesk://settings')), isFalse);
+      await _settle(tester);
+      expect(tabs.state.value.selectedTabInfo.key, kTabLabelSettingPage);
+      expect(tabs.state.value.tabs, hasLength(2));
+      expect(find.byType(DesktopSettingPage).hitTestable(), findsOneWidget);
+      expect(_windowCalls, contains('show'));
+      expect(_windowCalls, contains('focus'));
+      tabs.jumpToByKey(kTabLabelHomePage);
+      await _settle(tester);
+    }
+    expect(urlLinkToCmdArgs(Uri.parse('adadesk://123456789')),
+        ['--connect', '123456789']);
+    await _close(tester);
+  });
+
   testWidgets('main window, dark, access by password, no service',
       (tester) async {
     _bind.options['approve-mode'] = 'password';

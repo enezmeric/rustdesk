@@ -702,12 +702,19 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
     let mut h_process = launch_server(session_id, true).await.unwrap_or(NULL);
     let mut incoming = ipc::new_listener(crate::POSTFIX_SERVICE).await?;
     let mut stored_usid = None;
+    // Adadesk: the session in which the program was quit. Until it ends there is no server, unless the
+    // program is opened again. See `adadesk::quit`.
+    let mut quit_in: Option<DWORD> = None;
     loop {
+        if quit_in.is_some_and(|sid| !crate::adadesk::quit::is_session_alive(sid)) {
+            log::info!("The session in which the program was quit has ended");
+            quit_in = None;
+        }
         let sids: Vec<_> = get_available_sessions(false)
             .iter()
             .map(|e| e.sid)
             .collect();
-        if !sids.contains(&session_id) || !is_share_rdp() {
+        if quit_in.is_none() && (!sids.contains(&session_id) || !is_share_rdp()) {
             let current_active_session = unsafe { get_current_session(share_rdp()) };
             if session_id != current_active_session {
                 session_id = current_active_session;
@@ -741,6 +748,23 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
                             ipc::Data::SAS => {
                                 send_sas();
                             }
+                            ipc::Data::AdadeskHosting(false) => {
+                                let sid = expected_active_session_id.unwrap_or(session_id);
+                                log::info!("The program was quit in session {sid}");
+                                quit_in = Some(sid);
+                                end_server(std::mem::replace(&mut h_process, NULL)).await;
+                                crate::adadesk::quit::end_windows(sid);
+                                try_kill_broker();
+                                allow_err!(stream.send(&ipc::Data::AdadeskHosting(false)).await);
+                            }
+                            ipc::Data::AdadeskHosting(true) => {
+                                if quit_in.take().is_some() {
+                                    log::info!("The program was opened again");
+                                    h_process =
+                                        launch_server(session_id, false).await.unwrap_or(NULL);
+                                }
+                                allow_err!(stream.send(&ipc::Data::AdadeskHosting(true)).await);
+                            }
                             ipc::Data::UserSid(usid) => {
                                 if let Some(usid) = usid {
                                     if session_id != usid {
@@ -762,6 +786,7 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
                 }
                 _ => {}
             },
+            Err(_) if quit_in.is_some() => {}
             Err(_) => {
                 // timeout
                 unsafe {
@@ -815,6 +840,22 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
     })?;
 
     Ok(())
+}
+
+/// Adadesk: asks it first, which puts the keyboard and the privacy mode in order.
+async fn end_server(process: HANDLE) {
+    const PATIENCE: DWORD = 5000;
+    send_close_async("").await.ok();
+    if process.is_null() {
+        return;
+    }
+    unsafe {
+        if winapi::um::synchapi::WaitForSingleObject(process, PATIENCE) != WAIT_OBJECT_0 {
+            log::warn!("The server did not end by itself");
+            TerminateProcess(process, 1);
+        }
+        CloseHandle(process);
+    }
 }
 
 async fn launch_server(session_id: DWORD, close_first: bool) -> ResultType<HANDLE> {
@@ -1684,7 +1725,7 @@ fn end_processes_in(folder: &Path) {
     }
 }
 
-fn process_ids() -> Vec<DWORD> {
+pub(crate) fn process_ids() -> Vec<DWORD> {
     let mut ids = Vec::new();
     unsafe {
         let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
