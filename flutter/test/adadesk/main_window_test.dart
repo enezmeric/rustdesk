@@ -522,6 +522,98 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('a hidden session window ends unless it is used again',
+      (tester) async {
+    const windows = MethodChannel('mixin.one/flutter_multi_window');
+    const messages = MethodChannel('mixin.one/flutter_multi_window_channel');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final manager = rustDeskWinManager..endsHiddenWindows = true;
+    final closed = <int>[], sent = <String>[];
+    var created = 100, hidden = true;
+    messenger.setMockMethodCallHandler(windows, (call) async {
+      switch (call.method) {
+        case 'createWindow':
+          return ++created;
+        case 'isHidden':
+          return hidden;
+        case 'getFrame':
+          return {'x': 0.0, 'y': 0.0, 'width': 1280.0, 'height': 720.0};
+        case 'isMaximized' || 'isFullScreen' || 'isFullscreen' || 'isMinimized':
+          return false;
+        case 'close':
+          closed.add(call.arguments);
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(messages, (call) async {
+      sent.add('${call.method} ${call.arguments['targetWindowId']}');
+      return call.method == kWindowEventActiveSession ? false : null;
+    });
+    addTearDown(() {
+      manager.endsHiddenWindows = false;
+      messenger.setMockMethodCallHandler(windows, null);
+    });
+    const life = RustDeskMultiWindowManager.kHiddenWindowLife;
+    const moment = Duration(seconds: 1);
+
+    Future<int> connect(String id) async =>
+        (await manager.newRemoteDesktop(id)).windowId;
+
+    // Otherwise the program ends with its last session.
+    await manager.registerActiveWindow(kMainWindowId);
+    expect(await connect('111'), 101);
+    // While it is shown it stays.
+    await tester.pump(life * 2);
+    await manager.unregisterActiveWindow(101);
+    await tester.pump(life - moment);
+    expect(closed, isEmpty);
+    // Connecting again in time takes the same window, and then it stays.
+    sent.clear();
+    expect(await connect('222'), 101);
+    expect(sent, contains('$kWindowEventNewRemoteDesktop 101'));
+    // As the window does when it shows itself.
+    await manager.registerActiveWindow(101);
+    await tester.pump(life * 2);
+    expect(closed, isEmpty);
+
+    await manager.unregisterActiveWindow(101);
+    await tester.pump(life + moment);
+    expect(closed, [101]);
+    // What it says while it ends changes nothing, and nothing is sent to it.
+    await manager.unregisterActiveWindow(101);
+    sent.clear();
+    expect(await connect('333'), 102);
+    expect(sent, isEmpty);
+    await tester.pump(life * 2);
+    expect(closed, [101]);
+
+    // One that is shown although nobody has said so.
+    hidden = false;
+    await manager.unregisterActiveWindow(102);
+    await tester.pump(life + moment);
+    expect(closed, [101]);
+    expect(manager.getActiveWindows(), contains(102));
+    hidden = true;
+
+    // The same for the windows of files, where a session opens a tab.
+    final files = (await manager.newFileTransfer('444')).windowId;
+    await manager.unregisterActiveWindow(files);
+    await tester.pump(life - moment);
+    expect((await manager.newFileTransfer('555')).windowId, files);
+    await tester.pump(life - moment);
+    expect(closed, [101]);
+    await tester.pump(moment * 2);
+    expect(closed, [101, files]);
+
+    // At the end of the program all go at once, and no timer is left.
+    await manager.unregisterActiveWindow(102);
+    await manager.closeAllSubWindows();
+    expect(closed, [101, files, 102]);
+    // Less than the life of a window: only the saving of the position is waited for.
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('the link of the tray icon opens the settings', (tester) async {
     await _pump(tester, const Size(1180, 740), Brightness.light);
     final tabs = Get.find<DesktopTabController>();

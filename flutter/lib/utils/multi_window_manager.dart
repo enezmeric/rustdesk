@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
@@ -66,8 +67,56 @@ class RustDeskMultiWindowManager {
   final List<int> _portForwardWindows = List.empty(growable: true);
   final List<int> _terminalWindows = List.empty(growable: true);
 
+  /// Adadesk: a window whose sessions have ended is only hidden, and each one has an engine of its own
+  /// that keeps its memory. It stays this long, so that connecting again shows it at once.
+  static const Duration kHiddenWindowLife = Duration(seconds: 30);
+
+  /// Elsewhere it has not been tried.
+  @visibleForTesting
+  bool endsHiddenWindows = isWindows;
+  final Map<int, Timer> _endings = {};
+
+  void _endLater(int windowId) {
+    _keep(windowId);
+    if (!endsHiddenWindows) return;
+    _endings[windowId] = Timer(kHiddenWindowLife, () => _end(windowId));
+  }
+
+  void _keep(int windowId) => _endings.remove(windowId)?.cancel();
+
+  /// A session is being opened, perhaps in one of the hidden windows.
+  void _putOffEndings() => _endings.keys.toList().forEach(_endLater);
+
+  Future<void> _end(int windowId) async {
+    _endings.remove(windowId);
+    final windows = WindowType.values
+        .map(_findWindowsByType)
+        .where((windows) => windows.contains(windowId))
+        .firstOrNull;
+    if (windows == null || !_inactiveWindows.remove(windowId)) return;
+    // From here on no session looks for it.
+    windows.remove(windowId);
+    final window = WindowController.fromWindowId(windowId);
+    try {
+      // One that is shown still gets events of the system while it ends, and the plugin would pass
+      // them to an engine that is gone.
+      if (!await window.isHidden()) {
+        windows.add(windowId);
+        await registerActiveWindow(windowId);
+        return;
+      }
+      debugPrint('Ending the hidden window $windowId');
+      // As in `_closeWindows`. The position was saved before it was hidden.
+      await window.setPreventClose(false);
+      await window.close();
+    } catch (e) {
+      debugPrint('Failed to end the hidden window $windowId: $e');
+    }
+  }
+
   moveTabToNewWindow(int windowId, String peerId, String sessionId,
       WindowType windowType) async {
+    _putOffEndings();
     var params = {
       'type': windowType.index,
       'id': peerId,
@@ -99,6 +148,7 @@ class RustDeskMultiWindowManager {
   // Because the _remoteDesktopWindows is managed in that thread.
   openMonitorSession(int windowId, String peerId, int display, int displayCount,
       Rect? screenRect, int windowType) async {
+    _putOffEndings();
     final isCamera = windowType == WindowType.ViewCamera.index;
     final windowIDs = isCamera ? _viewCameraWindows : _remoteDesktopWindows;
     if (windowIDs.length > 1) {
@@ -159,7 +209,8 @@ class RustDeskMultiWindowManager {
     if (!withScreenRect) {
       windowController
         ..setFrame(const Offset(0, 0) &
-            Size(1280 + windowId * 20, 720 + windowId * 20))
+            // Adadesk: not by `windowId`, it only grows, and the windows end now.
+            Size(1300 + windows.length * 20, 740 + windows.length * 20))
         ..center()
         ..setTitle(getWindowNameWithId(
           remoteId,
@@ -232,6 +283,7 @@ class RustDeskMultiWindowManager {
     bool? isSharedPassword,
     String? connToken,
   }) async {
+    _putOffEndings();
     var params = {
       "type": type.index,
       "id": remoteId,
@@ -367,6 +419,7 @@ class RustDeskMultiWindowManager {
     bool? forceRelay,
     String? connToken,
   }) async {
+    _putOffEndings();
     // Iterate through terminal windows in reverse order to prioritize
     // the most recently added or used windows, as they are more likely
     // to have an active session.
@@ -466,6 +519,7 @@ class RustDeskMultiWindowManager {
   }
 
   Future<void> closeAllSubWindows() async {
+    _endings.keys.toList().forEach(_keep);
     await Future.wait(WindowType.values.map((e) => _closeWindows(e)));
   }
 
@@ -533,6 +587,7 @@ class RustDeskMultiWindowManager {
   }
 
   Future<void> registerActiveWindow(int windowId) async {
+    _keep(windowId);
     _activeWindows.add(windowId);
     _inactiveWindows.remove(windowId);
     await _notifyActiveWindow();
@@ -548,6 +603,7 @@ class RustDeskMultiWindowManager {
     _activeWindows.remove(windowId);
     if (windowId != kMainWindowId) {
       _inactiveWindows.add(windowId);
+      _endLater(windowId);
     }
     await _notifyActiveWindow();
   }
@@ -564,7 +620,7 @@ class RustDeskMultiWindowManager {
   // It will query the active remote windows to get their coords.
   Future<List<String>> getOtherRemoteWindowCoords(int wId) async {
     List<String> coords = [];
-    for (final windowId in _remoteDesktopWindows) {
+    for (final windowId in _remoteDesktopWindows.toList()) {
       if (windowId != wId) {
         if (_activeWindows.contains(windowId)) {
           final res = await DesktopMultiWindow.invokeMethod(
