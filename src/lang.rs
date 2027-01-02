@@ -214,12 +214,11 @@ fn saved_lang() -> String {
 /// another language has been chosen in the main window.
 #[cfg(windows)]
 pub fn reload_saved_lang(file: &std::path::Path) -> bool {
-    use hbb_common::config::{load_path, LocalConfig};
-    let options = hbb_common::serde_json::to_value(load_path::<LocalConfig>(file.to_owned()));
-    let lang = options
-        .ok()
-        .and_then(|options| Some(options.get("options")?.get("lang")?.as_str()?.to_owned()))
-        .unwrap_or_default();
+    let Ok(options) = std::fs::read_to_string(file) else {
+        return false;
+    };
+    // Not in the file: the default of the program, as in the main window, not the one of Windows.
+    let lang = crate::adadesk::upgrade::language_in(&options);
     if lang == saved_lang() {
         return false;
     }
