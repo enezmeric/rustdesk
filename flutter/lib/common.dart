@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/adadesk/feed_model.dart';
 import 'package:flutter_hbb/adadesk/links.dart';
+import 'package:flutter_hbb/adadesk/session_message.dart';
 import 'package:flutter_hbb/adadesk/strings.dart';
 import 'package:flutter_hbb/adadesk/window_frame.dart';
 import 'package:flutter_hbb/adadesk/theme.dart';
@@ -1199,7 +1200,7 @@ Widget msgboxContent(String type, String title, String text) {
       for (var i = 0; i < words.length; ++i) {
         words[i] = translate(words[i]);
       }
-      text = words.join(': ');
+      text = adaJoinParts(words); // Adadesk
     } else {
       List<String> words = text.split(' ');
       if (words.length > 1 && words[0].endsWith('_tip')) {

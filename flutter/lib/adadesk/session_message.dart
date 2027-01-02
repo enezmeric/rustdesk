@@ -28,6 +28,20 @@ String adaPlainError(String text) {
   return _systemError.hasMatch(text) ? s.noInternet : text;
 }
 
+/// What the core adds for itself between its own text and [_tryLater].
+final _failed =
+    RegExp(r'^(Failed[^:]*): (?:.*: )?' '($_tryLater)\$', dotAll: true);
+const _tryLater = 'Please try later';
+
+/// The translated parts of a message in one line. A part may be a sentence or several.
+String adaJoinParts(Iterable<String> parts) => parts.reduce((text, part) =>
+    RegExp(r'[.!?]$').hasMatch(text) ? '$text $part' : '$text: $part');
+
+/// No way to the other side, although the server could be asked for it.
+final _noWay = RegExp(
+    '^Failed to (connect (via|to relay)|make direct connection)',
+    caseSensitive: false);
+
 /// Nobody could be reached, or the way to them is gone.
 final _unreachable = RegExp(
     r'^(remote desktop is offline|offline|timeout|reset by the peer)$|'
@@ -77,9 +91,13 @@ AdaMessage adaSessionMessage(AdaMessage message, {required bool established}) {
             text: s.requestRejected
           );
   }
+  final text = adaPlainError(message.text);
   return (
     type: message.type,
     title: message.title,
-    text: adaPlainError(message.text)
+    // It was there a moment ago: not the connection of the user to the internet.
+    text: established && _noWay.hasMatch(text)
+        ? s.connectionLost
+        : text.replaceFirstMapped(_failed, (m) => '${m[1]}: ${m[2]}')
   );
 }

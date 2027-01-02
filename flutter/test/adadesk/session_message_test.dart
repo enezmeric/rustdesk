@@ -104,6 +104,36 @@ void main() {
     expect(adaSessionMessage(other, established: true), other);
   });
 
+  test('a computer that was connected and is gone', () {
+    for (final s in [AdaStrings.tr, AdaStrings.en]) {
+      AdaStrings.current = s;
+      for (final text in [
+        'Failed to connect via rendezvous server: Please try later',
+        'Failed to connect via relay server: deadline has elapsed: '
+            'Please try later',
+        'Failed to make direct connection to remote desktop: Please try later',
+      ]) {
+        expect(_shown(text, established: true).text, s.connectionLost,
+            reason: text);
+      }
+    }
+    // Here it is the server that is missing.
+    const server = 'Failed to connect to rendezvous server: Please try later';
+    expect(_shown(server, established: true).text, server);
+  });
+
+  test('a message and what follows it', () {
+    expect(
+        _shown('Failed to connect via relay server: deadline: has elapsed: '
+                'Please try later')
+            .text,
+        'Failed to connect via relay server: Please try later');
+    expect(adaJoinParts(['Bağlantını denetle.', 'Daha sonra tekrar dene']),
+        'Bağlantını denetle. Daha sonra tekrar dene');
+    expect(adaJoinParts(['Bağlanılamadı', 'Daha sonra tekrar dene']),
+        'Bağlanılamadı: Daha sonra tekrar dene');
+  });
+
   test('only an end closes the window by itself', () {
     bool ends(String text, {bool established = false}) =>
         adaHasEnded(_shown(text, established: established));
