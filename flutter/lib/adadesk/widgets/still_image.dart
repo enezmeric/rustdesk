@@ -8,6 +8,9 @@ import '../vitrin_model.dart';
 
 /// A picture from the server. Only its first frame is decoded, so nothing moves,
 /// and the size in the header is checked before any pixel is unpacked.
+///
+/// Two of them are the same picture when their bytes say the same: every new
+/// feed brings new byte lists, and what is already decoded is to be used again.
 @immutable
 class AdaStillImage extends ImageProvider<AdaStillImage> {
   /// A small one out of the feed: 60 logical pixels on a 3x screen.
@@ -21,6 +24,12 @@ class AdaStillImage extends ImageProvider<AdaStillImage> {
         maxShortSide = 640;
 
   final Uint8List bytes;
+
+  /// A digest of each byte list, made once: a provider is built again with
+  /// every frame of its widget.
+  static final _digests = Expando<int>();
+
+  int get _digest => _digests[bytes] ??= Object.hashAll(bytes);
 
   /// Larger ones are refused.
   final int maxSourceSide;
@@ -77,9 +86,12 @@ class AdaStillImage extends ImageProvider<AdaStillImage> {
   @override
   bool operator ==(Object other) =>
       other is AdaStillImage &&
-      identical(other.bytes, bytes) &&
-      other.maxSourceSide == maxSourceSide;
+      other.maxSourceSide == maxSourceSide &&
+      other.maxShortSide == maxShortSide &&
+      (identical(other.bytes, bytes) ||
+          other.bytes.length == bytes.length && other._digest == _digest);
 
   @override
-  int get hashCode => identityHashCode(bytes);
+  int get hashCode =>
+      Object.hash(bytes.length, _digest, maxSourceSide, maxShortSide);
 }
