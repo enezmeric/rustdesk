@@ -69,54 +69,134 @@ class RustDeskMultiWindowManager {
 
   /// Adadesk: a window whose sessions have ended is only hidden, and each one has an engine of its own
   /// that keeps its memory. It stays this long, so that connecting again shows it at once.
+  ///
+  /// Such a window is in `_endings` while it may still be used again, then in `_ending`, never in
+  /// both. From there it never comes back: it is in no list of windows any more and is closed until it
+  /// is gone. An opening waits for that, and nothing begins to end while there is one.
   static const Duration kHiddenWindowLife = Duration(seconds: 30);
+  static const Duration kSweepInterval = Duration(minutes: 1);
 
   /// Elsewhere it has not been tried.
   @visibleForTesting
   bool endsHiddenWindows = isWindows;
   final Map<int, Timer> _endings = {};
+  final Map<int, Future<void>> _ending = {};
+  final Set<int> _openings = {};
+  int _lastOpening = 0;
+  Timer? _sweeper;
+  Set<int> _unknown = {};
 
   void _endLater(int windowId) {
     _keep(windowId);
-    if (!endsHiddenWindows) return;
+    if (!endsHiddenWindows || _ending.containsKey(windowId)) return;
     _endings[windowId] = Timer(kHiddenWindowLife, () => _end(windowId));
+    _sweeper ??= Timer.periodic(kSweepInterval, (_) => _sweep());
   }
 
   void _keep(int windowId) => _endings.remove(windowId)?.cancel();
 
-  /// A session is being opened, perhaps in one of the hidden windows.
-  void _putOffEndings() => _endings.keys.toList().forEach(_endLater);
-
   Future<void> _end(int windowId) async {
     _endings.remove(windowId);
-    final windows = WindowType.values
-        .map(_findWindowsByType)
-        .where((windows) => windows.contains(windowId))
-        .firstOrNull;
-    if (windows == null || !_inactiveWindows.remove(windowId)) return;
-    // From here on no session looks for it.
-    windows.remove(windowId);
-    final window = WindowController.fromWindowId(windowId);
+    final lastOpening = _lastOpening;
+    bool? isHidden;
     try {
-      // One that is shown still gets events of the system while it ends, and the plugin would pass
-      // them to an engine that is gone.
-      if (!await window.isHidden()) {
-        windows.add(windowId);
-        await registerActiveWindow(windowId);
-        return;
-      }
-      debugPrint('Ending the hidden window $windowId');
-      // As in `_closeWindows`. The position was saved before it was hidden.
-      await window.setPreventClose(false);
-      await window.close();
+      isHidden = await WindowController.fromWindowId(windowId).isHidden();
     } catch (e) {
-      debugPrint('Failed to end the hidden window $windowId: $e');
+      debugPrint('Failed to look at the window $windowId: $e');
+    }
+    // It may have been taken meanwhile. From here on nothing waits before it is out of the lists.
+    if (!_inactiveWindows.contains(windowId) ||
+        _endings.containsKey(windowId)) {
+      return;
+    }
+    // One that is shown still gets events of the system while it ends, and the plugin would pass them
+    // to an engine that is gone.
+    if (isHidden != true ||
+        _openings.isNotEmpty ||
+        _lastOpening != lastOpening) {
+      return _endLater(windowId);
+    }
+    _inactiveWindows.remove(windowId);
+    for (final type in WindowType.values) {
+      _findWindowsByType(type).remove(windowId);
+    }
+    _close(windowId);
+  }
+
+  void _close(int windowId) {
+    _ending[windowId] ??= _closeUntilGone(windowId)
+        .catchError((e) => debugPrint('Failed to end the window $windowId: $e'))
+        .whenComplete(() {
+      _ending.remove(windowId);
+    });
+  }
+
+  Future<void> _closeUntilGone(int windowId) async {
+    debugPrint('Ending the hidden window $windowId');
+    final window = WindowController.fromWindowId(windowId);
+    for (var i = 0; i < 100; i++) {
+      if (!(await getAllSubWindowIds()).contains(windowId)) return;
+      // More than once: Windows ignores it while a mouse button is held down in any of our windows, and
+      // that may be the click on "Connect".
+      if (i % 4 == 0) {
+        // As in `_closeWindows`. The position was saved before it was hidden.
+        await window.setPreventClose(false);
+        await window.close();
+      }
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
+    debugPrint('The hidden window $windowId does not end');
+  }
+
+  /// Closes what has been forgotten: a hidden window that no list knows, twice in a row.
+  Future<void> _sweep() async {
+    final ids = (await getAllSubWindowIds()).toSet();
+    if (ids.isEmpty && _openings.isEmpty) {
+      _sweeper?.cancel();
+      _sweeper = null;
+    }
+    final known = {
+      ..._activeWindows,
+      ..._ending.keys,
+      for (final type in WindowType.values) ..._findWindowsByType(type),
+    };
+    final unknown = _openings.isEmpty ? ids.difference(known) : <int>{};
+    final forgotten = unknown.intersection(_unknown);
+    _unknown = unknown;
+    for (final windowId in forgotten) {
+      if (await WindowController.fromWindowId(windowId).isHidden()) {
+        _close(windowId);
+      }
+    }
+  }
+
+  Future<T> _whileOpening<T>(Future<T> Function() open) async {
+    final opening = ++_lastOpening;
+    _openings.add(opening);
+    // One of these may be used, and is shown only a moment after this is done.
+    _endings.keys.toList().forEach(_endLater);
+    // A window that never answers must not keep all others.
+    final limit =
+        Timer(const Duration(minutes: 1), () => _openings.remove(opening));
+    try {
+      if (_ending.isNotEmpty) {
+        await Future.wait(_ending.values.toList())
+            .timeout(const Duration(seconds: 3), onTimeout: () => []);
+      }
+      return await open();
+    } finally {
+      limit.cancel();
+      _openings.remove(opening);
     }
   }
 
   moveTabToNewWindow(int windowId, String peerId, String sessionId,
+          WindowType windowType) =>
+      _whileOpening(
+          () => _moveTabToNewWindow(windowId, peerId, sessionId, windowType));
+
+  _moveTabToNewWindow(int windowId, String peerId, String sessionId,
       WindowType windowType) async {
-    _putOffEndings();
     var params = {
       'type': windowType.index,
       'id': peerId,
@@ -147,8 +227,12 @@ class RustDeskMultiWindowManager {
   // This function must be called in the main window thread.
   // Because the _remoteDesktopWindows is managed in that thread.
   openMonitorSession(int windowId, String peerId, int display, int displayCount,
-      Rect? screenRect, int windowType) async {
-    _putOffEndings();
+          Rect? screenRect, int windowType) =>
+      _whileOpening(() => _openMonitorSession(
+          windowId, peerId, display, displayCount, screenRect, windowType));
+
+  _openMonitorSession(int windowId, String peerId, int display,
+      int displayCount, Rect? screenRect, int windowType) async {
     final isCamera = windowType == WindowType.ViewCamera.index;
     final windowIDs = isCamera ? _viewCameraWindows : _remoteDesktopWindows;
     if (windowIDs.length > 1) {
@@ -282,8 +366,29 @@ class RustDeskMultiWindowManager {
     bool? isRDP,
     bool? isSharedPassword,
     String? connToken,
+  }) =>
+      _whileOpening(() => _newSessionOrTab(type, methodName, remoteId, windows,
+          password: password,
+          loginMethod: loginMethod,
+          forceRelay: forceRelay,
+          switchUuid: switchUuid,
+          isRDP: isRDP,
+          isSharedPassword: isSharedPassword,
+          connToken: connToken));
+
+  Future<MultiWindowCallResult> _newSessionOrTab(
+    WindowType type,
+    String methodName,
+    String remoteId,
+    List<int> windows, {
+    String? password,
+    String loginMethod = '',
+    bool? forceRelay,
+    String? switchUuid,
+    bool? isRDP,
+    bool? isSharedPassword,
+    String? connToken,
   }) async {
-    _putOffEndings();
     var params = {
       "type": type.index,
       "id": remoteId,
@@ -418,8 +523,22 @@ class RustDeskMultiWindowManager {
     bool? isSharedPassword,
     bool? forceRelay,
     String? connToken,
+  }) =>
+      _whileOpening(() => _newTerminal(remoteId,
+          password: password,
+          loginMethod: loginMethod,
+          isSharedPassword: isSharedPassword,
+          forceRelay: forceRelay,
+          connToken: connToken));
+
+  Future<MultiWindowCallResult> _newTerminal(
+    String remoteId, {
+    String? password,
+    String loginMethod = '',
+    bool? isSharedPassword,
+    bool? forceRelay,
+    String? connToken,
   }) async {
-    _putOffEndings();
     // Iterate through terminal windows in reverse order to prioritize
     // the most recently added or used windows, as they are more likely
     // to have an active session.
@@ -520,6 +639,8 @@ class RustDeskMultiWindowManager {
 
   Future<void> closeAllSubWindows() async {
     _endings.keys.toList().forEach(_keep);
+    _sweeper?.cancel();
+    _sweeper = null;
     await Future.wait(WindowType.values.map((e) => _closeWindows(e)));
   }
 
@@ -588,6 +709,8 @@ class RustDeskMultiWindowManager {
 
   Future<void> registerActiveWindow(int windowId) async {
     _keep(windowId);
+    // A late word of one that is being closed.
+    if (_ending.containsKey(windowId)) return;
     _activeWindows.add(windowId);
     _inactiveWindows.remove(windowId);
     await _notifyActiveWindow();
@@ -601,7 +724,7 @@ class RustDeskMultiWindowManager {
   /// `rustDeskWinManager.call(WindowType.Main, kWindowEventHide, {"id": windowId!});`
   Future<void> unregisterActiveWindow(int windowId) async {
     _activeWindows.remove(windowId);
-    if (windowId != kMainWindowId) {
+    if (windowId != kMainWindowId && !_ending.containsKey(windowId)) {
       _inactiveWindows.add(windowId);
       _endLater(windowId);
     }

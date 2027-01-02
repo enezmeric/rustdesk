@@ -1,6 +1,7 @@
 // Builds the real main window (title bar, home page, settings) on a stand-in
 // for the Rust side. With ADADESK_PREVIEW_DIR set it also writes pictures.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -522,96 +523,243 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('a hidden session window ends unless it is used again',
-      (tester) async {
+  group('hidden session windows', () {
     const windows = MethodChannel('mixin.one/flutter_multi_window');
     const messages = MethodChannel('mixin.one/flutter_multi_window_channel');
+    const life = RustDeskMultiWindowManager.kHiddenWindowLife;
+    const sweep = RustDeskMultiWindowManager.kSweepInterval;
+    const moment = Duration(seconds: 1);
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final manager = rustDeskWinManager..endsHiddenWindows = true;
-    final closed = <int>[], sent = <String>[];
-    var created = 100, hidden = true;
-    messenger.setMockMethodCallHandler(windows, (call) async {
-      switch (call.method) {
-        case 'createWindow':
-          return ++created;
-        case 'isHidden':
-          return hidden;
-        case 'getFrame':
-          return {'x': 0.0, 'y': 0.0, 'width': 1280.0, 'height': 720.0};
-        case 'isMaximized' || 'isFullScreen' || 'isFullscreen' || 'isMinimized':
-          return false;
-        case 'close':
-          closed.add(call.arguments);
-      }
-      return null;
-    });
-    messenger.setMockMethodCallHandler(messages, (call) async {
-      sent.add('${call.method} ${call.arguments['targetWindowId']}');
-      return call.method == kWindowEventActiveSession ? false : null;
-    });
-    addTearDown(() {
-      manager.endsHiddenWindows = false;
-      messenger.setMockMethodCallHandler(windows, null);
-    });
-    const life = RustDeskMultiWindowManager.kHiddenWindowLife;
-    const moment = Duration(seconds: 1);
+    final manager = rustDeskWinManager;
+    var created = 100;
+    // Those of the system, and what was asked of them.
+    final there = <int>{}, shown = <int>{}, closed = <int>[], sent = <String>[];
+    // How long one takes to go, and how many requests to close get lost.
+    var goes = Duration.zero, lost = 0;
+    late Duration delay;
 
-    Future<int> connect(String id) async =>
+    setUp(() async {
+      for (final list in [there, shown]) {
+        list.clear();
+      }
+      closed.clear();
+      sent.clear();
+      goes = delay = Duration.zero;
+      lost = 0;
+      manager.endsHiddenWindows = true;
+      messenger.setMockMethodCallHandler(windows, (call) async {
+        if (delay > Duration.zero) await Future.delayed(delay);
+        final arguments = call.arguments;
+        switch (call.method) {
+          case 'createWindow':
+            there.add(++created);
+            shown.add(created);
+            return created;
+          case 'getAllSubWindowIds':
+            return there.isEmpty ? [0] : there.toList();
+          case 'isHidden':
+            return there.contains(arguments) && !shown.contains(arguments);
+          case 'getFrame':
+            return {'x': 0.0, 'y': 0.0, 'width': 1280.0, 'height': 720.0};
+          case 'isMaximized' ||
+                'isFullScreen' ||
+                'isFullscreen' ||
+                'isMinimized':
+            return false;
+          case 'close':
+            closed.add(arguments);
+            if (lost-- > 0) return null;
+            Timer(goes, () => there.remove(arguments));
+        }
+        return null;
+      });
+      messenger.setMockMethodCallHandler(messages, (call) async {
+        final id = call.arguments['targetWindowId'];
+        sent.add('${call.method} $id');
+        if (id != 0 && !there.contains(id)) {
+          throw PlatformException(code: '-1', message: '${call.method} $id');
+        }
+        return call.method == kWindowEventActiveSession ? false : null;
+      });
+      // Otherwise the program ends with its last session.
+      await manager.registerActiveWindow(kMainWindowId);
+    });
+
+    Future<int> connect([String id = '111']) async =>
         (await manager.newRemoteDesktop(id)).windowId;
 
-    // Otherwise the program ends with its last session.
-    await manager.registerActiveWindow(kMainWindowId);
-    expect(await connect('111'), 101);
-    // While it is shown it stays.
-    await tester.pump(life * 2);
-    await manager.unregisterActiveWindow(101);
-    await tester.pump(life - moment);
-    expect(closed, isEmpty);
-    // Connecting again in time takes the same window, and then it stays.
-    sent.clear();
-    expect(await connect('222'), 101);
-    expect(sent, contains('$kWindowEventNewRemoteDesktop 101'));
-    // As the window does when it shows itself.
-    await manager.registerActiveWindow(101);
-    await tester.pump(life * 2);
-    expect(closed, isEmpty);
+    Future<void> show(int id) async {
+      shown.add(id);
+      await manager.registerActiveWindow(id);
+    }
 
-    await manager.unregisterActiveWindow(101);
-    await tester.pump(life + moment);
-    expect(closed, [101]);
-    // What it says while it ends changes nothing, and nothing is sent to it.
-    await manager.unregisterActiveWindow(101);
-    sent.clear();
-    expect(await connect('333'), 102);
-    expect(sent, isEmpty);
-    await tester.pump(life * 2);
-    expect(closed, [101]);
+    Future<void> hide(int id) async {
+      shown.remove(id);
+      await manager.unregisterActiveWindow(id);
+    }
 
-    // One that is shown although nobody has said so.
-    hidden = false;
-    await manager.unregisterActiveWindow(102);
-    await tester.pump(life + moment);
-    expect(closed, [101]);
-    expect(manager.getActiveWindows(), contains(102));
-    hidden = true;
+    /// Nobody is left behind: what is not shown goes, and no timer stays.
+    Future<void> end(WidgetTester tester) async {
+      for (final id in shown.toList()) {
+        await hide(id);
+      }
+      await tester.pump(life + moment);
+      await tester.pump(const Duration(seconds: 6));
+      expect(there, isEmpty);
+      await manager.closeAllSubWindows();
+      await tester.pump(const Duration(seconds: 6));
+      manager.endsHiddenWindows = false;
+      messenger.setMockMethodCallHandler(windows, null);
+    }
 
-    // The same for the windows of files, where a session opens a tab.
-    final files = (await manager.newFileTransfer('444')).windowId;
-    await manager.unregisterActiveWindow(files);
-    await tester.pump(life - moment);
-    expect((await manager.newFileTransfer('555')).windowId, files);
-    await tester.pump(life - moment);
-    expect(closed, [101]);
-    await tester.pump(moment * 2);
-    expect(closed, [101, files]);
+    testWidgets('end unless they are used again', (tester) async {
+      final first = await connect();
+      // While it is shown it stays.
+      await tester.pump(life * 2);
+      await hide(first);
+      await tester.pump(life - moment);
+      expect(closed, isEmpty);
+      // Connecting again in time takes the same window, and then it stays.
+      sent.clear();
+      expect(await connect('222'), first);
+      expect(sent, contains('$kWindowEventNewRemoteDesktop $first'));
+      await show(first);
+      await tester.pump(life * 2);
+      expect(closed, isEmpty);
 
-    // At the end of the program all go at once, and no timer is left.
-    await manager.unregisterActiveWindow(102);
-    await manager.closeAllSubWindows();
-    expect(closed, [101, files, 102]);
-    // Less than the life of a window: only the saving of the position is waited for.
-    await tester.pump(const Duration(seconds: 5));
+      await hide(first);
+      await tester.pump(life + moment);
+      expect(closed, [first]);
+      // A late word of it changes nothing, and nothing is sent to it.
+      await manager.unregisterActiveWindow(first);
+      sent.clear();
+      final second = await connect('333');
+      expect(second, isNot(first));
+      expect(sent, isEmpty);
+      await tester.pump(life * 2);
+      expect(closed, [first]);
+
+      // One that is shown although nobody has said so.
+      await manager.unregisterActiveWindow(second);
+      await tester.pump(life * 2);
+      expect(closed, [first]);
+      await end(tester);
+    });
+
+    testWidgets('of files: a session opens a tab', (tester) async {
+      final files = (await manager.newFileTransfer('444')).windowId;
+      await hide(files);
+      await tester.pump(life - moment);
+      expect((await manager.newFileTransfer('555')).windowId, files);
+      // It shows itself a little later.
+      await tester.pump(moment * 2);
+      expect(closed, isEmpty);
+      await show(files);
+      await end(tester);
+    });
+
+    testWidgets('a connection waits until the one that is ending is gone',
+        (tester) async {
+      goes = const Duration(milliseconds: 400);
+      final first = await connect();
+      await hide(first);
+      await tester.pump(life);
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(closed, [first]);
+      int? second;
+      unawaited(connect().then((id) => second = id));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(there, {first});
+      expect(second, isNull);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(second, isNotNull);
+      expect(there, {second});
+      await end(tester);
+    });
+
+    testWidgets('connecting at any moment around the end leaves nobody behind',
+        (tester) async {
+      goes = const Duration(milliseconds: 30);
+      var id = await connect();
+      for (var ms = -40; ms <= 200; ms += 7) {
+        delay = Duration.zero;
+        await hide(id);
+        // Each answer of the system takes its time.
+        delay = const Duration(milliseconds: 9);
+        await tester.pump(life + Duration(milliseconds: ms));
+        int? next;
+        unawaited(connect().then((id) => next = id));
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        expect(next, isNotNull, reason: '$ms');
+        expect(there, {next}, reason: '$ms');
+        id = next!;
+        await show(id);
+      }
+      delay = Duration.zero;
+      await end(tester);
+    });
+
+    testWidgets('closing and connecting quickly stays in one window',
+        (tester) async {
+      final id = await connect();
+      for (var i = 0; i < 10; i++) {
+        await hide(id);
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(await connect(), id);
+        await show(id);
+      }
+      await tester.pump(life * 2);
+      expect(closed, isEmpty);
+      await end(tester);
+    });
+
+    testWidgets('a request that Windows ignores is made again', (tester) async {
+      lost = 2;
+      final id = await connect();
+      await hide(id);
+      await tester.pump(life);
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(closed, [id, id, id]);
+      expect(there, isEmpty);
+      await end(tester);
+    });
+
+    testWidgets('one that was forgotten is found', (tester) async {
+      // As many requests get lost as are made before it is given up.
+      lost = 25;
+      final id = await connect();
+      await hide(id);
+      await tester.pump(life);
+      for (var i = 0; i < 130; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(closed, hasLength(25));
+      expect(there, {id});
+      await tester.pump(sweep * 2);
+      await tester.pump(moment);
+      expect(there, isEmpty);
+      await end(tester);
+    });
+
+    testWidgets('all go at once at the end of the program', (tester) async {
+      final first = await connect();
+      final second = (await manager.newFileTransfer('444')).windowId;
+      await hide(first);
+      goes = moment;
+      await manager.closeAllSubWindows();
+      expect(closed, unorderedEquals([first, second]));
+      await tester.pump(const Duration(seconds: 6));
+      expect(there, isEmpty);
+      shown.clear();
+      await end(tester);
+    });
   });
 
   testWidgets('the link of the tray icon opens the settings', (tester) async {
