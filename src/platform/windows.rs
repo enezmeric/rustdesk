@@ -4599,7 +4599,7 @@ pub fn message_box(text: &str) {
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect::<Vec<u16>>();
-    let caption = "AdaDesk Output"
+    let caption = crate::adadesk::DISPLAY_NAME
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect::<Vec<u16>>();
