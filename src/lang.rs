@@ -197,17 +197,43 @@ fn resolve_lang(saved_lang: &str, locale: &str, cjk_fallback: bool) -> String {
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+lazy_static::lazy_static! {
+    /// Adadesk: see `reload_saved_lang`.
+    static ref RELOADED: std::sync::RwLock<Option<String>> = Default::default();
+}
+
+fn saved_lang() -> String {
+    RELOADED
+        .read()
+        .unwrap()
+        .clone()
+        .unwrap_or_else(|| hbb_common::config::LocalConfig::get_option("lang"))
+}
+
+/// Adadesk: for the tray, which reads the options once, at its start, and never saves them. `true` if
+/// another language has been chosen in the main window.
+#[cfg(windows)]
+pub fn reload_saved_lang(file: &std::path::Path) -> bool {
+    use hbb_common::config::{load_path, LocalConfig};
+    let options = hbb_common::serde_json::to_value(load_path::<LocalConfig>(file.to_owned()));
+    let lang = options
+        .ok()
+        .and_then(|options| Some(options.get("options")?.get("lang")?.as_str()?.to_owned()))
+        .unwrap_or_default();
+    if lang == saved_lang() {
+        return false;
+    }
+    *RELOADED.write().unwrap() = Some(lang);
+    true
+}
+
 pub fn translate(name: String) -> String {
     let locale = sys_locale::get_locale().unwrap_or_default();
     translate_locale(name, &locale)
 }
 
 pub fn translate_locale(name: String, locale: &str) -> String {
-    let lang = resolve_lang(
-        &hbb_common::config::LocalConfig::get_option("lang"),
-        locale,
-        cjk_ui_unavailable(),
-    );
+    let lang = resolve_lang(&saved_lang(), locale, cjk_ui_unavailable());
     let m = match lang.as_str() {
         "fr" => fr::T.deref(),
         "zh-cn" => cn::T.deref(),

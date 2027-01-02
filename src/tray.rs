@@ -146,6 +146,11 @@ fn make_tray() -> hbb_common::ResultType<()> {
         }
     });
     #[cfg(windows)]
+    std::thread::spawn({
+        let sender = ipc_sender.clone();
+        move || watch_language(sender)
+    });
+    #[cfg(windows)]
     let is_quitting = Arc::new(AtomicBool::new(false));
     #[cfg(windows)]
     std::thread::spawn(move || {
@@ -153,6 +158,8 @@ fn make_tray() -> hbb_common::ResultType<()> {
     });
     #[cfg(windows)]
     let mut last_click = std::time::Instant::now();
+    #[cfg(windows)]
+    let mut last_count = 0;
     #[cfg(target_os = "macos")]
     {
         use tao::platform::macos::EventLoopExtMacOS;
@@ -251,11 +258,20 @@ fn make_tray() -> hbb_common::ResultType<()> {
         if let Ok(data) = ipc_receiver.try_recv() {
             match data {
                 Data::ControlledSessionCount(count) => {
+                    last_count = count;
                     _tray_icon
                         .lock()
                         .unwrap()
                         .as_mut()
                         .map(|t| t.set_tooltip(Some(tooltip(count))));
+                }
+                Data::Language(_) => {
+                    open_i.set_text(translate("tray_open_tip".to_owned()));
+                    settings_i.set_text(translate("Settings".to_owned()));
+                    quit_i.set_text(translate("Quit".to_owned()));
+                    if let Some(tray) = _tray_icon.lock().unwrap().as_mut() {
+                        tray.set_tooltip(Some(tooltip(last_count))).ok();
+                    }
                 }
                 Data::Close => {
                     // Windows keeps showing the icon of a process that has just ended.
@@ -301,6 +317,28 @@ async fn start_query_session_count(sender: std::sync::mpsc::Sender<Data>) {
             }
         }
         hbb_common::sleep(1.).await;
+    }
+}
+
+/// Adadesk: the menu follows the language of the main window.
+#[cfg(windows)]
+fn watch_language(sender: std::sync::mpsc::Sender<Data>) {
+    let file = hbb_common::config::Config::path(format!("{}_local.toml", crate::get_app_name()));
+    let mut last_change = None;
+    loop {
+        let change = std::fs::metadata(&file)
+            .and_then(|file| file.modified())
+            .ok();
+        // Without the file it may just be being written.
+        if change.is_some() && change != last_change {
+            last_change = change;
+            if crate::lang::reload_saved_lang(&file)
+                && sender.send(Data::Language(String::new())).is_err()
+            {
+                return;
+            }
+        }
+        std::thread::sleep(Duration::from_secs(2));
     }
 }
 
