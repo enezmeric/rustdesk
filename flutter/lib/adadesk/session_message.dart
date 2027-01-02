@@ -37,6 +37,19 @@ const _tryLater = 'Please try later';
 String adaJoinParts(Iterable<String> parts) => parts.reduce((text, part) =>
     RegExp(r'[.!?]$').hasMatch(text) ? '$text $part' : '$text: $part');
 
+/// As the connection itself puts it, with the address and the reason; an address in numbers is the
+/// one of another computer, which the user has typed.
+final _address = RegExp(r'^Failed to connect to (\S+):\d+(?=: |$)', dotAll: true);
+final _numbers = RegExp(r'^[\d.]+$|:');
+
+String _withoutAddress(String text) {
+  final address = _address.firstMatch(text)?[1];
+  if (address == null) return text;
+  return _numbers.hasMatch(address)
+      ? 'Failed to make direct connection to remote desktop'
+      : 'Failed to connect to rendezvous server';
+}
+
 /// No way to the other side, although the server could be asked for it.
 final _noWay = RegExp(
     '^Failed to (connect (via|to relay)|make direct connection)',
@@ -91,7 +104,7 @@ AdaMessage adaSessionMessage(AdaMessage message, {required bool established}) {
             text: s.requestRejected
           );
   }
-  final text = adaPlainError(message.text);
+  final text = _withoutAddress(adaPlainError(message.text));
   return (
     type: message.type,
     title: message.title,

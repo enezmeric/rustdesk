@@ -59,8 +59,8 @@ void main() {
       title: 'Bağlantı sona erdi',
       text: AdaStrings.tr.filesEndedWithScreen
     ));
-    expect(adaCanRetry((type: 'error', title: _error, text: withScreen)),
-        isFalse);
+    expect(
+        adaCanRetry((type: 'error', title: _error, text: withScreen)), isFalse);
   });
 
   test('trying again is offered only where it can help', () {
@@ -94,8 +94,8 @@ void main() {
   });
 
   test('every other message stays as it is', () {
-    expect(_shown('Remote desktop is offline').text,
-        'Remote desktop is offline');
+    expect(
+        _shown('Remote desktop is offline').text, 'Remote desktop is offline');
     const other = (
       type: 'custom-error',
       title: 'Error',
@@ -132,6 +132,29 @@ void main() {
         'Bağlantını denetle. Daha sonra tekrar dene');
     expect(adaJoinParts(['Bağlanılamadı', 'Daha sonra tekrar dene']),
         'Bağlanılamadı: Daha sonra tekrar dene');
+  });
+
+  test('no address and no reason of the system when nobody answers', () {
+    for (final established in [false, true]) {
+      for (final rest in [
+        '',
+        ': deadline has elapsed',
+        ': deadline has elapsed: Please try later',
+      ]) {
+        expect(
+            _shown('Failed to connect to baglan.adadesk.kktc.co:21116$rest',
+                    established: established)
+                .text,
+            'Failed to connect to rendezvous server');
+      }
+    }
+    const typed = 'Failed to connect to 192.168.0.5:21118: deadline has elapsed'
+        ': Please try later';
+    expect(_shown(typed).text,
+        'Failed to make direct connection to remote desktop');
+    expect(_shown(typed, established: true).text,
+        AdaStrings.current.connectionLost);
+    expect(adaCanRetry((type: 'error', title: _error, text: typed)), isTrue);
   });
 
   test('only an end closes the window by itself', () {
