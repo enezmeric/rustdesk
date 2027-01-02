@@ -39,6 +39,10 @@ int? kWindowId;
 WindowType? kWindowType;
 late List<String> kBootArgs;
 
+/// Adadesk: room for decoded pictures in the windows that stay open for days.
+/// Not for those of a session.
+const int kAdaImageCacheBytes = 24 << 20;
+
 Future<void> main(List<String> args) async {
   earlyAssert();
   WidgetsFlutterBinding.ensureInitialized();
@@ -107,12 +111,14 @@ Future<void> main(List<String> args) async {
   } else if (args.isNotEmpty && args.first == '--cm') {
     debugPrint("--cm started");
     desktopType = DesktopType.cm;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = kAdaImageCacheBytes;
     await windowManager.ensureInitialized();
     runConnectionManagerScreen();
   } else if (args.contains('--install')) {
     runInstallPage();
   } else {
     desktopType = DesktopType.main;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = kAdaImageCacheBytes;
     await windowManager.ensureInitialized();
     windowManager.setPreventClose(true);
     if (isMacOS) {
