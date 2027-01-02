@@ -167,6 +167,13 @@ pub extern "C" fn rustdesk_core_main_args(args_len: *mut c_int) -> *mut *mut c_c
     return std::ptr::null_mut() as _;
 }
 
+/// Adadesk: the end of a process with windows.
+#[cfg(windows)]
+#[no_mangle]
+pub extern "C" fn adadesk_end_process(exit_code: c_int) {
+    crate::platform::end_this_process(exit_code as _);
+}
+
 #[cfg(windows)]
 #[no_mangle]
 pub extern "C" fn rustdesk_is_disable_installation() -> c_int {

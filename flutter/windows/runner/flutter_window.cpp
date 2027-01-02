@@ -14,8 +14,10 @@
 
 #include <windows.h>
 
+#include <cstdlib>
 #include <optional>
 #include <memory>
+#include <thread>
 
 #include "win32_desktop.h"
 
@@ -165,6 +167,12 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  // Adadesk: the process ends with this window, also if the engine does not.
+  std::thread([] {
+    ::Sleep(5000);
+    ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);
+  }).detach();
+
   KillTimer(GetHandle(), kForceRedrawTimerId);
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

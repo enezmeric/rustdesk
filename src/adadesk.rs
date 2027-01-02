@@ -204,6 +204,12 @@ mod tests {
             let body = rest.split_once("\n}\n").unwrap().0;
             assert!(body.ends_with("    end_this_process(0);"), "{name}");
         }
+        // The usual end, when the window is closed.
+        let runner = include_str!("../flutter/windows/runner/main.cpp").replace("\r\n", "\n");
+        assert!(runner.ends_with("\n  end_process();\n  return EXIT_SUCCESS;\n}\n"));
+        let name = "adadesk_end_process";
+        assert!(runner.contains(&format!("\"{name}\"")));
+        assert!(include_str!("flutter.rs").contains(&format!("extern \"C\" fn {name}(")));
     }
 
     use super::*;

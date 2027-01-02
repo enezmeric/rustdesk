@@ -2803,7 +2803,10 @@ Future<void> onActiveWindowChanged() async {
           rustDeskWinManager.closeAllSubWindows()
         ]);
       } else {
-        await rustDeskWinManager.closeAllSubWindows();
+        // Adadesk: the program ends also if one of them does not answer.
+        await rustDeskWinManager
+            .closeAllSubWindows()
+            .timeout(const Duration(seconds: 5));
       }
     } catch (err) {
       debugPrintStack(label: "$err");

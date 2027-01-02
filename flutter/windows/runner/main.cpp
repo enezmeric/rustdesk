@@ -21,6 +21,20 @@ const std::vector<std::string> parameters_white_list = {"--install", "--cm"};
 
 const wchar_t* getWindowClassName();
 
+// Adadesk: for good, and with the log written. The options are saved at once
+// when they change, so nothing is lost.
+void end_process() {
+  typedef void (*FUNC_END_PROCESS)(int);
+  HMODULE core = ::GetModuleHandleA("librustdesk.dll");
+  FUNC_END_PROCESS end = core ? (FUNC_END_PROCESS)GetProcAddress(
+                                    core, "adadesk_end_process")
+                              : nullptr;
+  if (end) {
+    end(EXIT_SUCCESS);
+  }
+  ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);
+}
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command)
 {
@@ -196,6 +210,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
-  ::CoUninitialize();
+  // Adadesk: not by returning. That ends all other threads and then lets every
+  // dll clean up, where desktop_multi_window destroys the session windows that
+  // are left, and Flutter waits forever for its threads that are gone.
+  end_process();
   return EXIT_SUCCESS;
 }

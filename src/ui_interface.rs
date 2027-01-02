@@ -136,7 +136,7 @@ pub fn install_me(_options: String, _path: String, _silent: bool, _debug: bool) 
                 crate::platform::windows::message_box(&format!("Installation failed:\n{err:#}!"));
             }
         }
-        std::process::exit(0);
+        end_ui();
     });
 }
 
