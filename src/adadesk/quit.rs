@@ -1,4 +1,4 @@
-//! Ending the program from the menu of the tray icon.
+//! Ending the program from the menu of the tray icon, and the icon itself.
 //!
 //! "Quit" asks the service, which needs no administrator, to end the process that takes connections
 //! and not to start it again. The service only remembers that (`run_service`): nothing is saved, so
@@ -13,14 +13,21 @@ use crate::{
 };
 use hbb_common::{bail, log, sleep, sysinfo::System, tokio, ResultType};
 use std::{
+    collections::HashSet,
     ptr::null_mut,
     time::{Duration, Instant},
 };
 use winapi::{
-    shared::minwindef::DWORD,
-    um::winuser::{
-        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONQUESTION, MB_OK, MB_SETFOREGROUND,
-        MB_TOPMOST, MB_YESNO,
+    shared::minwindef::{DWORD, FALSE},
+    um::{
+        handleapi::CloseHandle,
+        synchapi::{CreateEventW, OpenEventW, SetEvent, WaitForSingleObject},
+        winbase::{INFINITE, WAIT_OBJECT_0},
+        winnt::EVENT_MODIFY_STATE,
+        winuser::{
+            MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONQUESTION, MB_OK,
+            MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO,
+        },
     },
 };
 
@@ -28,6 +35,8 @@ use winapi::{
 const ANSWER_TIMEOUT: u64 = 15_000;
 /// How long the server may take until it answers after the service has started it.
 const SERVER_START: Duration = Duration::from_secs(10);
+/// How long an update waits for a tray icon; its menu may be open.
+const TRAY_PATIENCE: Duration = Duration::from_secs(2);
 
 /// Ends everything but the tray icon, which the caller removes if it gets `true`. `false` if the user
 /// has changed their mind, or if the service did not do it.
@@ -157,4 +166,63 @@ fn message(text: &str, kind: u32) -> i32 {
             kind | MB_SETFOREGROUND | MB_TOPMOST,
         )
     }
+}
+
+/// Of the tray icon in a session. Global, because an update runs in the session of the service.
+fn tray_event(session_id: DWORD) -> Vec<u16> {
+    platform::wide_string(&format!(
+        "Global\\{}_tray_end_{session_id}",
+        crate::get_app_name()
+    ))
+}
+
+/// For the tray: returns `true` when it has been asked to end, see `end_trays`.
+pub fn wait_for_end_of_tray() -> bool {
+    let Some(session_id) = platform::get_current_process_session_id() else {
+        return false;
+    };
+    unsafe {
+        // Kept open: it is gone when the process is.
+        let event = CreateEventW(null_mut(), FALSE, FALSE, tray_event(session_id).as_ptr());
+        if event.is_null() {
+            log::warn!("No event for the end of the tray icon");
+            return false;
+        }
+        WaitForSingleObject(event, INFINITE) == WAIT_OBJECT_0
+    }
+}
+
+/// Before the processes are killed: Windows keeps showing the icon of a tray that was killed until the
+/// mouse gets there. One that does not go by itself is killed like the others.
+pub fn end_trays() {
+    let sessions = platform::process_ids()
+        .into_iter()
+        .filter_map(get_session_id_of_process)
+        .collect::<HashSet<_>>();
+    let open = |session_id: &DWORD| unsafe {
+        OpenEventW(EVENT_MODIFY_STATE, FALSE, tray_event(*session_id).as_ptr())
+    };
+    let mut asked = Vec::new();
+    for session_id in sessions {
+        let event = open(&session_id);
+        if !event.is_null() {
+            unsafe {
+                SetEvent(event);
+                CloseHandle(event);
+            }
+            asked.push(session_id);
+        }
+    }
+    let started = Instant::now();
+    while started.elapsed() < TRAY_PATIENCE {
+        asked.retain(|session_id| {
+            let event = open(session_id);
+            !event.is_null() && unsafe { CloseHandle(event) } != FALSE
+        });
+        if asked.is_empty() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    log::info!("Tray icons that did not end by themselves: {asked:?}");
 }

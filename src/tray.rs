@@ -137,6 +137,15 @@ fn make_tray() -> hbb_common::ResultType<()> {
     #[cfg(windows)]
     let close_sender = ipc_sender.clone();
     #[cfg(windows)]
+    std::thread::spawn({
+        let sender = ipc_sender.clone();
+        move || {
+            if crate::adadesk::quit::wait_for_end_of_tray() {
+                sender.send(Data::Close).ok();
+            }
+        }
+    });
+    #[cfg(windows)]
     let is_quitting = Arc::new(AtomicBool::new(false));
     #[cfg(windows)]
     std::thread::spawn(move || {

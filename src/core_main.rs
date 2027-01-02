@@ -350,6 +350,10 @@ pub fn core_main() -> Option<CoreMainAction> {
                 // Adadesk: the main window has asked for the rights, and waits for it.
                 platform::recover_files(false);
                 return None;
+            } else if args[0] == "--end-trays" {
+                // Adadesk: a step of the scripts that end the program.
+                crate::adadesk::quit::end_trays();
+                return None;
             } else if args[0] == "--replace-files" {
                 // Adadesk: a step of the script of an installation or an update.
                 let res = match args.get(1) {

@@ -1968,8 +1968,10 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     let was_installed = Path::new(&exe).exists();
     let stop_cmds = format!(
         "sc stop {app_name}
+{end_trays}
 taskkill /F /IM {broker_exe}
 taskkill /F /IM {app_name}.exe /FI \"PID ne {pid}\"",
+        end_trays = end_trays_cmd(),
         app_name = crate::get_app_name(),
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
         pid = get_current_pid(),
@@ -2204,14 +2206,27 @@ fn get_before_uninstall(kill_self: bool) -> ResultType<String> {
         "
     chcp 65001
     {remove_service}
+    {end_trays}
     taskkill /F /IM {broker_exe}
     taskkill /F /IM {app_name}.exe{filter}
     reg delete HKEY_CLASSES_ROOT\\.{ext} /f
     reg delete HKEY_CLASSES_ROOT\\{ext} /f
     netsh advfirewall firewall delete rule name=\"{app_name} Service\"
     ",
+        end_trays = end_trays_cmd(),
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
     ))
+}
+
+/// Adadesk: before the `taskkill` in a script, see `adadesk::quit::end_trays`. A step of the script, so
+/// that the icon stays if the user says no to the script.
+fn end_trays_cmd() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.to_str().map(str::to_owned))
+        .filter(|exe| validate_install_value(exe).is_ok())
+        .map(|exe| format!("\"{exe}\" --end-trays"))
+        .unwrap_or_default()
 }
 
 /// Constructs the uninstall command string for the application.
@@ -3797,9 +3812,11 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
     chcp 65001
     {remove_service}
     if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
+    {end_trays}
     taskkill /F /IM {broker_exe}
     taskkill /F /IM {app_name}.exe{filter}
     ",
+        end_trays = end_trays_cmd(),
         app_name = crate::get_app_name(),
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
     );
@@ -3833,12 +3850,14 @@ fn get_install_service_commands(path: &str, exe: &str) -> ResultType<InstallComm
     let script = format!(
         "
 chcp 65001
+{end_trays}
 taskkill /F /IM {app_name}.exe{filter}
 {tray_shortcut_commands}
 copy /Y \"%RUSTDESK_OUTPUT_DIR%\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\\"
 {import_config}
 {create_service}
     ",
+        end_trays = end_trays_cmd(),
         import_config = get_import_config(exe),
         create_service = service_control_command("create-service-with-rollback", exe, false)?,
     );
@@ -3958,6 +3977,7 @@ pub fn update_me(debug: bool) -> ResultType<()> {
         .map(|pid| get_session_id_of_process(pid.as_u32()))
         .flatten()
         .collect::<Vec<_>>();
+    crate::adadesk::quit::end_trays(); // Adadesk
     kill_process_by_pids(&app_exe_name, tray_pids)?;
     let is_service_running = is_self_service_running();
 
